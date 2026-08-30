@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+cheddar_memory.db
+*.db
+.env
+snapshots/
