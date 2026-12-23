@@ -56,8 +56,8 @@ supplies the camera and microphone, with nothing to pass through.
   switched on in the camera's own app first.
 * **A phone**: browsers only allow camera access on `localhost` or `https`, so use an RTSP or MJPEG camera app and give its address.
 
-A high corner, looking down at the desk or bed, works best. A set of keys should be at least 30 pixels wide in the picture, which at
-1080p means within about 3 metres.
+A high corner, looking down at the desk or bed, works best. Small things need pixels: at 1080p, keys 3 metres away are only about 35
+pixels wide, which is near the limit, so put the camera closer or use a sharper one if small things get missed.
 
 ## What you can say
 
@@ -113,10 +113,15 @@ The taught-object limit was chosen on those same scenes, so expect a little wors
 
 ### Not tested yet
 
-There was no hardware where this was built. Tested with photos, generated video, synthetic speech and a real Chromium browser with a pretend camera and
-microphone. **Not** tested: a real webcam, microphone or speaker, any network camera (the addresses come from the makers'
-documentation), real human voices, a live Claude account (tested against a pretend server), or Windows, macOS and WSL. Start with
-`cheddar camtest` and `cheddar mictest`.
+There was no hardware where this was built. It was tested with photos, generated video, synthetic speech, and a real Chromium
+browser with a pretend camera and microphone. The automatic tests also run on Windows. **Not** tested:
+
+* a real webcam, microphone or speaker, or real human voices
+* any network camera (the addresses follow the makers' documentation)
+* a live Claude account (a pretend server stood in for it)
+* the whole program on Windows, macOS or WSL
+
+Start with `cheddar camtest` and `cheddar mictest`.
 
 ## Changing it
 

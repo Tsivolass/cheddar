@@ -246,8 +246,10 @@ class Watcher:
                 return row["id"]
             if row["source"] == "told" and text.same_exact(row["name"], track.name):
                 return row["id"]  # "remember my keys" and now here they are
-            if vector is None or track.taught or row["name"] != row["label"] and row["name"] in self._taught:
+            if vector is None or row["name"] != row["label"] and row["name"] in self._taught:
                 continue
+            if track.taught and recognise(vector, self._taught)[0] != track.taught:
+                continue  # taught since it was last seen: only a record that looks like it too will do
             if row["label"] == track.label:
                 score = float(np.dot(vector, track.embedding))
                 if score > max(best_score, SAME_THING):

@@ -323,6 +323,17 @@ def test_lookalikes_do_not_share_a_taught_name(seeing, store):
     assert sorted(r["name"] for r in store.objects(visible=True)) == ["blue mug", "cup"]
 
 
+def test_thing_taught_while_out_of_view_keeps_its_history(seeing, store):
+    seeing.watcher.camera.frame[300:420, 560:680] = (200, 40, 40)
+    box = (560 / 1280, 300 / 720, 680 / 1280, 420 / 720)
+    seeing.see(("cup", 0.8, box))
+    seeing.watcher.stop()
+    seeing.watcher.camera.start()
+    seeing.watcher.teach("blue mug", box)
+    seeing.see(("cup", 0.8, box))
+    assert [r["name"] for r in store.objects()] == ["blue mug"]
+
+
 def test_whats_this_offline(seeing):
     seeing.watcher.detector.things = [("scissors", 0.8, (0.4, 0.4, 0.6, 0.6))]
     assert say(seeing, "what's this").startswith("That looks like some scissors. Say add scissors")
