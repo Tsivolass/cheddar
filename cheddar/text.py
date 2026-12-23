@@ -1,0 +1,266 @@
+"""Words: spoken timestamps, plurals, names, and matching what people say to what is stored.
+
+Matching is deliberately graded. `match_strength` returns STRONG when two names
+plausibly mean the same thing and WEAK when they merely share a word, so callers
+can say "the closest thing is..." instead of giving a confident wrong answer.
+"""
+
+import re
+import time
+from datetime import datetime
+
+STRONG = 2
+WEAK = 1
+NONE = 0
+
+FILLER = set(
+    "a an the my your our his her their of is are was were be been in on at to for from with and or "
+    "i it its this that these those some any please do does did have has had got me you we there "
+    "one ones thing things stuff again now hey".split()
+)
+
+# Words that name a broad kind of thing. Sharing only one of these is not a match:
+# an HDMI cable is not a DisplayPort cable.
+GENERIC = set(
+    "cable stick drive adapter charger cord dongle case box unit block item bag holder stand "
+    "pack set pair tool part paper card bottle".split()
+)
+
+# Each group is a set of names people use for the same object. The first entry
+# is the canonical one.
+SYNONYMS = [
+    ["cell phone", "phone", "mobile", "mobile phone", "smartphone", "iphone", "cellphone"],
+    ["glasses", "eyeglasses", "spectacles", "reading glasses", "sunglasses", "shades"],
+    ["earphones", "earbuds", "airpods", "earphone", "ear buds", "earpods"],
+    ["headphones", "headset", "headphone", "head phone"],
+    ["screen", "tv", "television", "monitor", "telly", "display"],
+    ["couch", "sofa", "settee"],
+    ["remote", "remote control", "tv remote", "clicker", "controller"],
+    ["power adapter", "charger", "adapter", "power brick", "phone charger", "laptop charger", "converter"],
+    ["wallet", "purse", "billfold"],
+    ["handbag", "purse", "bag", "satchel"],
+    ["backpack", "rucksack", "school bag", "bag"],
+    ["suitcase", "luggage"],
+    ["cup", "mug", "coffee mug", "coffee cup"],
+    ["keys", "key", "house keys", "car keys", "keychain"],
+    ["laptop", "notebook computer", "macbook"],
+    ["trash can", "bin", "trash", "garbage can", "rubbish bin", "wastebasket"],
+    ["pen", "pencil", "biro"],
+    ["power outlet", "outlet", "socket", "plug socket"],
+    ["extension cord", "power strip", "extension lead", "extension"],
+    ["watch", "wristwatch", "wrist watch", "smartwatch"],
+    ["clock", "alarm clock"],
+    ["lamp", "light", "desk lamp"],
+    ["stuffed toy", "teddy", "teddy bear", "plushie", "soft toy", "stuffed animal"],
+    ["tissues", "tissue", "tissue box", "kleenex"],
+    ["router", "modem", "wifi router"],
+    ["shelf", "cabinet", "cupboard", "drawers", "dresser", "bookshelf"],
+    ["plant", "potted plant"],
+    ["picture", "picture frame", "poster", "painting", "photo frame"],
+    ["shoes", "sneakers", "trainers", "shoe"],
+    ["notes", "notepaper", "sticky note", "sticky notes"],
+    ["mouse", "computer mouse"],
+    ["usb stick", "flash drive", "thumb drive", "usb drive", "memory stick", "pen drive"],
+    ["display port cable", "display port", "displayport cable", "displayport"],
+    ["tape measure", "ruler", "measuring tape"],
+    ["scissors", "scissor"],
+    ["hair dryer", "hairdryer", "blow dryer"],
+    ["hat", "cap", "beanie"],
+    ["bucket", "barrel"],
+    ["fan", "ventilator"],
+]
+
+NUMBERS = {
+    "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "dozen": 12,
+    "a dozen": 12, "couple": 2, "a couple": 2, "a couple of": 2, "couple of": 2,
+    "a pair of": 1, "fifteen": 15, "twenty": 20,
+}
+
+# Things speech-to-text gets wrong often enough to be worth fixing up front.
+_FIXES = [
+    (re.compile(r"\bh\.?\s?d\.?\s?m\.?\s?i\b\.?|\bhmi\b", re.I), "hdmi"),
+    (re.compile(r"\bu\.?\s?s\.?\s?b\b(?:\.(?=\s))?", re.I), "usb"),
+    (re.compile(r"\b(?:gigabytes?|gigs?)\b", re.I), "gb"),
+    (re.compile(r"\b(?:terabytes?|teras?)\b", re.I), "tb"),
+    (re.compile(r"(\d)\s+(gb|tb|mb|mm|cm|w)\b", re.I), r"\1\2"),
+]
+
+
+def clean_speech(text):
+    """Fix common mis-hearings without changing the meaning."""
+    text = text.replace("\u2019", "'")
+    for pattern, replacement in _FIXES:
+        text = pattern.sub(replacement, text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+# Different words for exactly the same thing, wherever they appear in a name.
+_SAME = {"cord": "cable", "lead": "cable", "gray": "grey", "colour": "color", "television": "tv"}
+
+
+def singular(word):
+    if word in ("glasses", "scissors", "headphones", "earphones", "series", "gas", "bus", "canvas", "pliers"):
+        return word
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if re.search(r"(ss|sh|ch|x|zz)es$", word):
+        return word[:-2]
+    if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3:
+        return word[:-1]
+    return word
+
+
+def singular_phrase(phrase):
+    words = phrase.split()
+    return " ".join(words[:-1] + [singular(words[-1])]) if words else phrase
+
+
+def tokens(text):
+    """Meaningful words, lowercased and singular, in order."""
+    words = re.findall(r"[^\W_]+(?:'[^\W_]+)?", clean_speech(text).lower())
+    words = [singular(re.sub(r"'s$", "", w)) for w in words if w not in FILLER]
+    return [_SAME.get(w, w) for w in words]
+
+
+def _key(name):
+    return " ".join(tokens(name))
+
+
+_GROUPS = [{_key(name) for name in group} for group in SYNONYMS]
+
+
+def _match_one(query, candidate):
+    if not query or not candidate:
+        return NONE
+    if query == candidate:
+        return STRONG
+    q, c = query.split(), candidate.split()
+    # The last word says what kind of thing it is. "phone charger" and "phone"
+    # share a word but are different objects.
+    if q[-1] == c[-1] and (set(q) <= set(c) or set(c) <= set(q)):
+        return STRONG
+    if (set(q) & set(c)) - GENERIC:
+        return WEAK
+    return NONE
+
+
+def match_strength(query, candidate):
+    """STRONG, WEAK or NONE for how well a spoken name fits a stored one."""
+    q, c = _key(query), _key(candidate)
+    best = _match_one(q, c)
+    if best == STRONG:
+        return STRONG
+    for group in _GROUPS:
+        if q in group and c in group:
+            return STRONG
+    # "my black phone" should still reach "cell phone" through the synonyms.
+    for group in _GROUPS:
+        if c in group and any(_match_one(q, alias) == STRONG and set(alias.split()) <= set(q.split())
+                              for alias in group):
+            return STRONG
+    # Different words, same broad noun ("hdmi cable" / "display port cable"):
+    # worth naming as a near miss, never as the answer.
+    if best == NONE and q and c and q.split()[-1] == c.split()[-1]:
+        return WEAK
+    return best
+
+
+def same_exact(a, b):
+    return _key(a) == _key(b)
+
+
+def best_match(query, items, name=lambda item: item):
+    """(item, strength) for the best fit, or (None, NONE). Ties prefer exact, then shortest."""
+    best, best_rank = None, None
+    for item in items:
+        candidate = name(item)
+        strength = match_strength(query, candidate)
+        if not strength:
+            continue
+        rank = (-strength, not same_exact(query, candidate), len(candidate))
+        if best_rank is None or rank < best_rank:
+            best, best_rank = item, rank
+    return (best, -best_rank[0]) if best_rank else (None, NONE)
+
+
+def coverage(query, haystack):
+    """0..1: how much of what was asked for this text accounts for, ignoring generic words."""
+    q, h = set(tokens(query)), set(tokens(haystack))
+    for group in _GROUPS:
+        if any(set(alias.split()) <= h for alias in group):
+            for alias in group:
+                if set(alias.split()) <= q:
+                    h |= set(alias.split())
+    total = sum(0.3 if w in GENERIC else 1.0 for w in q)
+    return sum(0.3 if w in GENERIC else 1.0 for w in q & h) / total if total else 0.0
+
+
+def strip_article(text):
+    return re.sub(r"^(?:my|the|a|an|your|our|some|any)\s+", "", text.strip(), flags=re.I)
+
+
+def is_plural(name):
+    last = name.lower().split()[-1] if name.split() else ""
+    return last.endswith("s") and not last.endswith(("ss", "us", "is"))
+
+
+def be(name):
+    return "are" if is_plural(name) else "is"
+
+
+def pluralize(n, name):
+    """'1 hdmi cable', '3 hdmi cables', '2 boxes'."""
+    if n == 1:
+        return f"1 {name}"
+    if is_plural(name):
+        return f"{n} {name}"
+    if re.search(r"(s|sh|ch|x|z)$", name):
+        return f"{n} {name}es"
+    if re.search(r"[^aeiou]y$", name):
+        return f"{n} {name[:-1]}ies"
+    return f"{n} {name}s"
+
+
+def join(parts):
+    parts = list(parts)
+    if len(parts) < 2:
+        return "".join(parts)
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def a(name):
+    if is_plural(name):
+        return f"some {name}"
+    return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"
+
+
+def capitalize(sentence):
+    return sentence[:1].upper() + sentence[1:]
+
+
+def clock(dt):
+    return dt.strftime("%I:%M %p").lstrip("0")
+
+
+def humanize(when, now=None):
+    """Turn a unix timestamp into something you would say out loud."""
+    now = time.time() if now is None else now
+    seconds = max(0, now - when)
+    if seconds < 45:
+        return "just now"
+    if seconds < 120:
+        return "a minute ago"
+    if seconds < 3600:
+        return f"{int(seconds // 60)} minutes ago"
+    then, today = datetime.fromtimestamp(when), datetime.fromtimestamp(now)
+    days = (today.date() - then.date()).days
+    if days == 0 or seconds < 6 * 3600:
+        hours = int(seconds // 3600)
+        return "an hour ago" if hours == 1 else f"{hours} hours ago"
+    if days == 1:
+        return f"yesterday at {clock(then)}"
+    if days < 7:
+        return f"{then.strftime('%A')} at {clock(then)}"
+    year = f", {then.year}" if then.year != today.year else ""
+    return f"on {then.strftime('%b')} {then.day}{year} at {clock(then)}"

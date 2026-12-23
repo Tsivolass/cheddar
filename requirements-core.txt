@@ -1,5 +1,0 @@
-# Dependencies for the core build (memory.py, commands.py, stash.py,
-# claude_router.py, cheddar.py --text). Nothing hardware-related yet —
-# see README.md for what the vision/voice phase will add.
-
-anthropic>=0.40

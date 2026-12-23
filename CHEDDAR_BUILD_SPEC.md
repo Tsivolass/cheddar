@@ -1,5 +1,7 @@
 # Cheddar — Build Specification
 
+> **Superseded in part.** Version 2 was rebuilt with different models and structure. Where this plan and README.md differ, the README is right.
+
 Hand this whole file to Claude Code. It is the complete spec for a
 personal AI home assistant called Cheddar. Build it from scratch, or
 use it to audit and extend an existing copy.

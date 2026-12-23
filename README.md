@@ -1,188 +1,147 @@
 # Cheddar
 
-A locally-hosted home assistant that watches a room, remembers where
-things are, and answers questions — including ones needing the
-internet. Full design in [`CHEDDAR_BUILD_SPEC.md`](CHEDDAR_BUILD_SPEC.md).
+Cheddar watches one room through a camera and remembers where your things are. Ask "hey Cheddar, where are my keys?" and it
+tells you where it last saw them. Tell it what is in a drawer and it remembers that too. Seeing, listening and speaking all
+run on your own computer; only general questions, and looks you ask for, go to Claude.
 
-## Status: core build
+It always says how it knows: *"your keys are on the desk, I can see them now"* is different from *"you told me they're in the
+drawer"* and from *"I haven't seen them"*.
 
-This checkout has the **core** working and tested: memory, commands,
-told-memory (stashes), the reasoning router, and `cheddar.py --text`.
-The **hardware phase** (camera, mic, live feed, vision loop, CLIP
-teaching/scanning, trust tiers, presence) has not been built yet —
-see [What's not built yet](#whats-not-built-yet).
+## Install
 
-Files that exist:
+You need Python 3.11 or newer. Any computer from the last few years will do; no graphics card is needed.
 
 ```
-cheddar.py         entrypoint: arg parsing, --text mode, wiring
-commands.py        every user command, shared by voice and text
-memory.py          objects, rooms, events, presence; fuzzy names; timestamps
-stash.py           "told" memory: drawers, boxes, quantities
-ghost.py           privacy state
-claude_router.py   Haiku-first routing, caching, web search, image ID
-tests/             unit tests for the above
+pip install .
+cheddar
 ```
 
-## Setup
+Then open <http://localhost:8000>. The first start downloads the models (about 780 MB, once, kept in `~/.cheddar/models`).
 
-Requires Python 3.9+ (developed against 3.11) and the standard
-library only for the core — `anthropic` is optional and only needed
-for reasoning/web-search/stash-extraction/"what's this" commands:
+Other ways to start:
 
-```bash
-pip install -r requirements-core.txt   # optional; --text works without it
-export ANTHROPIC_API_KEY=sk-...        # optional; needed for reasoning/stash commands
-```
+| Command | What it does |
+|---|---|
+| `cheddar --text` | Typing only. No camera, microphone or downloads |
+| `cheddar --camera browser` | Uses the camera of whatever browser opens the page |
+| `cheddar --camera 1` or `--camera logitech` | Picks a camera by number or by part of its name |
+| `cheddar --small` | A lighter detector for a slow computer, about 1.8 times as fast but worse at small things |
+| `cheddar --quiet`, `--no-voice` | Prints replies instead of speaking them; leaves the microphone alone |
 
-Run it:
+### Claude (optional)
 
-```bash
-python3 cheddar.py --text
-```
-
-No camera, no mic, no API key required to start. Type `help` for the
-command list, `quit` to exit, Ctrl+C also exits cleanly.
-
-Other flags (`--no-voice`, `--no-vision`, `--quiet`, `--debug`,
-`--camera`, `--format`, `--width`, `--height`) already parse correctly
-(`--help` works with no SDK installed and no camera/mic present), but
-since the hardware modules don't exist yet, running without `--text`
-prints a plain explanation and exits rather than pretending to open a
-camera:
+Without a login, everything about your things still works. Claude adds general questions, "what's this?" and a second look for
+things the local models can't find.
 
 ```
-$ python3 cheddar.py
-This build has the core (memory, commands, reasoning) working, but the
-hardware modules this mode needs aren't wired up yet: camera.py/frames.py
-/stream.py (vision + live feed), voice_io.py (speech in/out).
-Run `python cheddar.py --text` to use everything else right now.
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
-## Commands available now
+Estimated from list prices, a question costs well under a cent and a picture about one cent. Cheddar stops asking Claude when it has spent $5 in
+a month; change that with `--budget 2`. This is Cheddar's own count, so set a limit in the Claude Console too if it matters.
 
-Everything in the spec's command surface that doesn't need a camera
-or microphone:
+### Windows and WSL
+
+Run Cheddar in ordinary Windows Python (PowerShell), not in WSL: WSL hides cameras and microphones. If you must use WSL, run
+`cheddar --camera browser --no-voice`, open the page in your Windows browser, and press **Use this device**. The browser then
+supplies the camera and microphone, with nothing to pass through.
+
+### Cameras
+
+* **Webcams**: Cheddar asks for 1080p first, then falls back through smaller sizes and other formats, skipping any that give a
+  green or black picture. If yours still misbehaves, `cheddar camtest` tries every combination, saves a picture from each, and prints the
+  options to use.
+* **Network cameras**: give an address, `--camera rtsp://user:password@192.168.1.20/stream1`, or a shorthand:
+  `tapo:user:password@192.168.1.20`. Also `reolink`, `hikvision`, `dahua`, `amcrest` and `eufy`. RTSP usually has to be
+  switched on in the camera's own app first.
+* **A phone**: browsers only allow camera access on `localhost` or `https`, so use an RTSP or MJPEG camera app and give its address.
+
+A high corner, looking down at the desk or bed, works best. A set of keys should be at least 30 pixels wide in the picture, which at
+1080p means within about 3 metres.
+
+## What you can say
+
+Start with "hey Cheddar", or type without it.
+
+| | |
+|---|---|
+| Finding | "where are my keys", "find my wallet" (looks right now), "what's on the desk", "what happened" |
+| Telling | "in the bed drawer I have three HDMI cables and a green USB stick", "what's in the bed drawer", "add my passport" |
+| Teaching | Hold something up: "this is my blue mug". Or draw a box around it on the web page. Three angles work best |
+| Asking | "what's this?", "is anyone here", "status", or any general question |
+| Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
+| People | "this is Maria", "Maria is bypass" |
+
+"Help" lists the rest.
+
+### Who may do what
+
+Typing is always trusted. By voice, until you introduce somebody, anyone can use it but nobody can switch on ghost mode or delete.
+Say "this is Alex, Alex is bypass" to become the first person who can. After that, strangers can still ask questions but cannot change
+anything. Recognising voices is a convenience, not a lock: a recording of you would pass.
+
+## Privacy
+
+* Ghost mode stops the camera and all writing to disk, at the database level, and stays on after a restart.
+* Sound is never saved. Sentences that don't start with "hey Cheddar" are dropped as soon as they are recognised. (`--debug` prints them
+  to the terminal.)
+* Pictures go to Claude only when you ask something that needs one. `--no-cloud-pictures` forbids it entirely.
+* Snapshots, memory and voiceprints are in `~/.cheddar`, not encrypted. Delete the folder and they are gone.
+* The web page is only reachable from the same computer. `--host 0.0.0.0` opens it to your network behind a key in the address, but
+  without encryption: use it only on a network you trust.
+
+## How well it works
+
+Measured on a 4-core cloud machine without a graphics card. These are photos and synthetic voices, not your room.
+
+| What | Result |
+|---|---|
+| Household objects in 213 photos (LVIS) | Average precision 0.59 (IoU 0.5) with one look. On half of them, looking closely raised it from 0.58 to 0.61, and from 0.66 to 0.70 for small things |
+| The usual 80-class kind of detector, same 213 photos | 0.36 (RF-DETR Medium). It has no word for keys, wallet or glasses |
+| Finding 17 taught objects in 64 new scenes, 3 example photos each | 63 found, and no other object given a taught name |
+| Hearing "hey Cheddar" (synthetic voices) | 19 of 20 in quiet; no false alarms in 34 similar sentences |
+| Speed | 0.4 s for a glance, 2 s for a close look, about half a core while the room is still |
+
+The taught-object limit was chosen on those same scenes, so expect a little worse at home.
+
+### Known limits
+
+* It sees the surface of things. It can't see into drawers, and it can't tell two identical chargers apart.
+* Small or half-covered things are missed, or called something similar. Teaching them helps a lot.
+* It doesn't listen while it talks, so wait for it to finish.
+* English only. One room, one camera.
+
+### Not tested yet
+
+There was no hardware where this was built. Tested with photos, generated video, synthetic speech and a real Chromium browser with a pretend camera and
+microphone. **Not** tested: a real webcam, microphone or speaker, any network camera (the addresses come from the makers'
+documentation), real human voices, a live Claude account (tested against a pretend server), or Windows, macOS and WSL. Start with
+`cheddar camtest` and `cheddar mictest`.
+
+## Changing it
 
 ```
-add <object> / remove <object>       manual tracking (fuzzy: "remove phone" finds "cell phone")
-where is my <object>                 last known location
-what's in the room                   everything tracked
-when did I last use <object>         that object's history
-what's gathering dust                unseen for 14+ days
-remind me about <object>             flag for departure check (presence check itself needs a camera)
-what happened                        recent activity
-in the <place> I have <items>        record told memory (needs ANTHROPIC_API_KEY)
-where can I find <thing>             search told memory, fall back to seen
-what's in the <place>                stash contents
-i took <n> <thing>                   decrement a stash count
-list my stashes                      known places
-ghost mode                           toggle privacy (blocks all writes while on)
-help / quit
+pip install -e ".[dev]"
+pytest          # add the real models with: cheddar download
+ruff check .
 ```
 
-Not usable yet, and say so plainly instead of crashing: `what's this`,
-`find my <object>`, `show me my <object>`, `is anyone here` — all need
-a camera. General questions ("why is X", "how much does Y cost") work
-once `ANTHROPIC_API_KEY` is set; without it you get a one-line
-explanation, not a traceback.
+| File | Job |
+|---|---|
+| `camera.py` | Gets pictures from any kind of camera |
+| `detect.py` | Finds objects; turns a crop into numbers for recognising taught things |
+| `world.py` | Decides what is really there, where, and what moved |
+| `watcher.py` | Runs the above when something changes |
+| `store.py` | The database, snapshots and ghost mode |
+| `commands.py`, `inventory.py`, `text.py` | Understanding what you say |
+| `brain.py` | Claude, and its budget |
+| `voice.py` | Wake phrase, speech, who is speaking |
+| `server.py`, `web/` | The web page |
 
-## Design principles this build follows
+`CHEDDAR_MODEL` and `CHEDDAR_VISION_MODEL` choose other Claude models; `CHEDDAR_HOME` and `CHEDDAR_MODELS` move the folders.
+`CHEDDAR_BUILD_SPEC.md` is the original plan. Where it and this file differ, this file is right.
 
-- **Confidence is never inflated.** Object replies say "I observed",
-  "I remember", or "I estimate" depending on how the fact was learned
-  (`objects.confidence`); camera-derived facts can never be phrased as
-  told, or vice versa.
-- **A confident wrong answer is worse than an admitted miss.** Stash
-  retrieval (`stash.find_item`) returns a match-coverage score, not a
-  boolean. A query that only overlaps a stored item on a generic word
-  ("cable", "stick", "drive"...) is reported as a weak match with the
-  near-miss named, never presented as the answer. This is unit-tested
-  directly against the spec's own example (asking for an HDMI cable
-  when only DisplayPort cables are stored).
-- **Cheap by default.** `claude_router.py` sends simple lookups to
-  Haiku and only escalates to Sonnet for reasoning-keyword questions
-  or when Haiku hedges.
-- **Degrade, don't crash.** Missing SDK, missing API key, missing
-  camera/mic capability — each produces one plain sentence. See
-  `tests/test_claude_router.py` and the camera-less command tests in
-  `tests/test_commands.py`.
-- **Voice-first phrasing.** No markdown, no bullet lists in replies;
-  timestamps always go through `memory.humanize()`, never printed as
-  ISO strings.
+## Licences
 
-## Testing
-
-61 unit tests, run with:
-
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-Covered and passing, against the spec's explicit testing requirements:
-
-- **Fuzzy matching**: `remove phone` deletes stored `cell phone`;
-  `remove unicorn` reports nothing found. (`tests/test_memory.py`)
-- **Timestamps**: every bracket verified — just now, a/N minutes ago,
-  an/N hours ago, yesterday, weekday, older date — plus the no-leading-
-  zero 12-hour clock format. (`tests/test_memory.py`)
-- **Stash triggers**: the spec's positive and negative example
-  sentences, plus a few more of each I added for coverage (dual-phrase
-  place+possession rule; "I have to" and bare "in the room" correctly
-  excluded). (`tests/test_stash.py`)
-- **Stash retrieval**: name, brand, colour, and capacity queries all
-  reach the same item; a weak match (overlap only on a generic word)
-  is scored and reported honestly rather than confidently.
-  (`tests/test_stash.py`, `tests/test_commands.py`)
-- **Ghost mode**: toggles, persists across reconnecting to the DB,
-  blocks writes while active. (`tests/test_commands.py`)
-- **`--help` works with no API key and no SDK installed**: verified —
-  this environment has neither installed. (manual run, see below)
-- **Reasoning router**: keyword routing to Haiku vs Sonnet, hedge
-  detection, and the missing-SDK / missing-key error paths (SDK client
-  mocked for the JSON-parsing pipeline; the "no SDK" path is exercised
-  for real since `anthropic` genuinely isn't installed here).
-  (`tests/test_claude_router.py`)
-
-Manually verified end-to-end, piping commands into
-`python3 cheddar.py --text`: add/remove/fuzzy-remove, ghost mode
-blocking a write and un-blocking it, `what happened`, `what's
-gathering dust`, and the hardware-mode fallback message. See git log
-for the exact transcripts if useful — not re-pasted here since they're
-just the unit-tested behavior exercised through the CLI.
-
-### What I could not test
-
-- **Everything needing a real Claude API call** — reasoning replies,
-  web search, `what's this` image identification, and actual (not
-  mocked) stash extraction from natural sentences. No `ANTHROPIC_API_KEY`
-  is available in this environment. The request-shaping code (model
-  choice, prompt-caching block, web-search tool config with
-  `country: "GR"`, hedge-retry) is written per spec but unexercised
-  against the live API. `extract_stash_json`'s JSON-parsing pipeline
-  *is* tested, with the client mocked.
-- **Anything hardware-dependent** — camera, microphone, live feed,
-  presence detection, CLIP teaching/scanning, voice I/O, trust-tier
-  voice enrollment. None of that code exists yet in this checkout; it's
-  next, once you've confirmed the core behaves the way you want.
-
-## WSL2 gotchas (for the hardware phase — not yet relevant to `--text`)
-
-See `CHEDDAR_BUILD_SPEC.md`'s "Hard-won environment notes" for the
-full list (native filesystem only, apt packages needed before pip,
-matched torch/torchvision index, camera passthrough resets on
-`wsl --shutdown`, mic usually doesn't pass through at all). Nothing in
-the core build touches any of this yet.
-
-## Known limitations in this build
-
-- Stash item matching uses a hand-tuned weighted word-overlap score
-  (see `stash._score`), not a real NLP similarity model — it's tuned
-  against the spec's test sentences but will have edge cases on
-  phrasing it hasn't seen.
-- `commands.py` implements the full command surface reachable without
-  hardware; the camera/mic-gated commands (`what's this`, `find my X`,
-  `show me my X`, `is anyone here`) are wired to accept optional
-  callables on `Context` and will start working as soon as
-  `camera.py`/`frames.py`/`scan.py`/`presence.py` are built and passed
-  in — no changes to `commands.py` should be needed for that.
+Cheddar is Apache-2.0. The models it downloads have their own: D-FINE is Apache-2.0 in its original repository (the converted copy
+doesn't state one), SigLIP 2 Apache-2.0, Moonshine (English) MIT, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0.
