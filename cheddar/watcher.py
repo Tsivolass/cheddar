@@ -342,14 +342,17 @@ class Watcher:
                         self.store.rename_object(track.object_id, track.label)
         return count
 
-    def reset(self):
-        """Forget what is being tracked; the next looks start from nothing."""
+    # Both hold the lock throughout, so that a look in progress cannot write back what was just deleted.
+
+    def forget_everything(self):
         with self.lock:
+            self.store.forget_everything()
             self.world = World()
             self._taught = {}
 
     def forget_object(self, object_id):
         with self.lock:
+            self.store.remove_object(object_id)
             self.world.tracks = [t for t in self.world.tracks if t.object_id != object_id]
 
     def boxes(self):

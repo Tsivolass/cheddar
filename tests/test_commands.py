@@ -180,7 +180,7 @@ def test_ghost_blocks_every_write(cheddar, store):
         assert "Ghost mode is on" in say(cheddar, words), words
     assert len(store.objects()) == 1 and not store.stashes()
     assert "keys" in say(cheddar, "where are my keys"), "reading what is already known stays allowed"
-    assert "off" in say(cheddar, "ghost mode")
+    assert "already on" in say(cheddar, "ghost mode")
 
 
 def test_ghost_words(cheddar, store):
@@ -361,6 +361,9 @@ class FakeBrain:
 
     def __init__(self):
         self.asked = []
+
+    def forget(self):
+        self.turns = []
 
     def ask(self, q, remember, look):
         self.asked.append(q)

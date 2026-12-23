@@ -60,6 +60,7 @@ class Ears:
         self.vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=60)
         self.speaker = sherpa_onnx.SpeakerEmbeddingExtractor(sherpa_onnx.SpeakerEmbeddingExtractorConfig(
             model=models.fetch("speaker-id")["speaker.onnx"], num_threads=1))
+        self.lock = threading.Lock()            # announcements reset us from another thread
         self._forget()
 
     def _forget(self):
@@ -69,6 +70,10 @@ class Ears:
 
     def feed(self, samples):
         """Give it sound; get back any sentences that just finished, as arrays."""
+        with self.lock:
+            return self._feed(samples)
+
+    def _feed(self, samples):
         self.vad.accept_waveform(samples)
         self.recent = np.concatenate([self.recent, samples])[-30 * RATE:]
         self.fed += len(samples)
@@ -88,8 +93,9 @@ class Ears:
         return self.vad.is_speech_detected()
 
     def reset(self):
-        self.vad.reset()
-        self._forget()
+        with self.lock:
+            self.vad.reset()
+            self._forget()
 
     def transcribe(self, samples):
         # A little silence either side stops the first word being clipped.
@@ -247,7 +253,10 @@ class Microphone:
             raise CheddarError(f"The microphone wouldn't start ({error}).") from None
 
     def __enter__(self):
-        self.stream.start()
+        try:
+            self.stream.start()
+        except Exception as error:
+            raise CheddarError(f"The microphone wouldn't start ({error}).") from None
         return self
 
     def __exit__(self, *_):
@@ -294,17 +303,26 @@ class LocalVoice(threading.Thread):
                 self.ears.reset()
                 self.mic.muted = False
 
+    def start(self):
+        self.mic.__enter__()  # here, so that a microphone that won't start is reported to whoever asked
+        super().start()
+
     def run(self):
-        with self.mic:
+        try:
             while not self.stopping.is_set():
                 block = self.mic.read()
                 if block is None:
-                    continue
-                for sentence in self.ears.feed(block):
-                    try:
-                        self.talk.hear(sentence)
-                    except Exception as error:  # never let one bad sentence make Cheddar deaf
-                        print(f"(voice problem: {type(error).__name__}: {error})", file=sys.stderr)
-                    if self.talk.quit:
-                        self.on_quit()
+                    if not self.mic.stream.active:
+                        self.log("(The microphone stopped. Restart me when it's plugged in again.)")
                         return
+                    continue
+                try:
+                    for sentence in self.ears.feed(block):
+                        self.talk.hear(sentence)
+                except Exception as error:  # never let one bad sentence make Cheddar deaf
+                    print(f"(voice problem: {type(error).__name__}: {error})", file=sys.stderr)
+                if self.talk.quit:
+                    self.on_quit()
+                    return
+        finally:
+            self.mic.__exit__()

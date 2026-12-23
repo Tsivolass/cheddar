@@ -9,7 +9,7 @@ import re
 from . import text
 
 PLACE = r"(?P<place>(?:(?:the|my|our|a)\s+)?[a-z0-9][\w' -]*?)"
-IN = r"(?:in|inside|on|under|underneath|behind|on top of|at)"
+IN = r"(?P<prep>in|inside|on top of|on|under|underneath|behind|at)"
 HAVE = r"(?:i|we)(?:\s+(?:also\s+)?(?:have(?!\s+to\b)|keep|kept|put|placed|stored|left|got|stashed)|'ve\s+(?:also\s+)?(?:got|put|left|stored))"
 
 _PLACE_FIRST = re.compile(
@@ -25,7 +25,11 @@ _NOT_PLACES = set(
     "morning afternoon evening night day week weekend month year future past summer winter spring autumn "
     "meantime moment middle mood way end beginning minute hour second time "
     "back head neck stomach leg arm foot knee shoulder throat chest tooth eye ear mouth heart mind "
-    "phone fact case".split())
+    "phone fact case door work school monday tuesday wednesday thursday friday saturday sunday january february march april "
+    "may june july august september october november december today tomorrow tonight noon midnight".split())
+_CLOCK = re.compile(r"^\d+(?:[:.]\d+)?(?:\s*(?:am|pm|a\.m\.?|p\.m\.?|o'?clock))?$", re.I)
+_NOT_THINGS = re.compile(r"^(?:no|not|none|nothing|nobody|no one|someone|somebody|anyone|anybody|anything|something|everything)\b"
+                         r"|\b(?:appointment|meeting|party|exam|idea|question|problem)s?$", re.I)
 
 _COLOURS = set("black white grey gray red green blue yellow orange purple pink brown silver gold golden beige navy "
                "turquoise teal clear transparent dark light".split())
@@ -43,9 +47,18 @@ def parse(sentence):
     if not match:
         return None
     place = text.strip_article(match["place"]).strip().lower()
-    if not place or place.split()[-1] in _NOT_PLACES or len(place.split()) > 6:
+    if not place or place.split()[-1] in _NOT_PLACES or len(place.split()) > 6 or _CLOCK.match(place):
         return None
+    if _NOT_THINGS.search(match["items"].strip(" ,")):
+        return None
+    if match["prep"].lower() not in ("in", "inside", "at"):
+        place = f"{match['prep'].lower()} the {place}"  # "under the plant" is not "in the plant"
     return place, match["items"].strip(" ,")
+
+
+def spot(place):
+    """'bed drawer' -> 'in the bed drawer'; 'under the plant' stays as it is."""
+    return place if re.match(r"(?:on|under|underneath|behind)\b", place) else f"in the {place}"
 
 
 def _split(items):
@@ -83,7 +96,7 @@ def parse_items(raw):
     out = []
     for chunk in _split(raw):
         n, rest = quantity(chunk)
-        rest = re.sub(r"^(?:of|different|more|spare|old|new)\s+", "", rest, flags=re.I)
+        rest = re.sub(r"^(?:of|different|more)\s+", "", rest, flags=re.I)
         rest, _, tail = rest.partition(" with ")
         keep, about = [], []
         words = rest.split()

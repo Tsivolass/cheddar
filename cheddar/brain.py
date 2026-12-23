@@ -142,6 +142,10 @@ class Brain:
             raise CheddarError("I didn't manage to come up with an answer. Try asking another way.")
         return said
 
+    def forget(self):
+        """Drop the recent conversation."""
+        self.turns = []
+
     # -- general questions ----------------------------------------------------------------
 
     def ask(self, question, remember, look):
@@ -160,8 +164,10 @@ class Brain:
             frame = look()
             if frame is None:
                 return "The camera is off or not working, so there is no picture."
+            pictured.append(True)
             return [image_block(shrink(frame))]
 
+        pictured = []
         tools = [memory, {
             "type": "web_search_20260318", "name": "web_search", "max_uses": 3,
             "user_location": {"type": "approximate", "country": "GR", "timezone": "Europe/Athens"},
@@ -183,6 +189,8 @@ class Brain:
             message = None
             for message in runner:
                 self._charge(message, CHAT_MODEL)
+                if pictured and self.store.ghost and message.stop_reason == "tool_use":
+                    raise CheddarError("Ghost mode is on, so I stopped.")  # the next request would repeat the picture
             return message
 
         said = self._words(self._guarded(work))
@@ -203,6 +211,8 @@ class Brain:
             raise CheddarError("I'm set not to send pictures to Claude.")
 
         def work(client):
+            if self.store.ghost:  # it may have been switched on since the picture was taken
+                raise CheddarError("Ghost mode is on, so I didn't send the picture.")
             message = client.beta.messages.create(
                 model=VISION_MODEL, max_tokens=3000, system=PERSONALITY,
                 output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},

@@ -57,7 +57,8 @@ def main(argv=None):
     if bool(args.width) != bool(args.height):
         parser().error("--width and --height go together")
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(line_buffering=True)  # so output piped to a log file appears as it happens
+        # Piped output should appear as it happens, and never fail over a letter the Windows console lacks.
+        sys.stdout.reconfigure(line_buffering=True, errors="replace")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     try:
         return {"run": run, "cameras": cameras, "camtest": camtest, "mictest": mictest, "teach": teach, "look": look,

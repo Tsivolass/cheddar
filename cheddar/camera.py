@@ -253,14 +253,18 @@ class Camera:
                 continue
             try:
                 capture = self._open()
-            except CheddarError as error:
-                self.problem = str(error)
+            except Exception as error:  # drivers fail in many ways; keep trying
+                self.problem = str(error) if isinstance(error, CheddarError) else f"The camera failed ({error})."
                 self._stop.wait(delay)
                 delay = min(30.0, delay * 2)
                 continue
-            delay = 1.0
             try:
                 self._pump(capture)
+                delay = 1.0
+            except Exception as error:
+                self.problem = f"The camera failed ({error})."
+                self._stop.wait(delay)
+                delay = min(30.0, delay * 2)
             finally:
                 capture.release()
 

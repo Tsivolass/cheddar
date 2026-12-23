@@ -8,9 +8,10 @@ and every POST must carry a custom header, which browsers refuse to send across 
 import hmac
 import io
 import json
-import mimetypes
 import queue
 import secrets
+import socket
+import sys
 import threading
 import time
 import wave
@@ -26,12 +27,14 @@ import numpy as np
 from . import text
 from .camera import decode_jpeg, encode_jpeg
 from .detect import FURNITURE
-from .store import GhostModeError
+from .store import GhostModeError, in_view
 from .watcher import draw_box
 
 MAX_FPS = 15
 LIMITS = {"/api/frame": 8 << 20, "/api/audio": 1 << 20}
-PAGES = {"/": "index.html", "/app.js": "app.js", "/recorder.js": "recorder.js", "/style.css": "style.css"}
+# Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
+PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+         "/recorder.js": ("recorder.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
@@ -43,6 +46,16 @@ def wav(samples, rate):
         f.setframerate(rate)
         f.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
     return out.getvalue()
+
+
+def own_address():
+    """This computer's address on the local network. Nothing is sent: UDP connect only picks a route."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return socket.gethostname()
 
 
 class Feed:
@@ -154,6 +167,13 @@ class App:
                 self.key = secrets.token_urlsafe(16)
                 self.store.set_state("web_key", self.key)
         self.server = None
+        assistant.on_forget.append(self.forget)
+
+    def forget(self):
+        with self.lock:
+            self.lines.clear()
+            self.speech.clear()
+            self.outbox.clear()
 
     # -- running ---------------------------------------------------------------------
 
@@ -163,8 +183,13 @@ class App:
         class Handler(_Handler):
             pass
         Handler.app = app
-        ThreadingHTTPServer.daemon_threads = True
-        self.server = ThreadingHTTPServer((self.host, self.port), Handler)
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+            address_family = socket.AF_INET6 if ":" in app.host else socket.AF_INET
+            # On Windows "reuse" would let two Cheddars share the port.
+            allow_reuse_address = sys.platform != "win32"
+        self.server = Server((self.host, self.port), Handler)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, name="web", daemon=True).start()
 
@@ -175,7 +200,10 @@ class App:
 
     @property
     def url(self):
-        host = "localhost" if self.host in LOOPBACK else self.host
+        if self.host in ("0.0.0.0", "::"):
+            host = own_address()
+        else:
+            host = "localhost" if self.host in ("127.0.0.1", "localhost") else f"[{self.host}]" if ":" in self.host else self.host
         return f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key else "")
 
     # -- conversation -------------------------------------------------------------------
@@ -226,11 +254,11 @@ class App:
         things, furniture = [], []
         for r in self.store.objects():
             if r["label"] in FURNITURE:
-                if r["visible"]:
+                if in_view(r):
                     furniture.append(r["name"])
                 continue
             things.append({
-                "name": r["name"], "place": r["place"], "when": text.humanize(r["last_seen"]), "visible": bool(r["visible"]),
+                "name": r["name"], "place": r["place"], "when": text.humanize(r["last_seen"]), "visible": in_view(r),
                 "told": r["source"] == "told", "important": bool(r["important"]),
                 "snapshot": r["snapshot"] if self.store.snapshot_path(r["snapshot"]) else None})
         with self.lock:
@@ -310,8 +338,9 @@ class _Handler(BaseHTTPRequestHandler):
             extra = []
             if "key" in query:
                 extra.append(("Set-Cookie", f"key={self.app.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"))
-            body = resources.files("cheddar").joinpath("web", PAGES[path]).read_bytes()
-            return self._send(body, mimetypes.guess_type(PAGES[path])[0] + "; charset=utf-8", extra=extra)
+            file, kind = PAGES[path]
+            body = resources.files("cheddar").joinpath("web", file).read_bytes()
+            return self._send(body, kind + "; charset=utf-8", extra=extra)
         if path == "/stream":
             return self._stream()
         if path == "/api/state":

@@ -77,11 +77,17 @@ CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 MAX_SNAPSHOTS = 60
+FRESH = 90  # seconds; after this, a sighting no longer counts as "I can see it"
 KEEP_EVENTS_DAYS = 365
 
 
 class GhostModeError(Exception):
     """Raised when something tries to record while ghost mode is on."""
+
+
+def in_view(row):
+    """Seen a moment ago. The visible flag alone goes stale if the camera dies."""
+    return bool(row["visible"]) and time.time() - row["last_seen"] < FRESH
 
 
 def _blob(vector):
@@ -106,6 +112,7 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute("PRAGMA secure_delete = ON")
         with self.db:
             self.db.executescript(SCHEMA)
             self.db.execute("INSERT OR IGNORE INTO rooms (name) VALUES (?)", (room,))
@@ -171,9 +178,16 @@ class Store:
     def object(self, object_id):
         return self._one("SELECT * FROM objects WHERE id = ?", object_id)
 
-    def find_object(self, query):
-        """(row, strength). Things in view beat things that are gone, then most recent."""
+    def in_view(self):
+        return [r for r in self.objects() if in_view(r)]
+
+    def find_object(self, query, place=None):
+        """(row, strength). Things in view beat things that are gone, then most recent.
+        With a place, only things whose last known place mentions it."""
         rows = self.objects()
+        if place:
+            wanted = set(text.tokens(place))
+            rows = [r for r in rows if wanted and wanted <= set(text.tokens(r["place"]))]
         best, strength = text.best_match(query, rows, name=lambda r: r["name"])
         if best is None:
             return None, text.NONE
@@ -212,7 +226,7 @@ class Store:
     def touch(self, object_ids, at=None):
         if object_ids:
             marks = ",".join("?" * len(object_ids))
-            self._write(f"UPDATE objects SET last_seen = ? WHERE id IN ({marks})", at or time.time(), *object_ids)
+            self._write(f"UPDATE objects SET last_seen = ?, visible = 1 WHERE id IN ({marks})", at or time.time(), *object_ids)
 
     def mark_gone(self, object_id):
         self._write("UPDATE objects SET visible = 0 WHERE id = ?", object_id)
@@ -229,10 +243,26 @@ class Store:
         self._write("UPDATE objects SET name = ? WHERE id = ?", name, object_id)
 
     def remove_object(self, object_id):
-        row = self.object(object_id)
-        self._write("DELETE FROM objects WHERE id = ?", object_id)
-        self.log(object_id, row["name"], "removed")
-        return row
+        """Forget a thing, its history and its pictures."""
+        with self.lock:
+            row = self.object(object_id)
+            if row is None:
+                return None
+            self._write("DELETE FROM objects WHERE id = ?", object_id)
+            self._write("DELETE FROM events WHERE object_id = ?", object_id)
+            if not any(r["name"] == row["name"] for r in self.objects()):
+                self._write("DELETE FROM events WHERE name = ?", row["name"])
+            # Older pictures don't record what they were taken for, so keep only those in use.
+            in_use = {r["snapshot"] for r in self._all("SELECT snapshot FROM objects")}
+            for path in self.snapshots.glob("*.jpg"):
+                if path.name not in in_use:
+                    path.unlink(missing_ok=True)
+            self._flush()
+            return row
+
+    def _flush(self):
+        """Deleted text otherwise lingers in SQLite's write-ahead log."""
+        self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     @staticmethod
     def embedding(row):
@@ -304,6 +334,7 @@ class Store:
                 self._write("DELETE FROM stash_items WHERE id = ?", item_id)
                 self._write("DELETE FROM stashes WHERE id = ? AND NOT EXISTS"
                             " (SELECT 1 FROM stash_items WHERE stash_id = stashes.id)", row["stash_id"])
+                self._flush()
             return left
 
     # -- taught objects and known voices ------------------------------------------
@@ -319,7 +350,10 @@ class Store:
         return {name: np.stack(vectors) for name, vectors in out.items()}
 
     def forget_taught(self, name):
-        return self._write("DELETE FROM taught WHERE name = ?", name).rowcount
+        with self.lock:
+            count = self._write("DELETE FROM taught WHERE name = ?", name).rowcount
+            self._flush()
+            return count
 
     def enroll(self, name, tier, embedding):
         with self.lock:
@@ -361,6 +395,7 @@ class Store:
             for path in self.snapshots.glob("*.jpg"):
                 path.unlink(missing_ok=True)
             self.db.execute("VACUUM")
+            self._flush()
 
     # -- carrying over a version 1 database ------------------------------------------------
 

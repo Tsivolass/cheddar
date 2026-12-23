@@ -70,9 +70,9 @@ INVENTORY = [
     ("I keep my chargers in the closet", "closet", [("charger", 1, "")]),
     ("in my toolbox I have a hammer and pliers", "toolbox", [("hammer", 1, ""), ("pliers", 1, "")]),
     ("in the garage I've got two ladders", "garage", [("ladder", 2, "")]),
-    ("I put a couple of spare batteries in the kitchen drawer", "kitchen drawer", [("battery", 2, "")]),
+    ("I put a couple of spare batteries in the kitchen drawer", "kitchen drawer", [("spare battery", 2, "")]),
     ("there are 4 screwdrivers in the red box", "red box", [("screwdriver", 4, "")]),
-    ("I left my passport under the mattress", "mattress", [("passport", 1, "")]),
+    ("I left my passport under the mattress", "under the mattress", [("passport", 1, "")]),
 ]
 
 

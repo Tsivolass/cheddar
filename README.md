@@ -70,7 +70,7 @@ Start with "hey Cheddar", or type without it.
 | Teaching | Hold something up: "this is my blue mug". Or draw a box around it on the web page. Three angles work best |
 | Asking | "what's this?", "is anyone here", "status", or any general question |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
-| People | "this is Maria", "Maria is bypass" |
+| People | "this is Maria, she's trusted", "Maria is bypass" (by voice, see below) |
 
 "Help" lists the rest.
 
@@ -78,11 +78,14 @@ Start with "hey Cheddar", or type without it.
 
 Typing is always trusted. By voice, until you introduce somebody, anyone can use it but nobody can switch on ghost mode or delete.
 Say "this is Alex, Alex is bypass" to become the first person who can. After that, strangers can still ask questions but cannot change
-anything. Recognising voices is a convenience, not a lock: a recording of you would pass.
+anything. To add someone else, say "this is Maria, she's trusted"; Maria then says "hey Cheddar, this is my voice, please remember me".
+Very short sentences don't carry enough voice to tell who is talking, so say a few more words when it asks. Recognising voices is a convenience, not a lock: a recording of you would pass.
 
 ## Privacy
 
 * Ghost mode stops the camera and all writing to disk, at the database level, and stays on after a restart.
+* "Forget my wallet" also deletes its history, pictures and what you taught about it. It can still appear in the background of pictures
+  of other things; "forget everything" deletes those too.
 * Sound is never saved. Sentences that don't start with "hey Cheddar" are dropped as soon as they are recognised. (`--debug` prints them
   to the terminal.)
 * Pictures go to Claude only when you ask something that needs one. `--no-cloud-pictures` forbids it entirely.
