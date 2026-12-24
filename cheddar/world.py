@@ -1,0 +1,289 @@
+"""From flickering detections to steady facts.
+
+A detector run on one frame says "cup, 41%". This module turns a stream of those
+into "the cup by the laptop has been there since 2 PM", and only reports a change
+when it has been confirmed by several looks. No models and no clock in here, so
+all of it can be tested with made-up detections.
+"""
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .detect import FURNITURE, confusable, iou, overlap
+
+APPEAR_SCORE = 0.40   # needed to start believing in a new object
+KEEP_SCORE = 0.15     # enough to keep believing in one we already know
+CONFIRM_LOOKS = 3
+GONE_LOOKS = 3        # careful looks without it...
+GONE_SECONDS = 6.0    # ...spread over at least this long
+SAME_THING = 0.75     # embedding similarity to call it the same object seen earlier
+# Measured by teaching 17 household objects from three photos each and looking for
+# them in 64 other scenes: at 0.82 it found 63 and never named the wrong thing.
+TAUGHT_MATCH = 0.82
+TAUGHT_LEAD = 0.03    # and this far ahead of the runner-up
+
+
+def position_words(box):
+    """'in the top left' and so on, for the middle of a box."""
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    column = "left" if x < 1 / 3 else "right" if x > 2 / 3 else ""
+    row = "top" if y < 1 / 3 else "bottom" if y > 2 / 3 else ""
+    if row and column:
+        return f"in the {row} {column} of the picture"
+    if row:
+        return f"at the {row} of the picture"
+    if column:
+        return f"on the {column} side of the picture"
+    return "in the middle of the picture"
+
+
+SURFACES = {"desk", "table", "coffee table", "side table", "nightstand", "bed", "couch", "chair", "bench", "stool"}
+
+SEATS = {"chair", "stool", "bench"}
+
+
+def describe_place(name, box, others):
+    """Where something is, using what is around it. `others` is [(name, box)].
+
+    One camera cannot see depth, so "on" is only claimed when the object's base
+    sits inside the top part of a surface; otherwise it is "by".
+    """
+    area = lambda b: (b[2] - b[0]) * (b[3] - b[1])
+    foot = ((box[0] + box[2]) / 2, box[3])
+    under = [(n, b) for n, b in others
+             if n in FURNITURE and n != name and area(b) > 2 * area(box) and overlap(box, b) > 0.5
+             and b[0] <= foot[0] <= b[2] and b[1] <= foot[1] <= b[3]]
+    where = ""
+    if under:
+        # A chair pushed up to a desk overlaps everything on the desk, so seats come second.
+        n, b = min(under, key=lambda o: (o[0] in SEATS, area(o[1])))
+        on_top = n in SURFACES and foot[1] <= b[1] + 0.75 * (b[3] - b[1])
+        where = f"on the {n}" if on_top else f"in or by the {n}" if n == "shelf" else f"by the {n}"
+    near, best = None, 0.12
+    for n, b in others:
+        if n == name or n in SURFACES or n == "carpet" or (under and n in where):
+            continue
+        dx = max(b[0] - box[2], box[0] - b[2], 0)
+        dy = max(b[1] - box[3], box[1] - b[3], 0)
+        gap = (dx * dx + dy * dy) ** 0.5
+        if gap < best:
+            near, best = n, gap
+    if near:
+        return f"{where}, next to the {near}" if where else f"next to the {near}"
+    return where or position_words(box)
+
+
+@dataclass
+class Track:
+    box: tuple
+    first: float
+    last: float
+    votes: dict = field(default_factory=lambda: defaultdict(float))
+    looks: int = 1
+    misses: int = 0
+    missing_since: float = 0.0
+    embedding: object = None
+    taught: str = ""
+    likeness: float = 0.0   # how well it matches the taught object
+    object_id: int = None   # set once it is confirmed and stored
+    anchor: tuple = None    # box at the time its place was last recorded
+    place: str = ""
+    shifted: int = 0
+    score: float = 0.0
+
+    @property
+    def label(self):
+        return max(self.votes, key=self.votes.get)
+
+    @property
+    def name(self):
+        return self.taught or self.label
+
+    @property
+    def confirmed(self):
+        return self.object_id is not None
+
+
+@dataclass
+class Event:
+    kind: str       # appeared, moved, gone, seen
+    track: Track
+
+
+def _shift(a, b):
+    """How far a box moved, in units of its own size."""
+    ax, ay, bx, by = (a[0] + a[2]) / 2, (a[1] + a[3]) / 2, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+    size = max(a[2] - a[0], a[3] - a[1], b[2] - b[0], b[3] - b[1], 0.02)
+    return ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5 / size
+
+
+class World:
+    def __init__(self):
+        self.tracks = []
+
+    def confirmed(self):
+        return [t for t in self.tracks if t.confirmed]
+
+    def surroundings(self, exclude=None):
+        return [(t.name, t.box) for t in self.tracks if t is not exclude and t.confirmed]
+
+    @property
+    def unsettled(self):
+        """True while something is part-way to appearing, moving or vanishing."""
+        return any((not t.confirmed and t.score >= APPEAR_SCORE) or t.misses or t.shifted for t in self.tracks)
+
+    def update(self, detections, now, careful, embed=lambda boxes: None):
+        """Fold in one look at the room. Returns the events it confirms.
+
+        Only a careful look can count against something, because a quick look
+        misses small things. `embed` turns boxes into unit vectors.
+        """
+        people = [d.box for d in detections if d.name == "person" and d.score >= APPEAR_SCORE]
+        things = [d for d in detections if d.name != "person" and d.score >= KEEP_SCORE]
+
+        pairs = sorted(((iou(t.box, d.box), i, j) for i, t in enumerate(self.tracks) for j, d in enumerate(things)
+                        if self._could_be(t, d)), reverse=True)
+        track_of, used = {}, set()
+        for overlap_score, i, j in pairs:
+            if overlap_score < 0.3:
+                break
+            if i not in used and j not in track_of:
+                track_of[j] = self.tracks[i]
+                used.add(i)
+
+        fresh = [j for j, d in enumerate(things) if j not in track_of and d.score >= APPEAR_SCORE]
+        lost = [t for i, t in enumerate(self.tracks) if i not in used]
+        vectors = {}
+        if fresh:
+            made = embed([things[j].box for j in fresh])
+            if made is not None:
+                vectors = dict(zip(fresh, made))
+        self._follow_moves(things, fresh, lost, vectors, track_of)
+
+        events = []
+        for j, track in track_of.items():
+            self._refresh(track, things[j], now, careful, events)
+        for j in fresh:
+            if j not in track_of:
+                d = things[j]
+                track = Track(d.box, now, now, embedding=vectors.get(j), score=d.score)
+                track.votes[d.name] = d.score
+                self.tracks.append(track)
+        matched = {id(t) for t in track_of.values()}
+        if careful:
+            for track in lost:
+                if id(track) not in matched:
+                    self._miss(track, people, now, events)
+        return events
+
+    @staticmethod
+    def _could_be(track, detection):
+        if track.taught and detection.taught:
+            return track.taught == detection.taught
+        return confusable(track.label, detection.name) or detection.name in track.votes
+
+    def _follow_moves(self, things, fresh, lost, vectors, track_of):
+        """Something that vanished here and turned up there is one object that moved."""
+        options = []
+        for j in fresh:
+            for i, track in enumerate(lost):
+                if not track.confirmed or not self._could_be(track, things[j]):
+                    continue
+                if track.taught and track.taught == things[j].taught:
+                    options.append((2.0, j, i))
+                    continue
+                if track.embedding is not None and j in vectors:
+                    likeness = float(np.dot(track.embedding, vectors[j]))
+                    if likeness >= SAME_THING:
+                        options.append((likeness, j, i))
+                elif track.label == things[j].name:
+                    options.append((0.0, j, i))
+        taken = set()
+        for _, j, i in sorted(options, reverse=True):
+            if j not in track_of and i not in taken:
+                track_of[j] = lost[i]
+                taken.add(i)
+
+    def _refresh(self, track, detection, now, careful, events):
+        for name in track.votes:
+            track.votes[name] *= 0.95  # let old mistakes fade
+        track.votes[detection.name] += detection.score
+        track.box, track.last, track.score = detection.box, now, max(detection.score, track.score * 0.9)
+        track.looks += 1
+        track.misses, track.missing_since = 0, 0.0
+        if not track.confirmed:
+            if track.looks >= CONFIRM_LOOKS and track.score >= APPEAR_SCORE:
+                track.anchor = track.box
+                events.append(Event("appeared", track))
+            return
+        far = _shift(track.anchor, track.box) > 0.8
+        track.shifted = track.shifted + 1 if far else 0
+        if track.shifted >= 2:
+            track.anchor, track.shifted = track.box, 0
+            events.append(Event("moved", track))
+
+    def _miss(self, track, people, now, events):
+        # Someone standing in front of it is not the same as it being gone.
+        if any(overlap(track.box, person) > 0.3 for person in people):
+            return
+        track.misses += 1
+        track.missing_since = track.missing_since or now
+        if not track.confirmed:
+            if track.misses >= 2:
+                self.tracks.remove(track)
+            return
+        if track.misses >= GONE_LOOKS and now - track.missing_since >= GONE_SECONDS:
+            self.tracks.remove(track)
+            events.append(Event("gone", track))
+
+
+def recognise(vector, taught):
+    """(name, likeness) of the taught object a crop shows, or ("", 0.0) if nothing is a clear winner."""
+    if vector is None or not taught:
+        return "", 0.0
+    scores = sorted(((float((examples @ vector).max()), name) for name, examples in taught.items()), reverse=True)
+    best, name = scores[0]
+    if best < TAUGHT_MATCH or len(scores) > 1 and best - scores[1][0] < TAUGHT_LEAD:
+        return "", 0.0
+    return name, best
+
+
+def recognise_all(vectors, taught):
+    """Names for several crops of one picture. A taught thing is one particular
+    object, so if several crops resemble it only the closest gets the name."""
+    found = [recognise(v, taught) for v in vectors]
+    best = {}
+    for i, (name, likeness) in enumerate(found):
+        if name and (name not in best or likeness > found[best[name]][1]):
+            best[name] = i
+    return [name if best.get(name) == i else "" for i, (name, _) in enumerate(found)]
+
+
+class Presence:
+    """Whether someone is in the room, without flapping when they lean out of shot."""
+
+    ARRIVE_AFTER = 3.0
+    LEAVE_AFTER = 25.0
+
+    def __init__(self):
+        self.here = False
+        self._first = None
+        self._last = None
+
+    def update(self, person_visible, now):
+        """'arrived', 'left' or None."""
+        if person_visible:
+            # A gap of more than a few looks restarts the clock, so one false
+            # detection a minute never adds up to a person.
+            if self._first is None or now - self._last > 4.0:
+                self._first = now
+            self._last = now
+            if not self.here and now - self._first >= self.ARRIVE_AFTER:
+                self.here = True
+                return "arrived"
+        elif self.here and now - self._last >= self.LEAVE_AFTER:
+            self.here, self._first = False, None
+            return "left"
+        return None

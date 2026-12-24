@@ -1,0 +1,441 @@
+"""The web page: live picture, typed commands, and optionally the browser's own camera and microphone.
+
+Standard library only. By default it listens on this computer alone. Pages on
+other websites cannot use it: the Host header is checked (against DNS rebinding)
+and every POST must carry a custom header, which browsers refuse to send across sites.
+"""
+
+import hmac
+import io
+import json
+import queue
+import secrets
+import socket
+import sys
+import threading
+import time
+import wave
+from collections import deque
+from http import cookies
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from urllib.parse import parse_qs, urlsplit
+
+import cv2
+import numpy as np
+
+from . import text
+from .camera import decode_jpeg, encode_jpeg
+from .detect import FURNITURE
+from .store import GhostModeError, in_view
+from .watcher import draw_box
+
+MAX_FPS = 15
+LIMITS = {"/api/frame": 8 << 20, "/api/audio": 1 << 20}
+# Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
+PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+         "/recorder.js": ("recorder.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def wav(samples, rate):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+    return out.getvalue()
+
+
+def own_address():
+    """This computer's address on the local network. Nothing is sent: UDP connect only picks a route."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return socket.gethostname()
+
+
+class Feed:
+    """Encodes each camera frame at most once, however many pages are watching."""
+
+    def __init__(self, store, watcher):
+        self.store, self.watcher = store, watcher
+        self.lock = threading.Lock()
+        self.key, self.jpeg = None, None
+
+    def _placeholder(self, words):
+        frame = np.zeros((540, 960, 3), np.uint8)
+        if words:
+            (w, _), _ = cv2.getTextSize(words, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 1)
+            cv2.putText(frame, words, ((960 - w) // 2, 275), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (150, 150, 150), 1, cv2.LINE_AA)
+        return encode_jpeg(frame)
+
+    def next(self, after):
+        """(key, jpeg): waits briefly for something newer than `after`."""
+        if self.store.ghost:
+            time.sleep(0.5)
+            return self._cached("ghost", lambda: self._placeholder("ghost mode"))
+        if not self.watcher:
+            time.sleep(0.5)
+            return self._cached("none", lambda: self._placeholder("no camera"))
+        frame, sequence = self.watcher.camera.wait(after if isinstance(after, int) else -1, 1.0)
+        if frame is None or self.store.ghost:
+            return self._cached("waiting", lambda: self._placeholder("" if self.store.ghost else "waiting for the camera"))
+        return self._cached(sequence, lambda: self._draw(frame))
+
+    def _cached(self, key, make):
+        with self.lock:
+            if key != self.key:
+                self.key, self.jpeg = key, make()
+            return key, self.jpeg
+
+    def _draw(self, frame):
+        width = frame.shape[1]
+        scale = min(1.0, 1280 / width)
+        image = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame.copy()
+        for name, _, box, taught in self.watcher.boxes():
+            if name in FURNITURE:
+                continue
+            draw_box(image, box, name, (90, 200, 120) if taught else (180, 180, 180) if name == "person" else (60, 190, 255))
+        return encode_jpeg(image, 75)
+
+
+class BrowserVoice(threading.Thread):
+    """Wake phrase and replies for sound that arrives from the web page."""
+
+    def __init__(self, app):
+        super().__init__(name="browser-voice", daemon=True)
+        self.app = app
+        self.blocks = queue.Queue(maxsize=200)
+        self.problem = None
+
+    def push(self, samples, rate):
+        try:
+            self.blocks.put_nowait((samples, rate))
+        except queue.Full:
+            pass
+
+    def run(self):
+        from . import models
+        from .voice import Conversation, Ears, resample
+        try:
+            if models.missing(models.VOICE):
+                self.app.note("cheddar: I'm downloading what I need to hear and speak. It's about 320 MB, only this once.")
+                for name in models.VOICE:
+                    models.fetch(name)
+                self.app.note("cheddar: Ready. Say: hey Cheddar, then your question.")
+            ears = Ears()
+        except Exception as error:
+            self.problem = str(error)
+            return
+        talk = Conversation(self.app.assistant, ears, self.app.speak_in_browser, self.app.note)
+        while True:
+            samples, rate = self.blocks.get()
+            try:
+                for sentence in ears.feed(resample(samples, rate)):
+                    talk.hear(sentence)
+                if talk.quit:
+                    self.app.on_quit()
+            except Exception as error:  # one bad sentence must not make Cheddar deaf
+                self.problem = f"{type(error).__name__}: {error}"
+
+
+class App:
+    """State shared by all requests."""
+
+    def __init__(self, assistant, host="127.0.0.1", port=8000, quiet=False, on_quit=lambda: None, mouth=None):
+        self.assistant, self.store, self.watcher = assistant, assistant.store, assistant.watcher
+        self.host, self.port, self.quiet, self.on_quit = host, port, quiet, on_quit
+        self.feed = Feed(self.store, self.watcher)
+        self.lines = deque(maxlen=60)
+        self.line_number = 0
+        self.lock = threading.Lock()
+        self.ask_lock = threading.Lock()
+        self.outbox = deque(maxlen=8)   # speech the browser has not collected yet
+        self.speech = {}
+        self.mouth = mouth              # made on first use
+        self.mouth_lock = threading.Lock()
+        self.voice = None
+        self.browser_seen = 0.0
+        self.key = None
+        if host not in LOOPBACK:
+            self.key = self.store.get_state("web_key")
+            if not self.key:
+                self.key = secrets.token_urlsafe(16)
+                self.store.set_state("web_key", self.key)
+        self.server = None
+        assistant.on_forget.append(self.forget)
+
+    def forget(self):
+        with self.lock:
+            self.lines.clear()
+            self.speech.clear()
+            self.outbox.clear()
+
+    # -- running ---------------------------------------------------------------------
+
+    def start(self):
+        app = self
+
+        class Handler(_Handler):
+            pass
+        Handler.app = app
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+            address_family = socket.AF_INET6 if ":" in app.host else socket.AF_INET
+            # On Windows "reuse" would let two Cheddars share the port.
+            allow_reuse_address = sys.platform != "win32"
+        self.server = Server((self.host, self.port), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, name="web", daemon=True).start()
+
+    def stop(self):
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+
+    @property
+    def url(self):
+        if self.host in ("0.0.0.0", "::"):
+            host = own_address()
+        else:
+            host = "localhost" if self.host in ("127.0.0.1", "localhost") else f"[{self.host}]" if ":" in self.host else self.host
+        return f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key else "")
+
+    # -- conversation -------------------------------------------------------------------
+
+    def note(self, line, snapshot=None):
+        with self.lock:
+            self.line_number += 1
+            self.lines.append({"n": self.line_number, "text": line, "snapshot": snapshot})
+
+    def ask(self, words):
+        with self.ask_lock:
+            self.note(f"you: {words}")
+            reply = self.assistant.handle(words)
+            self.note(f"cheddar: {reply.text}", reply.snapshot)
+        if reply.quit:
+            self.on_quit()
+        return reply
+
+    @property
+    def browser_listening(self):
+        return time.time() - self.browser_seen < 3
+
+    def speak_in_browser(self, words):
+        """Queue speech for the page. Returns its length in seconds."""
+        if self.quiet:
+            return 0.0
+        with self.mouth_lock:
+            if self.mouth is None:
+                from .voice import Mouth
+                self.mouth = Mouth()
+            samples, rate = self.mouth.say(words)
+        name = secrets.token_hex(8)
+        with self.lock:
+            self.speech[name] = wav(samples, rate)
+            self.outbox.append(name)
+            for old in list(self.speech)[:-8]:
+                del self.speech[old]
+        return len(samples) / rate
+
+    def collect(self):
+        with self.lock:
+            waiting = list(self.outbox)
+            self.outbox.clear()
+        return waiting
+
+    def state(self, after):
+        ghost = self.store.ghost
+        things, furniture = [], []
+        for r in self.store.objects():
+            if r["label"] in FURNITURE:
+                if in_view(r):
+                    furniture.append(r["name"])
+                continue
+            things.append({
+                "name": r["name"], "place": r["place"], "when": text.humanize(r["last_seen"]), "visible": in_view(r),
+                "told": r["source"] == "told", "important": bool(r["important"]),
+                "snapshot": r["snapshot"] if self.store.snapshot_path(r["snapshot"]) else None})
+        with self.lock:
+            lines = [entry for entry in self.lines if entry["n"] > after]
+        return {
+            "ghost": ghost,
+            "camera": "off" if ghost else self.watcher.camera_status() if self.watcher else "none",
+            "browser_camera": bool(self.watcher and self.watcher.camera.is_browser),
+            "dark": bool(self.watcher and self.watcher.dark),
+            "problem": (self.watcher.problem if self.watcher else None) or (self.voice.problem if self.voice else None),
+            "people": len(self.watcher.people) if self.watcher else 0,
+            "things": things, "furniture": sorted(set(furniture)), "lines": lines,
+        }
+
+
+class _Handler(BaseHTTPRequestHandler):
+    app = None
+    protocol_version = "HTTP/1.1"
+    server_version, sys_version = "Cheddar", ""
+    timeout = 30
+
+    def log_message(self, *args):
+        pass
+
+    # -- who is asking --------------------------------------------------------------------
+
+    def _allowed(self, query):
+        host = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
+        if self.app.key is None:
+            return host in LOOPBACK
+        jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+        given = query.get("key", [jar["key"].value if "key" in jar else ""])[0]
+        return hmac.compare_digest(given.encode(), self.app.key.encode())
+
+    # -- replies ------------------------------------------------------------------------------
+
+    def _headers(self, status, kind, length=None, extra=()):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        if length is not None:
+            self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'")
+        for name, value in extra:
+            self.send_header(name, value)
+        self.end_headers()
+
+    def _send(self, body, kind="application/json", status=200, extra=()):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self._headers(status, kind, len(body), extra)
+        self.wfile.write(body)
+
+    def _error(self, status, message):
+        self.close_connection = True
+        self._send({"error": message}, status=status)
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True  # the page was closed
+
+    # -- GET -------------------------------------------------------------------------------------
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        if not self._allowed(query):
+            return self._error(403, "Open the exact address Cheddar printed when it started.")
+        path = url.path
+        if path in PAGES:
+            extra = []
+            if "key" in query:
+                extra.append(("Set-Cookie", f"key={self.app.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"))
+            file, kind = PAGES[path]
+            body = resources.files("cheddar").joinpath("web", file).read_bytes()
+            return self._send(body, kind + "; charset=utf-8", extra=extra)
+        if path == "/stream":
+            return self._stream()
+        if path == "/api/state":
+            after = query.get("after", ["0"])[0]
+            return self._send(self.app.state(int(after) if after.isdigit() else 0))
+        if path.startswith("/snapshot/"):
+            file = self.app.store.snapshot_path(path[len("/snapshot/"):])
+            return self._send(file.read_bytes(), "image/jpeg") if file else self._error(404, "No such picture.")
+        if path.startswith("/api/speech/"):
+            sound = self.app.speech.get(path[len("/api/speech/"):])
+            return self._send(sound, "audio/wav") if sound else self._error(404, "No such sound.")
+        self._error(404, "There is nothing here.")
+
+    def _stream(self):
+        self._headers(200, "multipart/x-mixed-replace; boundary=frame", extra=[("Connection", "close")])
+        self.close_connection = True
+        key = None
+        while True:
+            started = time.time()
+            key, jpeg = self.app.feed.next(key)
+            self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg) + jpeg + b"\r\n")
+            time.sleep(max(0.0, 1 / MAX_FPS - (time.time() - started)))
+
+    # -- POST --------------------------------------------------------------------------------------
+
+    def do_POST(self):
+        url = urlsplit(self.path)
+        if not self._allowed(parse_qs(url.query)) or self.headers.get("X-Cheddar") != "1":
+            return self._error(403, "Not allowed.")
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or int(length) > LIMITS.get(url.path, 64 << 10):
+            return self._error(413, "That is too big.")
+        body = self.rfile.read(int(length))
+        action = {"/api/frame": self._frame, "/api/audio": self._audio, "/api/say": self._say,
+                  "/api/teach": self._teach}.get(url.path)
+        if action is None:
+            return self._error(404, "There is nothing here.")
+        action(body)
+
+    def _json(self, body):
+        try:
+            data = json.loads(body)
+            return data if isinstance(data, dict) else {}
+        except ValueError:
+            return {}
+
+    def _frame(self, body):
+        app = self.app
+        if app.store.ghost:
+            return self._send({"ghost": True})
+        if not app.watcher or not app.watcher.camera.is_browser:
+            return self._error(409, "I'm already using another camera. Start me with --camera browser to use this one.")
+        frame = decode_jpeg(body)
+        if frame is None:
+            return self._error(400, "That isn't a picture I can read.")
+        app.watcher.camera.push(frame)
+        self._send({"ghost": False})
+
+    def _audio(self, body):
+        app = self.app
+        rate = self.headers.get("X-Rate", "")
+        if not rate.isdigit() or not 8000 <= int(rate) <= 192000 or len(body) % 2:
+            return self._error(400, "That isn't sound I can read.")
+        with app.lock:
+            if app.voice is None:
+                app.voice = BrowserVoice(app)
+                app.voice.start()
+        app.browser_seen = time.time()
+        if body:
+            app.voice.push(np.frombuffer(body, "<i2").astype(np.float32) / 32768, int(rate))
+        self._send({"say": app.collect()})
+
+    def _say(self, body):
+        words = self._json(body).get("text")
+        if not isinstance(words, str) or not words.strip():
+            return self._error(400, "Say something.")
+        reply = self.app.ask(words.strip()[:1000])
+        self._send({"text": reply.text, "snapshot": reply.snapshot})
+
+    def _teach(self, body):
+        """Teach by drawing a box around something on the live picture."""
+        app, data = self.app, self._json(body)
+        name, box = data.get("name"), data.get("box")
+        good = (isinstance(name, str) and name.strip() and isinstance(box, list) and len(box) == 4
+                and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in box)
+                and box[2] - box[0] > 0.01 and box[3] - box[1] > 0.01)
+        if not good:
+            return self._error(400, "Draw a box around the thing and give it a name.")
+        name = text.strip_article(name.lower())[:60]
+        try:
+            learned = app.watcher.teach(name, tuple(map(float, box))) if app.watcher else None
+            if learned is None:
+                return self._error(409, "I need a working camera for that.")
+            message, snapshot = app.assistant.taught_sentence(name, learned[1]), app.store.save_snapshot(learned[0])
+        except GhostModeError:
+            return self._error(409, "Ghost mode is on.")
+        app.note(f"cheddar: {message}", snapshot)
+        self._send({"text": message, "snapshot": snapshot})

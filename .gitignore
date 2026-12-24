@@ -1,6 +1,14 @@
 __pycache__/
 *.pyc
-cheddar_memory.db
-*.db
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
 .env
+*.db
+*.db-shm
+*.db-wal
 snapshots/
+camtest/
