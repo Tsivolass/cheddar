@@ -113,6 +113,23 @@ class BrowserVoice(threading.Thread):
         self.app = app
         self.blocks = queue.Queue(maxsize=200)
         self.problem = None
+        self.talk = None    # until the models are loaded
+
+    @property
+    def level(self):
+        """How loud the microphone is just now, 0 to 1."""
+        return self.talk.ears.level if self.talk else 0.0
+
+    @property
+    def last_heard(self):
+        """The last sentence ignored for not having my name in it. Kept in memory only."""
+        return self.talk.last_heard if self.talk else ""
+
+    def listen_now(self, seconds=8):
+        """Take the next sentence as a command without "hey Cheddar". False if I'm not ready to listen yet."""
+        if self.talk:
+            self.talk.listen_now(seconds)
+        return self.talk is not None
 
     def push(self, samples, rate):
         try:
@@ -122,7 +139,7 @@ class BrowserVoice(threading.Thread):
 
     def run(self):
         from . import models
-        from .voice import Conversation, Ears, resample
+        from .voice import Conversation, Ears, Resampler
         try:
             if models.missing(models.VOICE):
                 self.app.note("cheddar: I'm downloading what I need to hear and speak. It's about 320 MB, only this once.")
@@ -133,11 +150,14 @@ class BrowserVoice(threading.Thread):
         except Exception as error:
             self.problem = str(error)
             return
-        talk = Conversation(self.app.assistant, ears, self.app.speak_in_browser, self.app.note)
+        talk = self.talk = Conversation(self.app.assistant, ears, self.app.speak_in_browser, self.app.note)
+        convert, converts_from = None, None
         while True:
             samples, rate = self.blocks.get()
             try:
-                for sentence in ears.feed(resample(samples, rate)):
+                if rate != converts_from:
+                    convert, converts_from = Resampler(rate), rate
+                for sentence in ears.feed(convert(samples)):
                     talk.hear(sentence)
                 if talk.quit:
                     self.app.on_quit()
@@ -164,7 +184,8 @@ class App:
         self.speech = {}
         self.mouth = mouth              # made on first use
         self.mouth_lock = threading.Lock()
-        self.voice = None
+        self.voice = None               # listens to the browser's microphone
+        self.local_voice = None         # listens to this computer's
         self.browser_seen = 0.0
         self.key = None
         self.also = also.lower() if also else None
@@ -199,7 +220,7 @@ class App:
             allow_reuse_address = sys.platform != "win32"
         self.server = Server((self.host, self.port), Handler)
         self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, name="web", daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.1,), name="web", daemon=True).start()
 
     def stop(self):
         if self.server:
@@ -262,6 +283,11 @@ class App:
             self.outbox.clear()
         return waiting
 
+    @property
+    def listener(self):
+        """Whichever microphone is in use, or None."""
+        return self.voice if self.browser_listening else self.local_voice
+
     def state(self, after):
         ghost = self.store.ghost
         if ghost:
@@ -277,10 +303,12 @@ class App:
             lines = [entry for entry in self.lines if entry["n"] > after]
         rooms = [{"name": w.room, "camera": "off" if ghost else w.camera_status(), "browser": w.camera.is_browser,
                   "dark": w.dark, "people": len(w.people)} for w in (self.house.watchers if self.house else ())]
+        ears = self.listener
         problems = [w.problem for w in self.house.watchers] if self.house else []
         return {
             "ghost": ghost, "rooms": rooms, "things": things, "furniture": sorted(set(furniture)), "lines": lines,
             "problem": next(filter(None, [*problems, self.voice.problem if self.voice else None]), None), **api.summary(self),
+            "voice": ears and {"level": round(float(ears.level), 2), "heard": ears.last_heard, "addressed": False},
         }
 
 

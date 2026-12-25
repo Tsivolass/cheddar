@@ -191,7 +191,7 @@ def memory(app, query):
     for c in store.captures():
         batch = batches.setdefault(c["batch"], {"batch": c["batch"], "note": c["note"], "room": c["room"],
                                                 "when": text.humanize(c["at"]), "shots": []})
-        batch["shots"].insert(0, {"id": c["id"], "file": c["file"], "box": box_of(c)})
+        batch["shots"].insert(0, {"id": c["id"], "file": c["file"], "box": box_of(c), "room": c["room"]})
     return {
         "things": things, "stashes": stashes, "captures": list(batches.values()), "categories": _categories(app),
         "taught": [{"name": n, "category": k["category"], "one": bool(k["one"]), "private": bool(k["private"]),
@@ -403,6 +403,16 @@ def expire_stills(app):
     """Frozen pictures are not kept when ghost mode comes on."""
     with app.lock:
         app.stills.clear()
+
+
+@write("/api/listen")
+def listen(app, data):
+    """Push to talk: take the next sentence without "hey Cheddar"."""
+    if app.listener is None:
+        raise Refused(409, "I have no microphone. Press Use this device to lend me this one.")
+    if app.listener.listen_now(8) is False:
+        raise Refused(409, "I'm still getting ready to listen. Try again in a moment.")
+    return {"seconds": 8}
 
 
 # -- settings ------------------------------------------------------------------------------------------------------------

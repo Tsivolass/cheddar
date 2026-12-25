@@ -554,12 +554,12 @@ class Store:
 
     # -- pictures taken now, to be named later ----------------------------------------------
 
-    def add_capture(self, batch, file, note="", box=None, room=""):
+    def add_capture(self, batch, file, note="", box=None, room="", at=None):
         return self._write("INSERT INTO captures (batch, file, note, box, room, at) VALUES (?, ?, ?, ?, ?, ?)",
-                           batch, file, note, _box(box), room, time.time()).lastrowid
+                           batch, file, note, _box(box), room, at or time.time()).lastrowid
 
     def captures(self):
-        return self._all("SELECT * FROM captures ORDER BY id DESC")
+        return self._all("SELECT * FROM captures ORDER BY at DESC, id DESC")
 
     def capture(self, capture_id):
         return self._one("SELECT * FROM captures WHERE id = ?", capture_id)

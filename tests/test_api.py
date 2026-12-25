@@ -127,6 +127,20 @@ def test_bad_requests_get_a_sentence(web, path, body):
     assert status in (400, 404, 409) and reply["error"][-1] in ".?", reply
 
 
+def test_push_to_talk(web):
+    assert web.post("/api/listen", {})[0] == 409 and ok(web("GET", "/api/state"))["voice"] is None
+
+    class Voice:
+        level, last_heard, problem, asked = 0.25, "where is the remote", None, 0
+
+        def listen_now(self, seconds):
+            self.asked = seconds
+    web.app.local_voice = Voice()
+    ok(web.post("/api/listen", {}))
+    assert web.app.local_voice.asked == 8
+    assert ok(web("GET", "/api/state"))["voice"] == {"level": 0.25, "heard": "where is the remote", "addressed": False}
+
+
 def test_ghost_mode(web, store):
     live = ok(web("GET", "/api/live"))
     bottle = named(store, "bottle")["id"]
