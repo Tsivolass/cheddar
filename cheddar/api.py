@@ -405,6 +405,16 @@ def expire_stills(app):
         app.stills.clear()
 
 
+@write("/api/listen")
+def listen(app, data):
+    """Push to talk: take the next sentence without "hey Cheddar"."""
+    if app.listener is None:
+        raise Refused(409, "I have no microphone. Press Use this device to lend me this one.")
+    if app.listener.listen_now(8) is False:
+        raise Refused(409, "I'm still getting ready to listen. Try again in a moment.")
+    return {"seconds": 8}
+
+
 # -- settings ------------------------------------------------------------------------------------------------------------
 
 
