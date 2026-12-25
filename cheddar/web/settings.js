@@ -59,7 +59,8 @@ function show() {
     el("span", {}, `${a.friend} asked ${a.what}`), el("span", { className: "hint" }, `${sentence(a.when)}. ${a.answered ? "I answered." : "I didn't answer."}`)))));
 
   $("about").replaceChildren(...[["Version", settings.version], ["Everything is kept in", settings.folder],
-    ["Rooms", names.map(sentence).join(", ") || "None"], ["This computer's microphone", settings.voice ? "Listening for \"hey Cheddar\"" : "Not in use"]]
+    ["Rooms", names.map(sentence).join(", ") || "None"],
+    ...(settings.voice === undefined ? [] : [["This computer's microphone", settings.voice ? "Listening for \"hey Cheddar\"" : "Not in use"]])]
     .flatMap(([term, words]) => [el("dt", {}, term), el("dd", {}, words)]));
 }
 

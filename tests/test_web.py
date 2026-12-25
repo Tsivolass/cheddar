@@ -10,9 +10,8 @@ from cheddar import api, server
 WEB = resources.files("cheddar").joinpath("web")
 PAGES = {"index": "app", "memory": "memory", "settings": "settings"}
 SERVED = {*api.READS, *api.WRITES, "/api/state", "/api/say", "/api/frame", "/api/audio", "/api/still/", "/api/speech/"}
-# Agreed on, but not in the server yet. Remove them from here once they are.
-COMING = {"/api/listen", "/api/settings", "/api/guard", "/api/face/learn", "/api/face/forget", "/api/friends/on", "/api/friends/invite",
-          "/api/friends/accept", "/api/friends/share", "/api/friends/remove", "/api/friends/ask", "/api/backup"}
+# Agreed on, but not in the server yet. Remove from here once it is.
+COMING = {"/api/listen"}
 
 
 def source(name):
