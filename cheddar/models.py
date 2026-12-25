@@ -32,6 +32,15 @@ MODELS = {
     "embedder": ("onnx-community/siglip2-base-patch32-256-ONNX", "7efccb86b5b6601bfe9e14326e1c11b40b68d44c", {
         "onnx/vision_model.onnx": ("embedder.onnx", "0ddb7507cfcb54c2cd503029949add9dc6586de67164bb69c2c09588cdcc9719"),
     }),
+    # YuNet (MIT) finds faces, SFace (Apache-2.0) tells them apart. Both are OpenCV's
+    # copies, whose licences cover the weights too; InsightFace's better-known models and
+    # LVFace are for research only.
+    "faces": ("opencv/opencv_zoo", "d4938dfc9d4ec5d098bfa33e98b3f3345a236586", {
+        "models/face_detection_yunet/face_detection_yunet_2023mar.onnx":
+            ("face-finder.onnx", "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
+        "models/face_recognition_sface/face_recognition_sface_2021dec.onnx":
+            ("face-vector.onnx", "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
+    }),
     "ears": ("csukuangfj2/sherpa-onnx-moonshine-base-en-quantized-2026-02-27",
              "8f4d6c58c03d40bcea40043bb7120a878f2bbef6", {
         "encoder_model.ort": ("asr-encoder.ort", "7c66495948d0d08ec1af454cd4b5514862ae6511e94712a60e6d83eaec8dc8cf"),
