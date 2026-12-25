@@ -1,1 +1,77 @@
-// placeholder settings.html ........................................................................................................
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings - Cheddar</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/settings" aria-current="page">Settings</a></nav>
+</header>
+<div class="page narrow-page">
+  <p id="loading" class="hint">Getting your settings</p>
+  <div id="settings" hidden>
+    <section id="faces" class="panel">
+      <h2>People I know</h2>
+      <p>Teach me a face, and I can say who is in a room and who was here last. Faces stay on this computer. Anyone else is "someone I don't know", and I save nothing about how they look.</p>
+      <p id="faces-wait" class="note" hidden>I can't recognise faces yet. What I need for it is still being downloaded, or I'm running without a camera.</p>
+      <ul id="face-list" class="lines"></ul>
+      <p id="no-faces" class="hint">Nobody yet.</p>
+      <form id="face-form">
+        <div class="fields">
+          <label for="face-name">Name</label>
+          <input id="face-name" maxlength="60" required autocomplete="off" placeholder="Sam">
+          <label for="face-room" id="face-room-label">Room they are in</label>
+          <select id="face-room"></select>
+        </div>
+        <label class="switch"><input type="checkbox" id="face-mine"><span>This is my own face</span></label>
+        <label class="switch" id="face-agreed-row"><input type="checkbox" id="face-agreed" required><span>They agreed to this</span></label>
+        <div class="row"><button type="submit" id="face-go">Learn this face</button><span id="face-result" class="hint" role="status"></span></div>
+        <p class="hint">They should be alone in the picture and look at the camera. Do it two or three times, turning the head a little.</p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Guard</h2>
+      <label class="switch"><input type="checkbox" id="guard"><span>Tell me when someone I don't know is in a room</span></label>
+      <p class="hint">Off unless you switch it on. It works best once I know the faces of the people who live here.</p>
+    </section>
+
+    <section id="friends" class="panel">
+      <h2>Friends</h2>
+      <p>Your Cheddar and a friend's can answer each other's questions, in words only, never pictures. You choose what each friend may ask, and everything starts switched off.</p>
+      <label class="switch"><input type="checkbox" id="friends-on"><span>Connect to friends' Cheddars</span></label>
+      <p id="friends-text" class="hint"></p>
+      <div id="friends-body">
+        <ul id="friend-list"></ul>
+        <p id="no-friends" class="hint">No friends connected yet. One of you invites, the other enters the code.</p>
+        <div class="row"><button type="button" id="invite">Invite a friend</button><button type="button" id="accept">Enter a code</button></div>
+        <details id="asked-box">
+          <summary>What friends asked you</summary>
+          <ul id="asked" class="lines"></ul>
+          <p id="no-asked" class="hint">No questions yet.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Backup</h2>
+      <p>Saves a copy of everything I remember, with the pictures, on this computer.</p>
+      <div class="row"><button type="button" id="backup">Back up now</button><span id="backup-result" class="hint" role="status"></span></div>
+    </section>
+
+    <section class="panel">
+      <h2>About</h2>
+      <dl id="about"></dl>
+    </section>
+  </div>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/settings.js"></script>
+</body>
+</html>
