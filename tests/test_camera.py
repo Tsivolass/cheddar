@@ -131,7 +131,7 @@ def test_missing_camera_is_a_sentence(monkeypatch, source, expected):
 
 
 def test_stale_pictures_are_not_trusted():
-    cam = Camera("browser")
+    cam = Camera("device:x")
     cam.push(solid(9, 9, 9))
     assert cam.latest()[0] is not None
     cam.at -= 60

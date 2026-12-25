@@ -27,10 +27,13 @@ import numpy as np
 from . import api
 from .camera import decode_jpeg, encode_jpeg
 from .detect import FURNITURE
+from .phones import qr
 from .store import in_view
 from .watcher import draw_box
 
 MAX_FPS = 15
+TILE = 640       # width of the small pictures
+MOST_STILLS = 24
 LIMITS = {"/api/frame": 8 << 20, "/api/audio": 1 << 20}
 # Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
 PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html"), "/settings": ("settings.html", "text/html"),
@@ -67,6 +70,17 @@ class Feed:
         self.store, self.watcher = store, watcher
         self.lock = threading.Lock()
         self.key, self.jpeg = None, None
+        self.tile_lock, self.tile_key, self.tile_jpeg = threading.Lock(), None, None
+
+    def tile(self):
+        """A small picture as it is now, for pages that show all cameras side by side. None if there is none."""
+        frame, sequence = self.watcher.camera.latest()
+        if frame is None or self.store.ghost:
+            return None
+        with self.tile_lock:
+            if sequence != self.tile_key:
+                self.tile_key, self.tile_jpeg = sequence, self._draw(frame, TILE, 70)
+            return self.tile_jpeg
 
     def _placeholder(self, words):
         frame = np.zeros((540, 960, 3), np.uint8)
@@ -94,15 +108,15 @@ class Feed:
                 self.key, self.jpeg = key, make()
             return key, self.jpeg
 
-    def _draw(self, frame):
+    def _draw(self, frame, widest=1280, quality=75):
         width = frame.shape[1]
-        scale = min(1.0, 1280 / width)
+        scale = min(1.0, widest / width)
         image = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame.copy()
         for name, _, box, taught in self.watcher.boxes():
             if name in FURNITURE:
                 continue
             draw_box(image, box, name, (90, 200, 120) if taught else (180, 180, 180) if name == "person" else (60, 190, 255))
-        return encode_jpeg(image, 75)
+        return encode_jpeg(image, quality)
 
 
 class BrowserVoice(threading.Thread):
@@ -169,11 +183,13 @@ class App:
     """State shared by all requests."""
 
     def __init__(self, assistant, host="127.0.0.1", port=8000, quiet=False, on_quit=lambda: None, mouth=None,
-                 also=None):
+                 also=None, remember=lambda **changes: None):
         """`also` is another name this page is reached by, such as the one `tailscale serve` gives. It needs the key."""
         self.assistant, self.store, self.house = assistant, assistant.store, assistant.house
         self.host, self.port, self.quiet, self.on_quit = host, port, quiet, on_quit
-        self.feeds = {w.room: Feed(self.store, w) for w in self.house.watchers} if self.house else {}
+        self.remember = remember        # keeps an option for the next start
+        self.listen_with = None         # changes this computer's microphone
+        self.feeds = {}                 # Watcher: Feed
         self.no_feed = Feed(self.store, None)
         self.stills = {}                # pictures frozen while somebody draws on them
         self.lines = deque(maxlen=60)
@@ -187,15 +203,45 @@ class App:
         self.voice = None               # listens to the browser's microphone
         self.local_voice = None         # listens to this computer's
         self.browser_seen = 0.0
-        self.key = None
-        self.also = also.lower() if also else None
-        if host not in LOOPBACK or also:
-            self.key = self.store.get_state("web_key")
-            if not self.key:
-                self.key = secrets.token_urlsafe(16)
-                self.store.set_state("web_key", self.key)
+        self.key = self.also = None
+        if host not in LOOPBACK:
+            self._need_key()
+        if also:
+            self.open_at(also)
         self.server = None
         assistant.on_forget.append(self.forget)
+
+    def _need_key(self):
+        self.key = self.store.get_state("web_key")
+        if not self.key:
+            self.key = secrets.token_urlsafe(16)
+            self.store.set_state("web_key", self.key)
+
+    def open_at(self, name):
+        """Also answer to this name, for whoever has the key."""
+        self._need_key()
+        self.also = name.lower()
+
+    def feed(self, camera=None, room=None):
+        """The Feed of a camera, or of the first one in a room, or of the first one."""
+        cameras = self.house.watchers if self.house else []
+        watcher = next((w for w in cameras if w.name == camera), None) or next((w for w in cameras if w.room == room), None)
+        watcher = watcher or next(iter(cameras), None)
+        if watcher is None:
+            return self.no_feed
+        self.feeds = {w: f for w, f in list(self.feeds.items()) if w in cameras}
+        return self.feeds.setdefault(watcher, Feed(self.store, watcher))
+
+    def freeze(self, pictures):
+        """Keep {camera: frame} for as long as somebody is drawing on them. Returns {camera: number}."""
+        with self.lock:
+            numbers = {}
+            for watcher, frame in pictures.items():
+                numbers[watcher] = secrets.token_hex(8)
+                self.stills[numbers[watcher]] = (watcher.name, frame)
+            while len(self.stills) > MOST_STILLS:
+                self.stills.pop(next(iter(self.stills)))
+            return numbers
 
     def forget(self):
         with self.lock:
@@ -301,12 +347,13 @@ class App:
                 things.append(api.thing_dict(self, r, known))
         with self.lock:
             lines = [entry for entry in self.lines if entry["n"] > after]
-        rooms = [{"name": w.room, "camera": "off" if ghost else w.camera_status(), "browser": w.camera.is_browser,
-                  "dark": w.dark, "people": len(w.people)} for w in (self.house.watchers if self.house else ())]
+        cameras = [{"name": w.name, "room": w.room, "status": "off" if ghost else w.camera_status(), "device": w.camera.is_browser,
+                    "dark": w.dark} for w in (self.house.watchers if self.house else ())]
+        rooms = [{"name": r.name, "people": r.people} for r in (self.house.rooms if self.house else ())]
         ears = self.listener
         problems = [w.problem for w in self.house.watchers] if self.house else []
         return {
-            "ghost": ghost, "rooms": rooms, "things": things, "furniture": sorted(set(furniture)), "lines": lines,
+            "ghost": ghost, "cameras": cameras, "rooms": rooms, "can_join": bool(self.house and self.house.make), "things": things, "furniture": sorted(set(furniture)), "lines": lines,
             "problem": next(filter(None, [*problems, self.voice.problem if self.voice else None]), None), **api.summary(self),
             "voice": ears and {"level": round(float(ears.level), 2), "heard": ears.last_heard, "addressed": False},
         }
@@ -408,7 +455,15 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(body, kind + "; charset=utf-8", extra=extra)
         first = {k: v[0] for k, v in query.items()}
         if path == "/stream":
-            return self._stream(self.app.feeds.get(first.get("room")) or next(iter(self.app.feeds.values()), self.app.no_feed))
+            return self._stream(self.app.feed(first.get("camera"), first.get("room")))
+        if path == "/view":
+            feed = self.app.feed(first.get("camera"))
+            jpeg = feed.tile() if feed.watcher else None
+            return self._send(jpeg, "image/jpeg") if jpeg else self._error(404, "No picture just now.")
+        if path == "/phones.png":
+            if not self.app.other_url:
+                return self._error(404, "Phones can't open my page yet.")
+            return self._send(qr(self.app.other_url), "image/png")
         if path == "/api/state":
             after = query.get("after", ["0"])[0]
             return self._send(self.app.state(int(after) if after.isdecimal() else 0))
@@ -465,9 +520,10 @@ class _Handler(BaseHTTPRequestHandler):
         app = self.app
         if app.store.ghost:
             return self._send({"ghost": True})
-        camera = next((w.camera for w in (app.house.watchers if app.house else ()) if w.camera.is_browser), None)
+        source = "device:" + self.headers.get("X-Device", "")
+        camera = next((w.camera for w in (app.house.watchers if app.house else ()) if w.camera.given == source), None)
         if camera is None:
-            return self._error(409, "I'm already using another camera. Start me with --camera browser to use this one.")
+            return self._error(409, "This device isn't one of my cameras any more. Press Use this device to add it again.")
         frame = decode_jpeg(body)
         if frame is None:
             return self._error(400, "That isn't a picture I can read.")

@@ -410,6 +410,7 @@ class LocalVoice(threading.Thread):
     def __init__(self, assistant, ears, mouth, quiet=False, log=print, on_quit=lambda: None, microphone=None):
         super().__init__(name="voice", daemon=True)
         self.ears, self.mouth, self.quiet, self.log, self.on_quit = ears, mouth, quiet, log, on_quit
+        self.wanted = microphone
         self.mic = Microphone(microphone)
         self.output = threading.Lock()
         self.talk = Conversation(assistant, ears, self.speak, log)
@@ -444,6 +445,12 @@ class LocalVoice(threading.Thread):
                 self.mic.flush()
                 self.ears.reset()
                 self.mic.muted = False
+
+    def stop(self):
+        """Let go of the microphone. Not from its own thread."""
+        self.stopping.set()
+        if self.is_alive():
+            self.join(timeout=10)
 
     def start(self):
         self.mic.__enter__()  # here, so that a microphone that won't start is reported to whoever asked

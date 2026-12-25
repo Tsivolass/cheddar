@@ -25,6 +25,8 @@ SAME_THING = 0.75     # embedding similarity to call it the same object seen ear
 # them in 64 other scenes: at 0.82 it found 63 and never named the wrong thing.
 TAUGHT_MATCH = 0.82
 TAUGHT_LEAD = 0.03    # and this far ahead of the runner-up
+# Of 585 other things in those scenes, 1 in 20 came closer than this to something taught, and 1 in 100 closer than 0.78.
+TAUGHT_DOUBT = 0.76   # worth asking about
 REACH = 0.5           # how far around a person, as a share of their size, things are within reach
 
 
@@ -96,6 +98,7 @@ class Track:
     near: str = ""          # who that was, if their face is known and nobody else was
     ignored: bool = False   # the user said this is not a thing
     double: str = ""        # ignored because there is only one thing of this name, and it is in view already
+    doubt: str = ""         # a taught name it might deserve, though not surely
     checked: float = 0.0    # when it was last compared with what was taught
     object_id: int = None   # set once it is confirmed and stored
     anchor: tuple = None    # box at the time its place was last recorded
@@ -137,6 +140,7 @@ def _shift(a, b):
 class World:
     def __init__(self):
         self.tracks = []
+        self.turned = False     # did the last look show that it was the camera that moved?
 
     def confirmed(self):
         return [t for t in self.tracks if t.confirmed]
@@ -193,11 +197,19 @@ class World:
                 track.carried = any(overlap(track.box, person) > 0.7 for person in people)
                 self.tracks.append(track)
         matched = {id(t) for t in track_of.values()}
+        before = len(self.confirmed())
         if careful:
             for track in lost:
                 if id(track) not in matched:
                     self._miss(track, people, now, events)
+        self.turned = self._camera_moved([e.track for e in events if e.kind in ("moved", "gone")], before)
         return events
+
+    def _camera_moved(self, changed, before):
+        """When nearly everything moves or vanishes at once, furniture too, somebody turned the camera."""
+        landmarks = [t for t in (*changed, *self.confirmed()) if t.name in FURNITURE]
+        return len(changed) >= 3 and len(changed) >= 0.7 * before and (
+            not landmarks or any(t.name in FURNITURE for t in changed))
 
     @staticmethod
     def _could_be(track, detection):
@@ -280,16 +292,23 @@ class Match:
 class Taught:
     """What things look like that the user has shown or corrected."""
 
-    def __init__(self, examples=None, settings=None):
-        """examples: {name: matrix}; settings: {name: {"category", "one"}}, both optional per name."""
-        self.examples = examples or {}
+    def __init__(self, examples=None, settings=None, borrowed=None):
+        """examples: {name: matrix}; settings: {name: {"category", "one"}}, both optional per name.
+        `borrowed` is like examples, for what a friend's Cheddar has learned."""
+        self.examples = dict(examples or {})
+        self.borrowed = set(borrowed or ()) - set(self.examples)
+        for name, matrix in (borrowed or {}).items():
+            self.examples[name] = np.concatenate([self.examples[name], matrix]) if name in self.examples else matrix
         settings = settings or {}
         self.category = {n: settings[n]["category"] for n in self.examples if n in settings}
         self.one = {n: bool(settings[n]["one"]) if n in settings else True for n in self.examples}
 
     @classmethod
     def load(cls, store):
-        return cls(store.taught(), store.known())
+        borrowed = {}
+        for r in store.borrowed():
+            borrowed.setdefault(r["name"], []).append(store.embedding(r))
+        return cls(store.taught(), store.known(), {n: np.stack(v) for n, v in borrowed.items()})
 
     def __bool__(self):
         return bool(self.examples)
@@ -307,6 +326,9 @@ class Taught:
         if best < TAUGHT_MATCH:
             return Match()
         close = [n for score, n in scores if best - score < TAUGHT_LEAD]
+        own = [n for n in close if n not in self.borrowed]
+        if len(own) == 1:  # what was taught here goes before what a friend calls it
+            close, name = own, own[0]
         if len(close) == 1:
             return Match(name, best, self.one[name] and name != NOT_A_THING, name == NOT_A_THING)
         # Can't tell which of your vapes it is, but it is certainly one of them.
@@ -314,6 +336,32 @@ class Taught:
         if len(shared) == 1 and (category := shared.pop()):
             return Match(category, best)
         return Match()
+
+    def doubt(self, vector):
+        """What a crop might be, if `recognise` could not say: worth asking about, too little to claim."""
+        names = [n for n in self.examples if n != NOT_A_THING]
+        if vector is None or not names:
+            return ""
+        best, name = max((float((self.examples[n] @ vector).max()), n) for n in names)
+        return name if best >= TAUGHT_DOUBT else ""
+
+    def mixups(self):
+        """How well each name can be told from the others, tested on its own pictures: each one is looked up as if
+        it had not been taught. [{"name", "looks", "missed", "mixed": [(other name, likeness)]}]"""
+        names = [n for n in self.examples if n != NOT_A_THING]
+        out = []
+        for name in names:
+            own, missed = self.examples[name], 0
+            alike = own @ own.T
+            np.fill_diagonal(alike, -1.0)
+            others = {n: own @ self.examples[n].T for n in names if n != name}
+            for i in range(len(own)):
+                rival = max((float(m[i].max()) for m in others.values()), default=-1.0)
+                mine = float(alike[i].max())
+                missed += mine < TAUGHT_MATCH or mine - rival < TAUGHT_LEAD
+            mixed = [(n, float(m.max())) for n, m in others.items() if m.max() >= TAUGHT_MATCH - TAUGHT_LEAD]
+            out.append({"name": name, "looks": len(own), "missed": missed, "mixed": sorted(mixed, key=lambda p: -p[1])})
+        return out
 
     def recognise_all(self, vectors):
         """Matches for several crops of one picture. If several resemble one

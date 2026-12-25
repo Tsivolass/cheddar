@@ -111,6 +111,25 @@ CREATE TABLE IF NOT EXISTS people (
     embedding BLOB NOT NULL,
     at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS doubts (
+    object_id INTEGER PRIMARY KEY REFERENCES objects(id) ON DELETE CASCADE,
+    guess TEXT NOT NULL,
+    other TEXT NOT NULL DEFAULT '',
+    at REAL NOT NULL,
+    answered INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS borrowed (
+    friend TEXT NOT NULL,
+    remote TEXT NOT NULL,
+    theirs TEXT NOT NULL,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    one INTEGER NOT NULL DEFAULT 1,
+    embedding BLOB NOT NULL,
+    picture TEXT,
+    at REAL NOT NULL,
+    PRIMARY KEY (friend, remote)
+);
 CREATE TABLE IF NOT EXISTS spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
@@ -339,6 +358,11 @@ class Store:
     def mark_gone(self, object_id):
         self._write("UPDATE objects SET visible = 0 WHERE id = ?", object_id)
 
+    def not_visible(self, object_ids):
+        """The camera that saw these was switched off. Nothing new is recorded, so this holds in ghost mode too."""
+        with self.lock, self.db:
+            self.db.executemany("UPDATE objects SET visible = 0 WHERE id = ?", [(i,) for i in object_ids])
+
     def nothing_visible(self, room=None):
         """On start-up we have not looked yet, so nothing can be claimed as in view."""
         with self.lock, self.db:
@@ -562,19 +586,30 @@ class Store:
         with self.lock:
             count = self._write("DELETE FROM taught WHERE name = ?", name).rowcount
             self._write("DELETE FROM known WHERE name = ?", name)
+            unwanted = {(r["friend"], r["theirs"]) for r in self._all("SELECT friend, theirs FROM borrowed WHERE name = ?", name)}
+            if unwanted:
+                refused = {tuple(r) for r in self.get_state("not_borrowed", [])} | unwanted
+                self.set_state("not_borrowed", sorted(refused))
+                count += self._write("DELETE FROM borrowed WHERE name = ?", name).rowcount
             self._sweep()
             self._flush()
             return count
 
     def known(self):
-        """{name: row with category, one, private}. `one` is 1 for one particular object, 0 for a sort of thing."""
-        return {r["name"]: r for r in self._all("SELECT * FROM known ORDER BY category, name")}
+        """{name: row with category, one, private}. `one` is 1 for one particular object, 0 for a sort of thing.
+        Names that only a friend's Cheddar taught us are in it as well."""
+        rows = self._all("SELECT name, category, one, private FROM known UNION ALL SELECT name, MAX(category), MAX(one), 0"
+                         " FROM borrowed WHERE name NOT IN (SELECT name FROM known) GROUP BY name ORDER BY category, name")
+        return {r["name"]: r for r in rows}
 
     def describe(self, name, category=None, one=None, private=None):
         """Set what is known about a name. None leaves a setting as it is. A name never heard of
         is a sort of thing: one private cup doesn't mean there is only one cup."""
         one, private = (None if v is None else int(v) for v in (one, private))
         with self.lock:
+            before = self.known().get(name)
+            if before:  # it may be known only from a friend
+                self._write("INSERT OR IGNORE INTO known (name, category, one) VALUES (?, ?, ?)", name, before["category"], before["one"])
             self._write("INSERT OR IGNORE INTO known (name, one) VALUES (?, EXISTS (SELECT 1 FROM taught WHERE name = ?))", name, name)
             self._write("UPDATE known SET category = COALESCE(?, category), one = COALESCE(?, one),"
                         " private = COALESCE(?, private) WHERE name = ?", category, one, private, name)
@@ -590,8 +625,68 @@ class Store:
                             new, settings["category"], settings["one"], settings["private"])
                 self._write("DELETE FROM known WHERE name = ?", old)
             self._write("UPDATE known SET category = ? WHERE category = ?", new, old)
-            for table in ("taught", "objects", "events", "pictures"):
+            for table in ("taught", "objects", "events", "pictures", "borrowed"):
                 self._write(f"UPDATE {table} SET name = ? WHERE name = ?", new, old)
+
+    # -- learned from a friend's Cheddar. Kept apart from what was taught here, so that it can follow every change there.
+
+    def borrowed(self, friend=None):
+        return self._all("SELECT rowid AS id, * FROM borrowed WHERE friend = COALESCE(?, friend) ORDER BY rowid", friend)
+
+    def borrow(self, friend, names, examples):
+        """Make what is borrowed from a friend match what they share now. `names`: [(their name, our name for it,
+        category, one, [remote ids])]. `examples`: {remote id: (vector, jpeg or None)} for the ones we don't have yet."""
+        kept = {i for *_, ids in names for i in ids}
+        with self.lock:
+            if self.ghost:
+                raise GhostModeError
+            pictures = {i: self._keep_picture(jpeg) for i, (_, jpeg) in examples.items() if jpeg and i in kept}
+            with self._together():
+                self._drop_borrowed([r["remote"] for r in self.borrowed(friend) if r["remote"] not in kept], friend)
+                for theirs, name, category, one, ids in names:
+                    for i in ids:
+                        if i in examples:
+                            self._write("INSERT OR REPLACE INTO borrowed (friend, remote, theirs, name, embedding, picture, at)"
+                                        " VALUES (?, ?, ?, ?, ?, ?, ?)", friend, i, theirs, name, _blob(examples[i][0]),
+                                        pictures.get(i), time.time())
+                        self._write("UPDATE borrowed SET theirs = ?, name = ?, category = ?, one = ? WHERE friend = ? AND remote = ?",
+                                    theirs, name, category, int(one), friend, i)
+            self._sweep()
+
+    def _drop_borrowed(self, remotes, friend):
+        for i in remotes:
+            self._write("DELETE FROM borrowed WHERE friend = ? AND remote = ?", friend, i)
+
+    def give_back(self, friend):
+        """Forget everything that came from a friend."""
+        with self.lock, self.db:  # not a new record of anything, so this works in ghost mode too
+            count = self.db.execute("DELETE FROM borrowed WHERE friend = ?", (friend,)).rowcount
+            refused = [r for r in self.get_state("not_borrowed", []) if r[0] != friend]
+        self.set_state("not_borrowed", refused)
+        self._sweep()
+        self._flush()
+        return count
+
+    def _keep_picture(self, jpeg):
+        file = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}.jpg"
+        (self.snapshots / file).write_bytes(jpeg)
+        return file
+
+    # -- what I was not sure about ---------------------------------------------------------------
+
+    def wonder(self, object_id, guess, other=""):
+        """Ask about a thing once for each guess."""
+        self._write("INSERT INTO doubts (object_id, guess, other, at) VALUES (?, ?, ?, ?) ON CONFLICT(object_id) DO UPDATE SET"
+                    " guess = excluded.guess, other = excluded.other, at = excluded.at, answered = 0"
+                    " WHERE guess != excluded.guess AND NOT (answered AND other = excluded.guess)", object_id, guess, other, time.time())
+
+    def doubts(self):
+        """Open questions, newest first."""
+        return self._all("SELECT d.*, o.name FROM doubts d JOIN objects o ON o.id = d.object_id WHERE NOT d.answered"
+                         " AND (d.guess != o.name OR d.other != '') AND o.snapshot IS NOT NULL ORDER BY d.at DESC LIMIT 60")
+
+    def settle_doubt(self, object_id):
+        self._write("UPDATE doubts SET answered = 1 WHERE object_id = ?", object_id)
 
     # -- pictures taken now, to be named later ----------------------------------------------
 
@@ -652,8 +747,7 @@ class Store:
         with self.lock:
             if self.ghost:
                 raise GhostModeError
-            file = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}.jpg"
-            (self.snapshots / file).write_bytes(jpeg)
+            file = self._keep_picture(jpeg)
             self._write("INSERT INTO pictures (file, name, box, at) VALUES (?, ?, ?, ?)", file, name, _box(box), time.time())
             self._prune()
             return file
@@ -690,7 +784,8 @@ class Store:
     def _sweep(self, files=None):
         """Delete picture files that nothing refers to any more."""
         used = {r[0] for r in self._all("SELECT file FROM pictures UNION SELECT file FROM captures"
-                                        " UNION SELECT picture FROM taught UNION SELECT snapshot FROM objects")}
+                                        " UNION SELECT picture FROM taught UNION SELECT snapshot FROM objects"
+                                        " UNION SELECT picture FROM borrowed")}
         for path in (self.snapshots.glob("*.jpg") if files is None else [self.snapshots / f for f in files]):
             if path.name not in used:
                 _delete(path)
@@ -721,8 +816,9 @@ class Store:
         with self.lock:
             with self.db:
                 for table in ("objects", "events", "presence", "visits", "stash_items", "stashes", "taught", "known",
-                              "pictures", "captures", "faces"):
+                              "pictures", "captures", "faces", "doubts", "borrowed"):
                     self.db.execute(f"DELETE FROM {table}")
+            self.set_state("apart", [])
             for path in self.snapshots.glob("*.jpg"):
                 _delete(path)
             self.db.execute("VACUUM")

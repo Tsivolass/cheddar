@@ -26,7 +26,7 @@ class FakeCamera:
     def __init__(self):
         self.frame, self.running = np.full((720, 1280, 3), 120, np.uint8), True
 
-    is_browser = False
+    is_browser, given, using = False, "0", None
 
     def start(self):
         self.running = True

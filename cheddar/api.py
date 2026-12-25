@@ -6,13 +6,13 @@ can open the page is trusted, like whoever is at the keyboard.
 
 import errno
 import logging
-import secrets
+import re
 from collections import Counter
 
 import cv2
 
 from . import CheddarError, __version__, text
-from .camera import decode_jpeg, encode_jpeg
+from .camera import decode_jpeg, encode_jpeg, redact
 from .detect import FURNITURE, NAMES, crop
 from .store import NOT_A_THING, GhostModeError, box_of, in_view
 from .watcher import draw_box
@@ -125,21 +125,58 @@ def _house(app):
 
 @read("/api/live")
 def live(app, query):
-    """Freeze a room's picture, so that what is drawn on is what gets learned, with what is recognised in it."""
+    """Freeze a camera's picture, so that what is drawn on is what gets learned, with what is recognised in it.
+    The other cameras in the room are frozen at the same moment."""
     if app.store.ghost:
         raise GhostModeError
     house = _house(app)
-    watcher = house.room(query.get("room")) or house.watchers[0]
-    frame = watcher.current()
-    if frame is None:
+    watcher = house.camera(query.get("camera")) or house.room(query.get("room")) or next(iter(house.watchers), None)
+    if watcher is None or watcher.current() is None:
         raise Refused(409, "I need a working camera for that.")
-    still = secrets.token_hex(8)
-    with app.lock:
-        app.stills[still] = (watcher.room, frame)
-        while len(app.stills) > 4:
-            app.stills.pop(next(iter(app.stills)))
-    return {"still": still, "room": watcher.room,
-            "boxes": [{"id": i, "name": name, "box": box, "taught": taught} for name, i, box, taught in watcher.boxes()]}
+    stills = _freeze(app, watcher)
+    return {"still": stills.pop(watcher), "camera": watcher.name, "room": watcher.room,
+            "others": [{"camera": w.name, "still": still} for w, still in stills.items()],
+            "boxes": [{"id": i, "name": name, "box": box, "taught": taught,
+                       "cameras": len(watcher.shared.holders(i)) if i else 1} for name, i, box, taught in watcher.boxes()]}
+
+
+def _freeze(app, watcher):
+    frames = {w: w.current() for w in [watcher, *(w for w in watcher.shared.cameras if w is not watcher)]}
+    return app.freeze({w: frame for w, frame in frames.items() if frame is not None})
+
+
+@write("/api/angles")
+def angles(app, data):
+    """Where one thing is in the pictures of all cameras in the room, to be checked before it is learned. With `still`
+    and `box`, it was marked in one picture already; `others` are the pictures frozen with that one."""
+    if app.store.ghost:
+        raise GhostModeError
+    house = _house(app)
+    if data.get("still"):
+        stills = [data["still"], *(data.get("others") if isinstance(data.get("others"), list) else [])]
+        found = [_still(app, s) for s in stills]
+        views = house.views(found[0][0], {w: frame for w, frame in found}, _box(data))
+        numbers = {w: s for (w, _), s in zip(found, stills)}
+    else:
+        first = house.in_front_of()
+        if first is None:
+            raise Refused(409, "I need a working camera for that.")
+        numbers = _freeze(app, first)
+        views = house.views(first, {_still(app, s)[0]: _still(app, s)[1] for s in numbers.values()})
+    if not views:
+        raise Refused(409, "I need a working camera for that.")
+    return {"views": [{"camera": w.name, "still": numbers[w], "box": box, "sure": sure} for w, _, box, sure in views]}
+
+
+def _still(app, number):
+    """(camera, frame) of a frozen picture. Never another picture than the one the box was drawn on."""
+    name, frame = app.stills.get(str(number), (None, None))
+    if frame is None:
+        raise Refused(409, "That picture is too old by now. Open it again and draw the box once more.")
+    watcher = _house(app).camera(name)
+    if watcher is None:
+        raise Refused(404, "I don't have that camera any more.")
+    return watcher, frame
 
 
 def still_jpeg(app, still):
@@ -245,8 +282,11 @@ def thing(app, query):
 
 @write("/api/teach")
 def teach(app, data):
-    """Learn what is in a box, drawn on the live picture (`still`), or on any kept picture (`file`)."""
-    box = _box(data)
+    """Learn what is in a box, drawn on the live picture (`still`), on several (`views`), or on any kept picture (`file`)."""
+    views = data.get("views")
+    if views is not None and not (isinstance(views, list) and 0 < len(views) <= 20 and all(isinstance(v, dict) for v in views)):
+        raise Refused(400, "Tick at least one picture.")
+    box = None if views else _box(data)
     name = _name(app, data)
     one, category = _switch(data, "one"), _category(app, data)
     house = _house(app)
@@ -257,13 +297,13 @@ def teach(app, data):
         count = house.teach_from(file, box, name, one, category)
         if count is None:
             raise Refused(404, "I don't have that picture any more.")
+    elif views or data.get("still"):
+        marked = [(*_still(app, v.get("still")), _box(v)) for v in views or [data]]
+        file, count = house.teach_views(name, marked, one, category)
     else:
-        room, frame = app.stills.get(str(data["still"]), (None, None)) if data.get("still") else (data.get("room"), None)
-        if data.get("still") and frame is None:  # never learn from another picture than the one the box was drawn on
-            raise Refused(409, "That picture is too old by now. Open it again and draw the box once more.")
-        if room is not None and house.room(room) is None:
+        if data.get("room") is not None and house.room(data["room"]) is None:
             raise Refused(404, "I don't have a camera in that room.")
-        learned = house.teach(name, box, room or house.watchers[0].room, frame, one, category)
+        learned = house.teach(name, box, data.get("room"), None, one, category)
         if learned is None:
             raise Refused(409, "I need a working camera for that.")
         file, count = learned
@@ -438,6 +478,126 @@ def listen(app, data):
     return {"seconds": 8}
 
 
+# -- what I'm not sure about, and what I mix up -------------------------------------------------------
+
+
+@read("/api/doubts")
+def doubts(app, query):
+    known, out = app.store.known(), []
+    for d in app.store.doubts():
+        row = app.store.object(d["object_id"])
+        if row is not None and app.store.snapshot_path(row["snapshot"]):
+            out.append({**thing_dict(app, row, known), "guess": d["guess"], "other": d["other"]})
+    return {"doubts": out}
+
+
+@write("/api/doubt")
+def settle_doubt(app, data):
+    """`name`: what it is. Without one: don't ask again."""
+    row = _thing(app, data)
+    if data.get("name"):
+        return correct(app, {"id": row["id"], "name": data["name"]})
+    app.store.settle_doubt(row["id"])
+    return {}
+
+
+@read("/api/mixups")
+def mixups(app, query):
+    from .world import Taught
+    taught = Taught.load(app.store)
+    pictures = {}
+    for e in [*app.store.examples(), *app.store.borrowed()]:
+        if e["picture"] and app.store.snapshot_path(e["picture"]):
+            pictures.setdefault(e["name"], e["picture"])
+    return {"names": [{**m, "mixed": [{"name": n, "likeness": round(s, 2), "picture": pictures.get(n)} for n, s in m["mixed"]],
+                       "picture": pictures.get(m["name"]), "borrowed": m["name"] in taught.borrowed} for m in taught.mixups()]}
+
+
+# -- cameras, microphones and phones -------------------------------------------------------------------
+
+
+@write("/api/join")
+def join(app, data):
+    """A phone or another computer offers its camera. It keeps its name and room until somebody changes them."""
+    token = _text(data, "token", 64)
+    if not re.fullmatch(r"[\w-]{16,64}", token):
+        raise Refused(400, "Something is missing: token.")
+    house, source = _house(app), "device:" + token
+    watcher = next((w for w in house.watchers if w.camera.given == source), None)
+    if watcher is None:
+        watcher = house.add_camera(source, _text(data, "room", required=False) or app.assistant.room, _text(data, "name", required=False))
+        app.note(f"cheddar: {watcher.name} is a camera in the {watcher.room} now.")
+    elif data.get("name") or data.get("room"):
+        watcher = house.change_camera(watcher.name, _text(data, "name", required=False), _text(data, "room", required=False))
+    return {"name": watcher.name, "room": watcher.room}
+
+
+@read("/api/devices")
+def devices(app, query):
+    """What is attached to this computer. Slow: it asks the system."""
+    from .camera import list_cameras
+    from .voice import list_microphones
+    used = {w.camera.using for w in app.house.watchers} if app.house else set()
+    found = list_cameras()
+    names = Counter(name.lower() for _, name in found)
+    cameras = [{"name": name, "used": number in used,  # a name still fits after unplugging something else, a number may not
+                "source": name if names[name.lower()] == 1 and name != "camera" and not name.isdigit() else str(number)}
+               for number, name in found]
+    try:
+        microphones = [{"name": name, "usual": usual} for _, name, usual in list_microphones()]
+    except CheddarError:
+        microphones = []
+    return {"cameras": cameras, "microphones": microphones, "microphone": app.local_voice.mic.name if app.local_voice else None}
+
+
+@write("/api/camera/add")
+def add_camera(app, data):
+    watcher = _house(app).add_camera(_text(data, "source", 300), _text(data, "room"), _text(data, "name", required=False))
+    return {"name": watcher.name}
+
+
+@write("/api/camera/change")
+def change_camera(app, data):
+    watcher = _house(app).change_camera(_text(data, "camera"), _text(data, "name", required=False), _text(data, "room", required=False))
+    return {"name": watcher.name, "room": watcher.room}
+
+
+@write("/api/camera/remove")
+def remove_camera(app, data):
+    _house(app).remove_camera(_text(data, "camera"))
+    return {}
+
+
+@write("/api/separate")
+def separate(app, data):
+    _house(app).separate(_thing(app, data)["id"], _text(data, "camera"))
+    return {"text": "Okay, those are two different things."}
+
+
+@write("/api/microphone")
+def microphone(app, data):
+    """`name` as in /api/devices, "" for the computer's usual one, or `off`."""
+    if app.listen_with is None:
+        raise Refused(409, "I can't change the microphone in this mode.")
+    if _switch(data, "off"):
+        app.listen_with(None)
+        app.remember(no_voice=True)
+        return {"text": "I'm not listening on this computer any more."}
+    wanted = _text(data, "name", 200, required=False)
+    using = app.listen_with(wanted)
+    app.remember(mic=wanted or None, no_voice=None)
+    return {"text": f"Listening on {using}."}
+
+
+@write("/api/phones")
+def phones(app, data):
+    """Let the owner's phones open this page, through Tailscale."""
+    from .phones import open_to_phones
+    app.open_at(open_to_phones(app.port))
+    app.remember(address=app.also)
+    return {"address": app.also}
+
+
 # -- settings ------------------------------------------------------------------------------------------------------------
 
 
@@ -457,7 +617,10 @@ def settings(app, query):
         "faces": [{"name": text.capitalize(n), "looks": len(v)} for n, v in faces.items()],
         "faces_ready": bool(app.house and app.house.faces), "guard": bool(app.store.get_state("guard", False)),
         "friends": link, "voice": app.local_voice is not None, "version": __version__, "folder": str(app.store.folder.resolve()),
-        "rooms": [w.room for w in app.house.watchers] if app.house else []}
+        "rooms": [r.name for r in app.house.rooms] if app.house else [],
+        "cameras": [{"name": w.name, "room": w.room, "device": w.camera.is_browser, "status": "off" if app.store.ghost else w.camera_status(),
+                     "source": "" if w.camera.is_browser else redact(w.camera.given)} for w in (app.house.watchers if app.house else ())],
+        "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url}
 
 
 @write("/api/guard")

@@ -289,8 +289,10 @@ class Assistant:
         parts = []
         if not self.house:
             parts.append("I'm running without a camera.")
+        elif not self.house.watchers:
+            parts.append(NO_CAMERA)
         for w in self.house.watchers if self.house else ():
-            camera = f"The {w.room} camera" if len(self.house.watchers) > 1 else "My camera"
+            camera = f"The {w.name} camera" if len(self.house.watchers) > 1 else "My camera"
             state = w.camera_status()
             parts.append(f"{camera} is working." if state == "working" else f"{camera} isn't working: {state.rstrip('.')}.")
             if state == "working" and w.dark:
@@ -334,7 +336,7 @@ class Assistant:
 
     @property
     def _several_rooms(self):
-        return self.house is not None and len(self.house.watchers) > 1 or len({r["room"] for r in self.store.objects()}) > 1
+        return self.house is not None and len(self.house.rooms) > 1 or len({r["room"] for r in self.store.objects()}) > 1
 
     def _spot(self, row):
         """Where a thing is, with the room if there is more than one."""
@@ -500,10 +502,10 @@ class Assistant:
             return None
         self._known_voice(voice, "talk about who was here")
         who = text.capitalize(name)
-        for w in self.house.watchers if self.house and not self.store.ghost else ():
-            if name in w.names:
-                return (f"{who} is here, in the {w.room}." if name in w.recognised else
-                        f"{who} is probably still in the {w.room}, but I can't see their face right now.")
+        for r in self.house.rooms if self.house and not self.store.ghost else ():
+            if name in r.names:
+                return (f"{who} is here, in the {r.name}." if name in r.recognised else
+                        f"{who} is probably still in the {r.name}, but I can't see their face right now.")
         last = next(iter(self.store.visits(name, limit=1)), None)
         if not last:
             return f"I haven't seen {who} yet."
@@ -531,7 +533,7 @@ class Assistant:
         unknown = "someone I don't know"
         if day == "yesterday":
             return f"Yesterday I saw {text.join(text.capitalize(n) if n else unknown for n in seen)}."
-        watching = [w for w in self.house.watchers if not self.store.ghost] if self.house else []
+        watching = self.house.rooms if self.house and not self.store.ghost else []
         here = {n for w in watching for n in w.names} | ({""} if any(w.stranger for w in watching) else set())
         lines = [f"{text.capitalize(n) if n else unknown}, "
                  + ("who is here now" if n in here else f"last {text.humanize(v['seen'])}") for n, v in seen.items()]
@@ -707,13 +709,12 @@ class Assistant:
         return bool(self.house and not self.store.ghost and self.house.working)
 
     def _look_for(self, name):
-        """Search the live picture of every room for something. None if it is not there."""
+        """Search the live picture of every camera for something. None if it is not there."""
         answers = [a for a in (self._look_in(w, name) for w in self.house.working) if a]
         return max(answers, key=lambda a: a[0])[1] if answers else None
 
     def _look_in(self, watcher, name):
         """(how sure, Reply) or None"""
-        from .world import describe_place
         frame, found = watcher.careful_look()
         if frame is None:
             return None
@@ -724,12 +725,12 @@ class Assistant:
         best = hits[0]
         around = [(d.name, d.box) for d in found if d.score >= 0.4]
         room = f" in the {watcher.room}" if self._several_rooms else ""
-        place = describe_place(best.name, best.box, around) + room
+        place = watcher.describe(best.name, best.box, around) + room
         them = "them" if text.is_plural(best.name) else "it"
         snapshot = self.store.save_snapshot(watcher.picture(frame), best.box, best.name)
         sure = [d for d in hits if d.score >= 0.4]
         if len(sure) > 1 and not best.taught:
-            return best.score, Reply(several(best.name, [describe_place(d.name, d.box, around) + room for d in sure]), snapshot)
+            return best.score, Reply(several(best.name, [watcher.describe(d.name, d.box, around) + room for d in sure]), snapshot)
         if best.score >= 0.4:
             return best.score, Reply(f"Found {them}. {text.capitalize(your(best.name))} {text.be(best.name)} {place}.", snapshot)
         return best.score, Reply(f"I'm not certain, but that might be {your(best.name)} {place}.", snapshot)
@@ -921,9 +922,9 @@ class Assistant:
         lit = [w for w in working if not w.dark]
         if not lit:
             return "It's too dark for me to tell."
-        here = [(w, len(w.people)) for w in lit if w.people]
+        here = [r for r in dict.fromkeys(w.shared for w in lit) if r.people]
         if here:
-            return " ".join(f"I can see {self._people_in(w)} in the {w.room if self._several_rooms else 'room'}." for w, _ in here)
+            return " ".join(f"I can see {self._people_in(r)} in the {r.name if self._several_rooms else 'room'}." for r in here)
         if room:
             return f"I can't see anyone in the {room} right now."
         last = self.store.last_presence()
@@ -931,12 +932,12 @@ class Assistant:
             return f"I can't see anyone. The {last['room'] if self._several_rooms else 'room'} emptied {text.humanize(last['at'])}."
         return "I can't see anyone right now."
 
-    def _people_in(self, watcher):
+    def _people_in(self, room):
         """'Tsiv and someone I don't know'"""
-        names = [text.capitalize(n) if n in watcher.recognised else f"someone who is probably {text.capitalize(n)}" for n in watcher.names]
-        others = len(watcher.people) - len(names)
+        names = [text.capitalize(n) if n in room.recognised else f"someone who is probably {text.capitalize(n)}" for n in room.names]
+        others = room.people - len(names)
         if others > 0:
-            unknown = " I don't know" if watcher.stranger else ""
+            unknown = " I don't know" if room.stranger else ""
             names.append((("someone" + (" else" if names and not unknown else "")) if others == 1 else f"{others} {'other ' if names else ''}people") + unknown)
         return text.join(names)
 
@@ -1418,10 +1419,12 @@ class Assistant:
         name = self.stored_name(re.sub(r"^(?:as|about) ", "", name))
         if not self._can_look():
             return NO_CAMERA
-        learned = self.house.teach(name)
+        learned = self.house.teach_everywhere(name)
         if learned is None:
             return "I couldn't pick out what you're showing me. Hold it nearer the middle of the picture and say it again."
-        return Reply(self.taught_sentence(name, learned[1]), learned[0])
+        file, count, cameras = learned
+        several = f" {text.capitalize(text.number(cameras))} cameras saw it at once." if cameras > 1 else ""
+        return Reply(self.taught_sentence(name, count) + several, file)
 
     def _is_a_claim(self, claim, name):
         """"That's Maria's phone" says whose a thing is; "that's today's news" doesn't."""

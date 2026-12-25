@@ -51,7 +51,7 @@ def test_pages_and_state(make_app):
         status, body = web("GET", path)
         assert status == 200 and len(body) > 100
     status, state = web("GET", "/api/state?after=0")
-    assert status == 200 and state["rooms"][0]["camera"] == "working" and not state["ghost"]
+    assert status == 200 and state["cameras"][0]["status"] == "working" and not state["ghost"]
 
 
 def test_say(make_app, store):
@@ -135,7 +135,8 @@ def test_stream_is_live_then_black_in_ghost_mode(make_app):
 
 
 def test_browser_camera(make_app, watcher):
-    web = make_app(camera=Camera("browser"))
+    web = make_app(camera=Camera("device:my-phone"))
+    post, web.post = web.post, lambda path, body: post(path, body, X_Device="my-phone")
     jpeg = cv2.imencode(".jpg", np.full((480, 640, 3), 90, np.uint8))[1].tobytes()
     assert web.post("/api/frame", jpeg) == (200, {"ghost": False})
     assert watcher.current().shape == (480, 640, 3)
@@ -147,6 +148,7 @@ def test_browser_camera(make_app, watcher):
 
 def test_browser_frames_refused_when_another_camera_is_in_use(make_app):
     assert make_app().post("/api/frame", b"\xff\xd8")[0] == 409
+    assert make_app(camera=Camera("device:my-phone")).post("/api/frame", b"\xff\xd8", X_Device="other")[0] == 409
 
 
 def test_teach_by_drawing(make_app, store):

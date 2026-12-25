@@ -13,37 +13,52 @@ from cheddar.store import Store
 def options(tmp_path, *words):
     args = cli.parser().parse_args([*words, "--data", str(tmp_path)])
     args = cli.with_saved(args, [*words, "--data", str(tmp_path)])
-    args.cameras = cli.rooms(args)
+    args.cameras = cli.cameras_given(args)
     return args
 
 
 def test_saved_options_are_used_until_changed(tmp_path):
-    assert options(tmp_path).cameras == [("bedroom", "auto")]
+    assert options(tmp_path).cameras == [("bedroom", "bedroom", "auto")]
     options(tmp_path, "--save", "--camera", "0", "--format", "MJPG", "--width", "1920", "--height", "1080", "--budget", "3")
     later = options(tmp_path)
-    assert (later.cameras, later.format, later.width, later.budget) == ([("bedroom", "0")], "MJPG", 1920, 3.0)
+    assert (later.cameras, later.format, later.width, later.budget) == ([("bedroom", "bedroom", "0")], "MJPG", 1920, 3.0)
     once = options(tmp_path, "--camera", "none")
     assert once.cameras == [] and once.format == "MJPG"
-    assert options(tmp_path).cameras == [("bedroom", "0")]
+    assert options(tmp_path).cameras == [("bedroom", "bedroom", "0")]
     options(tmp_path, "--save")
-    assert options(tmp_path).cameras == [("bedroom", "auto")] and options(tmp_path).format is None
+    assert options(tmp_path).cameras == [("bedroom", "bedroom", "auto")] and options(tmp_path).format is None
 
 
 @pytest.mark.parametrize("junk", ["", "[1]", "{", '{"camera": {"a": 1}, "data": "/", "nonsense": 2}'])
 def test_damaged_settings_do_no_harm(tmp_path, junk):
     (tmp_path / "settings.json").write_text(junk)
-    assert options(tmp_path).cameras == [("bedroom", "auto")]
+    assert options(tmp_path).cameras == [("bedroom", "bedroom", "auto")]
 
 
 def test_rooms(tmp_path):
-    words = ("--camera", "bedroom=0", "--camera", "living room=tapo:me:pass=word@192.168.1.20", "--camera", "Kitchen=browser")
-    assert options(tmp_path, *words).cameras == [("bedroom", "0"), ("living room", "tapo:me:pass=word@192.168.1.20"),
-                                                 ("kitchen", "browser")]
+    words = ("--camera", "bedroom=0", "--camera", "living room=tapo:me:pass=word@192.168.1.20", "--camera", "Kitchen/Fame's phone=device:abc")
+    assert options(tmp_path, *words).cameras == [("bedroom", "bedroom", "0"), ("living room", "living room", "tapo:me:pass=word@192.168.1.20"),
+                                                 ("kitchen", "fame's phone", "device:abc")]
     assert options(tmp_path, "--camera", "http://cam.local/video?user=me", "--room", "hall").cameras == [
-        ("hall", "http://cam.local/video?user=me")]
-    for bad in (("--camera", "0", "--camera", "1"), ("--camera", "a=browser", "--camera", "b=browser")):
-        with pytest.raises(CheddarError):
-            options(tmp_path, *bad)
+        ("hall", "hall", "http://cam.local/video?user=me")]
+    assert options(tmp_path, "--camera", "0", "--camera", "1").cameras == [("bedroom", "bedroom", "0"), ("bedroom", "bedroom 2", "1")]
+    assert options(tmp_path, "--camera", "browser").cameras == [] == options(tmp_path, "--camera", "none").cameras
+    with pytest.raises(CheddarError):
+        options(tmp_path, "--camera", "a=0", "--camera", "b=0")
+
+
+def test_saving_one_option_keeps_the_others_and_the_phones(tmp_path):
+    computer.save_settings(tmp_path, {"camera": ["bedroom=0", "bedroom/phone=device:abc"], "mic": "realtek"})
+    args = options(tmp_path, "--save", "--camera", "camo")
+    assert [c[2] for c in args.cameras] == ["camo", "device:abc"] and args.mic == "realtek"
+    assert options(tmp_path, "--save", "--mic", "usb").camera == ["camo", "bedroom/phone=device:abc"]
+
+
+def test_what_the_page_changes_is_there_next_time(tmp_path):
+    from types import SimpleNamespace
+    for room, name, source in (("kitchen", "kitchen", "auto"), ("living room", "fame's phone", "tapo:me:a=b@10.0.0.1")):
+        option = cli.camera_option(SimpleNamespace(room=room, name=name, camera=SimpleNamespace(given=source)))
+        assert options(tmp_path, "--camera", option).cameras == [(room, name, source)]
 
 
 def filled(folder):

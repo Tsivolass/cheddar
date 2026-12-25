@@ -13,7 +13,7 @@ import numpy as np
 
 from . import text
 from .camera import encode_jpeg, looks_broken
-from .detect import FURNITURE, WORN_ONCE, crop, iou, overlap
+from .detect import FURNITURE, WORN_ONCE, confusable, crop, iou, overlap
 from .faces import UNKNOWN, Sightings, blur, who
 from .store import GhostModeError, in_view
 from .visits import Visits
@@ -30,9 +30,14 @@ PERSON_SCORE = 0.55
 FAINT = 0.05             # how unsure a box may be and still be compared with taught objects
 TOO_DARK = 18            # average brightness out of 255
 SAME_SORT = 0.60         # enough for a necklace that turns up to be the necklace that went missing
+# Measured on 14 household objects from several sides: 19 out of 20 views of one thing are more alike than this.
+SAME_ANGLE = 0.68        # enough for a cup in one camera to be the cup another camera in the room sees
+SAME_TAUGHT = 0.75       # ...if that would also give it a name of its own, such as "Maria's cup"
+SAME_ODD = 0.82          # ...if the detector has another word for it in the other picture
 RECHECK = 60.0           # how often things without a taught name are compared with what was taught
 FACES_EVERY = 1.0        # seconds
 TAKEN_WITHIN = 10.0      # someone this close before a thing vanished probably took it
+PEOPLE_FOR = 8.0         # seconds that what one camera saw of the people in a room counts for the others
 ON_SOMEONE = WORN_ONCE | {"bracelet", "ring", "earphones", "gloves", "shoes"}
 
 
@@ -89,16 +94,69 @@ class Turns:
             self.__enter__()
 
 
+class Room:
+    """What the cameras in one room have in common. The user says which cameras are in the same room."""
+
+    def __init__(self, store, name):
+        self.store, self.name = store, name
+        self.lock = threading.RLock()       # guards the worlds of all its cameras
+        self.cameras = []
+        self.presence, self.visits = Presence(), Visits(store, name)
+        self.arrived_at = 0.0
+        self.owner = {}                     # object id: the camera whose description of its place is used
+        self.places = {}                    # object id: that description
+        self.apart = {frozenset(p) for p in store.get_state("apart", [])}  # ids of things that only look like one
+        store.nothing_visible(name)
+
+    @property
+    def lit(self):
+        """Cameras that can tell something about the people here right now."""
+        return [w for w in self.cameras if not w.dark and w.current() is not None]
+
+    @property
+    def people(self):
+        """How many people are here: at least as many as the camera with the best view sees."""
+        return max((len(w.people) for w in self.lit), default=0)
+
+    @property
+    def names(self):
+        """People whose faces are known and who are most likely here, even with their back turned."""
+        return self.visits.names if self.lit else []
+
+    @property
+    def recognised(self):
+        """Those of them who can be told by their face right now."""
+        return sorted({name for w in self.lit for _, name in w.identities if name} & set(self.names))
+
+    @property
+    def stranger(self):
+        """Is somebody here whose face was seen well and is not known?"""
+        return self.visits.stranger and bool(self.lit)
+
+    def holders(self, object_id, but=None):
+        """[(camera, track)] of the cameras that have a thing in view, or are waiting for it to show again."""
+        return [(w, t) for w in self.cameras if w is not but and not w.dark and w.current() is not None
+                for t in w.world.confirmed() if t.object_id == object_id]
+
+    def together(self, now):
+        """(names, count): the people here, put together from what each camera saw last. Somebody whose face one
+        camera knows and another can't make out is one person."""
+        views = [w.faces_seen for w in self.lit if now - w.faces_seen[2] <= PEOPLE_FOR]
+        known = list(dict.fromkeys(n for names, _, _ in views for n in names if n))
+        count = max([len(known), *(count for _, count, _ in views)], default=0)
+        unknown = max((names.count("") for names, _, _ in views), default=0)
+        return known + [""] * min(unknown, count - len(known)), count
+
+
 class Watcher:
-    """Watches one room."""
+    """Watches through one camera."""
 
     def __init__(self, store, camera, detector, embedder, room="bedroom", announce=lambda message: None,
-                 taught=None, model_lock=None, faces=None):
+                 taught=None, model_lock=None, faces=None, name=None):
         self.store, self.camera = store, camera
         self.detector, self.embedder = detector, embedder
-        self.room, self.announce = room, announce
-        self.world, self.presence, self.gate = World(), Presence(), MotionGate()
-        self.lock = threading.RLock()        # guards world
+        self.name, self.announce = name or room, announce
+        self.world, self.gate = World(), MotionGate()
         self.model_lock = model_lock or Turns()
         self.people = []
         self.dark = self.broken = False
@@ -109,12 +167,28 @@ class Watcher:
         self.faces = faces                  # finds faces, or None
         self.known_faces = store.faces()    # only of people who agreed
         self.sightings = Sightings()
-        self.visits = Visits(store, room)
         self.identities = []                # [(box, name)] for the people in view, "" if not known
-        self._faces_at = self._arrived_at = 0.0
+        self.faces_seen = [], 0, 0.0        # who, how many, when
+        self._faces_at = self._turned_at = 0.0
         self._stop = threading.Event()
         self._thread = None
-        store.nothing_visible(room)
+        self.shared = None
+        self.join(Room(store, room))
+
+    def join(self, shared):
+        """Be one of the cameras of this Room. Not while running."""
+        if self.shared:
+            self.shared.cameras = [w for w in self.shared.cameras if w is not self]
+        self.shared = shared
+        shared.cameras = [*shared.cameras, self]
+
+    room = property(lambda self: self.shared.name)
+    lock = property(lambda self: self.shared.lock)
+    presence = property(lambda self: self.shared.presence)
+    visits = property(lambda self: self.shared.visits)
+    names = property(lambda self: self.shared.names)
+    recognised = property(lambda self: self.shared.recognised)
+    stranger = property(lambda self: self.shared.stranger)
 
     # -- lifecycle ----------------------------------------------------------------
 
@@ -134,12 +208,17 @@ class Watcher:
             self._thread.join(timeout=15)
         self._thread = None
         with self.lock:
-            self.world, self.presence, self.gate, self.people = World(), Presence(), MotionGate(), []
-            self.last_look = 0.0
-        with self.lock:
-            self.visits.close()
-            self.identities = []
-        self.store.nothing_visible(self.room)
+            left, self.world, self.gate, self.people = self.world.confirmed(), World(), MotionGate(), []
+            self.last_look, self.identities, self.faces_seen = 0.0, [], ([], 0, 0.0)
+            others = [w for w in self.shared.cameras if w is not self and w.running]
+            if others:
+                gone = [t.object_id for t in left if not self.shared.holders(t.object_id)]
+                self.store.not_visible(gone)
+                return
+            self.shared.presence = Presence()
+            self.shared.visits.close()
+            self.shared.owner.clear()
+            self.store.nothing_visible(self.room)
 
     @property
     def running(self):
@@ -209,6 +288,8 @@ class Watcher:
             self.people = [d.box for d in detections if d.name == "person" and d.score >= PERSON_SCORE]
             # In the dark, not seeing something means nothing.
             events = self.world.update(detections, now, careful and not self.dark, embed)
+            if self.world.turned:
+                self._turned_at = now
             # Furniture first, so that things can be described as being on it.
             for event in sorted(events, key=lambda e: e.track.label not in FURNITURE):
                 self._record(event, frame, now)
@@ -220,25 +301,10 @@ class Watcher:
             self.last_look = now
         if not self.dark:
             self._recognise_people(frame, now)
-            self._presence(bool(self.people), now)
+            self._presence(bool(self.people) or self.shared.people > 0, now)
         return events
 
     # -- people ----------------------------------------------------------------------
-
-    @property
-    def names(self):
-        """People whose faces are known and who are most likely here, even with their back turned."""
-        return [] if self.dark or self.current() is None else self.visits.names
-
-    @property
-    def recognised(self):
-        """Those of them who can be told by their face right now."""
-        return sorted({name for _, name in self.identities if name} & set(self.names))
-
-    @property
-    def stranger(self):
-        """Is somebody here whose face was seen well and is not known?"""
-        return self.visits.stranger and not self.dark and self.current() is not None
 
     def _recognise_people(self, frame, now):
         if not self.faces or not self.known_faces:
@@ -256,20 +322,21 @@ class Watcher:
             self.identities = [(box, name if name in self.known_faces else "") for box, name in zip(people, found)]
             # Somebody may have asked to be forgotten while this look was going on.
             certain = ["" if name == UNKNOWN else name for name in found if name == UNKNOWN or name in self.known_faces]
-            arrived = self.visits.update(certain, len(people), now)
+            self.faces_seen = certain, len(people), now
+            arrived = self.visits.update(*self.shared.together(now), now)
             for track in self.world.confirmed():
                 if track.reached == self.last_look:
                     near = [name for box, name in self.identities if within_reach(track.box, box)]
                     track.near = near[0] if len(near) == 1 else ""
         if "" in arrived:
             self._guard("Someone I don't know just came into the {room}.", now)
-        elif self._arrived_at and now - self._arrived_at > 15:
+        elif self.shared.arrived_at and now - self.shared.arrived_at > 15:
             if not self.visits.open:
                 self._guard("Someone came into the {room}, and I can't see who it is.", now)
-            self._arrived_at = 0.0
+            self.shared.arrived_at = 0.0
 
     def _guard(self, message, now):
-        self._arrived_at = 0.0
+        self.shared.arrived_at = 0.0
         if self.store.get_state("guard", False):
             self.announce("Heads up. " + message.format(room=self.room))
 
@@ -297,15 +364,74 @@ class Watcher:
             wearer = max(self.identities, key=lambda i: overlap(track.box, i[0]), default=None)
             known = wearer and wearer[1] and overlap(track.box, wearer[0]) > 0.7
             return f"on {text.capitalize(wearer[1])}" if known else "on someone in the room"
-        return describe_place(track.name, track.box, self.world.surroundings(exclude=track))
+        return self.describe(track.name, track.box, self.world.surroundings(exclude=track))
+
+    def describe(self, name, box, around):
+        """Where in the room something is. With several cameras, "the picture" could be any of theirs."""
+        place = describe_place(name, box, around)
+        return place.replace("the picture", f"the picture from {self.name}") if len(self.shared.cameras) > 1 else place
 
     def _refresh_places(self):
         """Keep descriptions current when it is the surroundings that changed."""
         for track in self.world.confirmed():
+            if track.misses:
+                continue
             place = self._place(track)
-            if place != track.place and not track.misses:
-                track.place = place
+            track.place = place
+            if self._speaks_for(track) and place != self.shared.places.get(track.object_id):
+                self.shared.places[track.object_id] = place
                 self.store.set_place(track.object_id, place)
+
+    # -- one thing, several cameras --------------------------------------------------------------
+
+    def _speaks_for(self, track):
+        """Several cameras describe the same spot differently, so one of them does the talking for each thing:
+        the first that saw it, until it loses sight of it or another one can put it better."""
+        owner = self.shared.owner.get(track.object_id)
+        if owner is not self:
+            theirs = [t for w, t in self.shared.holders(track.object_id, but=self) if w is owner and not t.misses]
+            if theirs and ("the picture" in track.place or "the picture" not in theirs[0].place):
+                return False
+            self.shared.owner[track.object_id] = self
+        return True
+
+    def _tell_others(self, track):
+        """What one camera finds out about the name of a thing holds for the others that see it."""
+        for _, other in self.shared.holders(track.object_id, but=self):
+            if other.taught != track.taught and (track.taught and track.likeness >= other.likeness or not other.taught):
+                other.taught, other.likeness, other.one = track.taught, track.likeness, track.one
+
+    def _part(self, track, name):
+        """What this camera sees was taken for something else. From here on it is a thing by itself."""
+        if self.shared.holders(track.object_id, but=self):
+            track.object_id = self.store.save_sighting(None, name, track.label, track.place, track.box, None, track.embedding,
+                                                       track.last, self.room)
+        else:
+            track.object_id = self.store.split_object(track.object_id, track.first, name)
+        return track.object_id
+
+    def _seen_by_another(self, track):
+        """The thing another camera in this room has in view and this one now sees as well, or None."""
+        mine = {t.object_id for t in self.world.confirmed()}
+        best = None
+        for other in (w for w in self.shared.cameras if w is not self and not w.dark and w.current() is not None):
+            for t in other.world.confirmed():
+                if t.object_id in mine or t.misses or t.embedding is None or track.taught and t.taught and t.taught != track.taught:
+                    continue
+                if any(frozenset((t.object_id, i)) in self.shared.apart for i in mine):
+                    continue
+                likeness = float(np.dot(t.embedding, track.embedding))
+                same = track.taught and t.taught == track.taught
+                if not same:
+                    if not confusable(t.label, track.label) or (t.label in FURNITURE) != (track.label in FURNITURE):
+                        continue
+                    needed = SAME_ANGLE if t.label == track.label else SAME_ODD
+                    if likeness < (max(needed, SAME_TAUGHT) if t.taught or track.taught else needed):
+                        continue
+                rank = bool(same), likeness
+                if best is None or rank > best[0]:
+                    best = rank, t
+        return best and best[1]
 
     def _record(self, event, frame, now):
         track = event.track
@@ -313,10 +439,12 @@ class Watcher:
             row = self.store.object(track.object_id) if track.object_id else None
             if row is None or row["room"] != self.room or any(t.object_id == row["id"] for t in self.world.confirmed()):
                 return  # it isn't gone, it has been found somewhere else
+            if self.shared.holders(row["id"], but=self):
+                return  # another camera still has it
             self.store.mark_gone(track.object_id)
             # What looked like a second one gets another chance: it may be this one.
             self.world.tracks = [t for t in self.world.tracks if t.double != track.name]
-            if track.name not in FURNITURE:
+            if track.name not in FURNITURE and not self.world.turned:
                 taken = track.reached and (track.missing_since or now) - track.reached <= TAKEN_WITHIN
                 self.store.log(track.object_id, track.name, "gone", track.place, now, self.room,
                                (track.near or "someone") if taken else "")
@@ -327,6 +455,15 @@ class Watcher:
             self._name(track, now)
             if not track.ignored:
                 self._outrank(track)
+            twin = None if track.ignored else self._seen_by_another(track)
+            if twin:
+                track.object_id = twin.object_id
+                if twin.taught and not track.taught:
+                    track.taught, track.likeness, track.one = twin.taught, twin.likeness, twin.one
+                track.place = self._place(track)
+                if track.taught != twin.taught:
+                    self._settle(track)
+                return
             track.object_id = None if track.ignored else self._seen_before(track)
             settings = self.store.known().get(track.name)
             if track.object_id is None and not track.taught and settings and settings["one"] and any(
@@ -337,16 +474,20 @@ class Watcher:
         if track.ignored:
             return
         track.place = self._place(track)
+        if event.kind == "moved" and not self._speaks_for(track):
+            return
         known = self.store.object(track.object_id) if track.object_id else None
         snapshot = self.store.save_snapshot(self.picture(frame), track.box, track.name)
         track.object_id = self.store.save_sighting(track.object_id, track.name, track.label, track.place, track.box,
                                                    snapshot, track.embedding, now, self.room)
-        if track.name in FURNITURE:
+        self.shared.owner[track.object_id], self.shared.places[track.object_id] = self, track.place
+        self._wonder(track)
+        if track.name in FURNITURE or self.world.turned:
             return
         # Coming back to the same spot after a restart or a ghost-mode break is not news.
         if event.kind == "appeared" and known is not None and (known["place"], known["room"]) == (track.place, self.room):
             return
-        if event.kind == "appeared" and self.still:
+        if event.kind == "appeared" and (self.still or now - self._turned_at < NEWS_WINDOW):
             return
         moved = event.kind == "moved" or known is not None and known["source"] == "seen"
         self.store.log(track.object_id, track.name, "moved" if moved else "appeared", track.place, now, self.room)
@@ -367,11 +508,26 @@ class Watcher:
                     else:
                         other.taught, other.likeness = "", 0.0
                         if other.object_id:  # what is on record from before it came belongs to the real one
-                            other.object_id = self.store.split_object(other.object_id, other.first, other.label)
+                            self._part(other, other.label)
                     break
         if match.one and any(r["name"] == match.name and r["room"] != self.room and in_view(r) for r in self.store.objects()):
             match = Match()  # it is in another room right now, so this is a lookalike
         track.taught, track.likeness, track.one = match.name, match.likeness, match.one
+        track.doubt = "" if match else self.taught.doubt(track.embedding)
+
+    def _wonder(self, track):
+        """Put a thing on the list of what I'm not sure about, if there is something to ask."""
+        if track.ignored or track.taught or track.name in FURNITURE or not track.object_id or len(track.votes) == 0:
+            return
+        if track.doubt and self.taught.one.get(track.doubt) and any(
+                t.taught == track.doubt and not t.misses for t in self.world.confirmed()):
+            return  # there is only one, and it is in view already
+        if track.doubt:
+            return self.store.wonder(track.object_id, track.doubt, track.label if track.doubt != track.label else "")
+        first, second = sorted([*track.votes.values(), 0.0], reverse=True)[:2]
+        if track.looks >= 6 and second >= 0.6 * first:
+            other = next(n for n, v in track.votes.items() if v == second and n != track.label)
+            self.store.wonder(track.object_id, track.label, other)
 
     def _outrank(self, track):
         """There is only one of these and this is the one that was taught, so anything else that the
@@ -380,7 +536,7 @@ class Watcher:
             return
         for other in self.world.confirmed():
             if other is not track and other.name == track.name and not other.taught and not other.misses:
-                self.store.remove_object(self.store.split_object(other.object_id, other.first, other.label))
+                self.store.remove_object(self._part(other, other.label))
                 other.object_id, other.ignored, other.double = None, True, track.name
 
     def _recheck_doubles(self, frame, now):
@@ -409,6 +565,7 @@ class Watcher:
             self._reconsider(track, now)
             if not track.taught:
                 track.embedding = before
+                self._wonder(track)
 
     def _reconsider(self, track, now):
         """Look again at what something is called. A name it has already only gives way to a better one."""
@@ -428,8 +585,14 @@ class Watcher:
         row = track.one and next((r for r in self.store.objects() if r["name"] == track.taught and r["id"] != track.object_id
                                   and not any(t.object_id == r["id"] for t in self.world.confirmed())), None)
         self.store.rename_object(track.object_id, track.name)
+        self._tell_others(track)
         if row:
             self.store.merge_objects(row["id"], [track.object_id])
+            for w, t in self.shared.holders(track.object_id, but=self):
+                if any(o.object_id == row["id"] for o in w.world.confirmed()):
+                    w.world.tracks.remove(t)
+                else:
+                    t.object_id = row["id"]
             track.object_id = row["id"]
 
     def drop(self, track):
@@ -437,7 +600,8 @@ class Watcher:
         merely looks like it, so what is on record about it stays."""
         track.ignored = True
         if track.confirmed and track.object_id:
-            self.store.mark_gone(track.object_id)
+            if not self.shared.holders(track.object_id, but=self):
+                self.store.mark_gone(track.object_id)
             track.object_id = None
 
     def _seen_before(self, track):
@@ -478,7 +642,7 @@ class Watcher:
         self.store.log_presence(change, now, self.room)
         if change == "arrived":
             if self.faces and self.known_faces:
-                self._arrived_at = now  # give them a moment to show their face
+                self.shared.arrived_at = now  # give them a moment to show their face
             else:
                 self._guard("Someone just came into the {room}.", now)
         if change == "left":
@@ -537,7 +701,9 @@ class Watcher:
 
     def forget(self, taught):
         """Start again with an empty memory. The caller holds the lock."""
-        self.world, self.taught, self.visits, self.identities = World(), taught, Visits(self.store, self.room), []
+        self.world, self.taught, self.identities, self.faces_seen = World(), taught, [], ([], 0, 0.0)
+        self.shared.visits, self.shared.apart = Visits(self.store, self.room), set()
+        self.shared.owner.clear()
 
     def guess_object(self, frame):
         """The thing being shown to the camera: big, central, and not furniture or a person."""
@@ -556,6 +722,17 @@ class Watcher:
             if score > best_score:
                 best, best_score = d.box, score
         return best
+
+    def find_alike(self, frame, vector):
+        """(box, likeness) of the thing in a picture that is most like what another camera shows."""
+        with self.model_lock:
+            found = self.detector.careful(frame, minimum=FAINT)
+        found = sorted((d for d in found if d.name != "person" and d.name not in FURNITURE), key=lambda d: -d.score)[:24]
+        if not found:
+            return None, 0.0
+        likeness = self._embed([crop(frame, d.box) for d in found]) @ vector
+        best = int(np.argmax(likeness))
+        return found[best].box, float(likeness[best])
 
     def boxes(self):
         with self.lock:

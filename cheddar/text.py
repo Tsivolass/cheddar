@@ -200,6 +200,16 @@ def coverage(query, haystack):
     return sum(0.3 if w in GENERIC else 1.0 for w in q & h) / total if total else 0.0
 
 
+def number(n):
+    """'two' for 2, as it is said in a sentence."""
+    return next((w for w, v in NUMBERS.items() if v == n and n <= 12 and w not in ("a", "an")), str(n))
+
+
+def clean_name(words):
+    """A name for a room or a camera, fit to be written in an option such as --camera "kitchen/shelf=1"."""
+    return " ".join(re.sub(r"[^\w' -]", " ", str(words).replace("\u2019", "'")).split())[:30].strip(" '-").lower()
+
+
 def strip_article(text):
     return re.sub(r"^(?:my|the|a|an|your|our|some|any)\s+", "", text.strip(), flags=re.I)
 

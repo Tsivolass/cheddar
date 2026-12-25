@@ -188,11 +188,12 @@ class Camera:
     "2"          that camera number
     "logitech"   an attached camera whose name contains this
     a URL, brand shorthand, or a video/photo file
-    "browser"    frames pushed in by the web page
+    "device:x"   pictures sent by the web page on another device, which calls itself x
     """
 
     def __init__(self, source="auto", width=None, height=None, fourcc=None):
-        self.source = expand(str(source))
+        self.given, self.source = str(source), expand(str(source))
+        self.using = None  # the number of the attached camera that was opened
         self.options = (width, height, fourcc)
         self.frame, self.sequence, self.at = None, 0, 0.0
         self.problem = None
@@ -202,7 +203,7 @@ class Camera:
 
     @property
     def is_browser(self):
-        return self.source == "browser"
+        return self.source.startswith("device:")
 
     def start(self):
         if self._thread and self._thread.is_alive():
@@ -247,7 +248,7 @@ class Camera:
         if self.latest()[0] is not None:
             return "working"
         if self.is_browser:
-            return "waiting for the web page to share its camera"
+            return "not sending pictures. Open my page on that device and press Use this device"
         return self.problem or "starting"
 
     # -- the capture thread ------------------------------------------------------
@@ -269,12 +270,15 @@ class Camera:
         elif self.source == "auto":
             wanted = [index for index, _ in cameras]
         else:
-            wanted = [index for index, name in cameras if self.source.lower() in name.lower()]
+            called = self.source.lower()
+            wanted = ([index for index, name in cameras if called == name.lower()]
+                      or [index for index, name in cameras if called in name.lower()])
             if not wanted:
                 raise CheddarError(f"I can't find a camera called {self.source}.")
         for index in wanted:
             capture = open_webcam(index, *self.options)
             if capture is not None:
+                self.using = index
                 return capture
         if not wanted:
             raise CheddarError("I can't find a camera on this computer.")

@@ -48,10 +48,10 @@ class Friends:
         return self._home() if question["ask"] == "home" else self._thing(question["name"])
 
     def _home(self):
-        looking = [w for w in self.house.working if not w.dark] if self.house else []
-        people = sum(len(w.people) for w in looking)
+        looking = [r for r in self.house.rooms if r.lit] if self.house else []
+        people = sum(r.people for r in looking)
         if people:
-            return {"people": people, "names": text.join(sorted({text.capitalize(n) for w in looking for n in w.recognised})) or None}
+            return {"people": people, "names": text.join(sorted({text.capitalize(n) for r in looking for n in r.recognised})) or None}
         last = next(iter(self.store.visits(limit=1)), None)
         out = {"people": 0} if looking else {}
         if last:

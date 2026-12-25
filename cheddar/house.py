@@ -1,4 +1,5 @@
-"""Everything that is about more than one room: teaching, correcting, forgetting, and pictures to name later."""
+"""Everything that is about more than one camera: which are in which room, teaching, correcting, forgetting,
+and pictures to name later."""
 
 import sqlite3
 import threading
@@ -10,58 +11,173 @@ from .camera import decode_jpeg, encode_jpeg
 from .detect import NAMES
 from .faces import Sightings, who
 from .store import NOT_A_THING, box_of
+from .watcher import SAME_TAUGHT, Room
 from .world import Taught
 
 SORTS = set(NAMES.values())
 SHOTS = 3          # pictures taken for "remember this"
 MOST_LOOKS = 10    # at one face
 SAME_CROP = 0.93   # two pictures of one thing taken moments apart
+MOST_CAMERAS = 8
 BETWEEN = 1.0      # seconds between them, so that there is time to turn the thing round
 
 
 class House:
-    """The rooms, and what has been taught, which holds in all of them."""
+    """The cameras in their rooms, and what has been taught, which holds in all of them."""
 
-    def __init__(self, store, watchers, faces=None):
-        self.store, self.watchers, self.faces = store, list(watchers), faces
-        for w in self.watchers:
-            w.faces = faces
+    def __init__(self, store, watchers, faces=None, make=None, on_change=lambda: None):
+        """`make(source, room, name)` returns a Watcher for a camera that is added later. `on_change` is called when
+        the user has added, moved, renamed or removed one."""
+        self.store, self.watchers, self.faces = store, [], faces
+        self.make, self.on_change = make, on_change
+        self.running = False
+        self._changing = threading.Lock()   # around changes to the list of cameras
         self.taught = Taught.load(store)
+        for w in watchers:
+            self._join(w)
         self._hiding, self._hide_again, self._hidden = None, False, True
         self._hide_lock = threading.Lock()  # guards the three above
 
     # -- all rooms at once -----------------------------------------------------------------
 
     def start(self):
+        self.running = True
         for w in self.watchers:
             w.start()
         if self.store.get_state("faces_to_hide", False):
             self._hide_faces()  # we were stopped in the middle of it
 
     def stop(self):
+        self.running = False
         for w in self.watchers:
             w.stop()
 
     def room(self, name):
+        """The first camera in a room, or None."""
         return next((w for w in self.watchers if w.room == name), None)
+
+    def camera(self, name):
+        return next((w for w in self.watchers if w.name == name), None)
+
+    @property
+    def rooms(self):
+        """Each Room once."""
+        return list(dict.fromkeys(w.shared for w in self.watchers))
 
     @property
     def working(self):
-        """Rooms with a usable picture right now."""
+        """Cameras with a usable picture right now."""
         return [w for w in self.watchers if w.current() is not None]
 
-    def in_front_of(self):
-        """The room where somebody would be holding something up: the one with a person in it."""
-        rooms = self.working
+    def in_front_of(self, room=None):
+        """The camera that somebody would be holding something up to: the one with the closest person."""
+        cameras = [w for w in self.working if room in (None, w.room)]
         size = lambda w: max(((b[2] - b[0]) * (b[3] - b[1]) for b in w.people), default=0)
-        return max(rooms, key=size) if rooms else None
+        return max(cameras, key=size) if cameras else None
+
+    def _live(self, object_id):
+        """[(camera, track)] for a thing in view. Several cameras in one room can have the same thing."""
+        return [(w, t) for w in self.watchers for t in w.world.confirmed() if t.object_id == object_id]
+
+    def _tool(self):
+        """A Watcher to use the models with, also when there is no camera yet."""
+        if self.watchers:
+            return self.watchers[0]
+        if self.make is None:
+            raise CheddarError("I need a camera for that.")
+        spare = self.make("device:none", "", "")
+        spare.faces = self.faces
+        return spare
+
+    # -- the cameras. The user says which are in the same room. ---------------------------------------
+
+    def _join(self, watcher):
+        """Put a camera with the others in its room. It must not be running."""
+        watcher.faces, watcher.taught, watcher.known_faces = self.faces, self.taught, self.store.faces()
+        first = self.room(watcher.room)
+        if first and first is not watcher:
+            watcher.join(first.shared)
+        if watcher not in self.watchers:
+            self.watchers = [*self.watchers, watcher]
+
+    def free_name(self, name, but=None):
+        """This name, or with a number if another camera has it."""
+        taken = {w.name for w in self.watchers if w is not but}
+        return next(n for n in (name, *(f"{name} {i}" for i in range(2, 1000))) if n not in taken)
+
+    def add_camera(self, source, room, name=""):
+        room = text.clean_name(room)
+        if not room:
+            raise CheddarError("Which room is it in?")
+        if self.make is None:
+            raise CheddarError("I can't add cameras in this mode.")
+        with self._changing:
+            if any(w.camera.source == source for w in self.watchers):
+                raise CheddarError("I'm already using that camera.")
+            if len(self.watchers) >= MOST_CAMERAS:
+                raise CheddarError(f"I can use {MOST_CAMERAS} cameras at most. Remove one first.")
+            watcher = self.make(source, room, self.free_name(text.clean_name(name) or room))
+            self._join(watcher)
+            if self.running and not self.store.ghost:
+                watcher.start()
+        self.on_change()
+        return watcher
+
+    def change_camera(self, name, new_name=None, room=None):
+        """Rename a camera, or say that it is in another room."""
+        with self._changing:
+            watcher = self._the_camera(name)
+            new_name = text.clean_name(new_name or "") or watcher.name
+            room = text.clean_name(room or "") or watcher.room
+            if self.free_name(new_name, but=watcher) != new_name:
+                raise CheddarError(f"There is another camera called {new_name}.")
+            watcher.name = new_name
+            if room != watcher.room:
+                watcher.stop()
+                there = self.room(room)
+                with watcher.lock:
+                    watcher.join(there.shared if there else Room(self.store, room))
+                if self.running and not self.store.ghost:
+                    watcher.start()
+        self.on_change()
+        return watcher
+
+    def remove_camera(self, name):
+        with self._changing:
+            watcher = self._the_camera(name)
+            self.watchers = [w for w in self.watchers if w is not watcher]
+            watcher.stop()
+            watcher.shared.cameras = [w for w in watcher.shared.cameras if w is not watcher]
+        self.on_change()
+
+    def _the_camera(self, name):
+        watcher = self.camera(name)
+        if watcher is None:
+            raise CheddarError("I don't have that camera any more.")
+        return watcher
+
+    def separate(self, object_id, camera):
+        """What this camera sees is not the thing that the others in the room see, it only looks like it."""
+        with self._all_locks():
+            found = next(((w, t) for w, t in self._live(object_id) if w.name == camera), None)
+            if not found or len(self._live(object_id)) < 2:
+                raise CheddarError("Only one camera sees that right now, so there is nothing to tell apart.")
+            watcher, track = found
+            track.taught, track.likeness = "", 0.0
+            new = watcher._part(track, track.label)
+            watcher.shared.apart.add(frozenset((object_id, new)))
+            pairs = [sorted(p) for p in watcher.shared.apart]
+            for w in self.watchers:
+                w.shared.apart = watcher.shared.apart
+            self.store.set_state("apart", pairs[-200:])
+            return new
 
     # -- teaching ------------------------------------------------------------------------------
 
-    def teach(self, name, box=None, room=None, frame=None, one=None, category=None):
+    def teach(self, name, box=None, room=None, frame=None, one=None, category=None, camera=None):
         """Learn a thing from the current picture (or `frame`, if one was frozen earlier).
         Returns (picture file, examples so far), or None if there is nothing to learn from."""
-        watcher = self.room(room) if room else self.in_front_of()
+        watcher = self.camera(camera) if camera else self.in_front_of(room)
         if watcher is None:
             return None
         frame = watcher.current() if frame is None else frame
@@ -70,18 +186,52 @@ class House:
         box = box or watcher.guess_object(frame)
         if box is None:
             return None
-        file = self.store.save_snapshot(watcher.picture(frame), box, name)
-        self._learn(name, watcher.look_like(frame, box), file, box, one, category)
-        self._spread(watcher, frame, box)
-        return file, len(self.taught.examples.get(name, ()))
+        return self.teach_views(name, [(watcher, frame, box)], one, category)
+
+    def teach_views(self, name, views, one=None, category=None):
+        """Learn a thing from several cameras at once. `views`: [(camera, frame, box)], the best one first."""
+        files = []
+        for watcher, frame, box in views:
+            files.append(self.store.save_snapshot(watcher.picture(frame), box, name))
+            self._learn(name, watcher.look_like(frame, box), files[-1], box, one, category)
+        self._spread({watcher: (frame, box) for watcher, frame, box in views})
+        return files[0], len(self.taught.examples.get(name, ()))
+
+    def teach_everywhere(self, name):
+        """Learn what somebody is holding up, from every camera in the room that surely shows it too.
+        Returns (picture file, examples so far, cameras that saw it), or None."""
+        views = self.views()
+        if not views or views[0][2] is None:
+            return None
+        sure = [(w, frame, box) for w, frame, box, certain in views if certain]
+        return *self.teach_views(name, sure), len(sure)
+
+    def views(self, camera=None, frames=None, box=None):
+        """What each camera in a room shows of one thing at the same moment: [(camera, frame, box or None, sure)].
+        First the camera it is held up to, or `camera`, where the thing is in `box`. `frames`, if they were frozen
+        earlier, is {camera: frame}. None if no camera works."""
+        first = camera or self.in_front_of()
+        if first is None:
+            return None
+        frames = frames or {w: w.current() for w in [first, *first.shared.cameras]}
+        if frames.get(first) is None:
+            return None
+        box = box or first.guess_object(frames[first])
+        found = [(first, frames[first], box, box is not None)]
+        vector = first.look_like(frames[first], box) if box else None
+        for w, frame in frames.items():
+            if w is not first and frame is not None:
+                other, likeness = w.find_alike(frame, vector) if box else (None, 0.0)
+                found.append((w, frame, other, likeness >= SAME_TAUGHT))
+        return found
 
     def teach_from(self, file, box, name, one=None, category=None):
         """Learn from a picture that was kept earlier. Returns examples so far, or None if the picture is gone."""
         path = self.store.snapshot_path(file)
         frame = decode_jpeg(path.read_bytes()) if path else None
-        if frame is None or not self.watchers:
+        if frame is None:
             return None
-        self._learn(name, self.watchers[0].look_like(frame, box), file, box, one, category)
+        self._learn(name, self._tool().look_like(frame, box), file, box, one, category)
         self._spread()
         return len(self.taught.examples.get(name, ()))
 
@@ -98,20 +248,18 @@ class House:
         known = self.store.known().get(name)
         return known is not None and bool(known["one"]) or name not in SORTS
 
-    def _spread(self, watcher=None, frame=None, box=None):
+    def _spread(self, views=None):
+        """Everybody gets to know what was learned. `views`: {camera: (frame, box)} it was learned from just now."""
         self.taught = Taught.load(self.store)
         for w in self.watchers:
-            w.learned(self.taught, *((frame, box) if w is watcher else ()))
+            w.learned(self.taught, *(views or {}).get(w, ()))
 
     def _example(self, object_id):
         """(vector, picture file, box) for a stored thing: as it looks now if it is in view, else as last seen."""
         row = self.store.object(object_id)
-        watcher = row and self.room(row["room"])
-        if watcher:
+        for watcher, track in sorted(self._live(object_id), key=lambda f: f[0].shared.owner.get(object_id) is not f[0]):
             frame = watcher.current()
-            with watcher.lock:
-                track = next((t for t in watcher.world.confirmed() if t.object_id == object_id and not t.misses), None)
-            if track is not None and frame is not None:
+            if not track.misses and frame is not None:
                 vector = watcher.look_like(frame, track.box)
                 # Something may have moved since the last look. Then the numbers from that look are the right ones.
                 if track.embedding is None or float(vector @ track.embedding) > 0.7:
@@ -129,8 +277,7 @@ class House:
         row = self.store.object(object_id)
         if row is None:
             return False
-        live = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == object_id), None)
-        since = live.first if live else 0.0
+        since = min((t.first for _, t in self._live(object_id)), default=0.0)
         example = self._example(object_id)
         if example:
             self._learn(name, *example, one, category)
@@ -139,15 +286,17 @@ class House:
             self.store.describe(name, category, one)
         particular = name in self.store.known() and bool(self.store.known()[name]["one"])
         with self._all_locks():
-            track = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == object_id), None)
+            tracks = [t for _, t in self._live(object_id)]
             was = self.store.known().get(row["name"])
-            if track and row["name"] != name and was and was["one"] and self.store.examples(row["name"]):
+            if tracks and row["name"] != name and was and was["one"] and self.store.examples(row["name"]):
                 # A lookalike: the real one is still known, and what happened to it before still happened to it.
-                object_id = track.object_id = self.store.split_object(object_id, track.first, name)
+                object_id = self.store.split_object(object_id, min(t.first for t in tracks), name)
             else:
                 self.store.rename_object(object_id, name)
-            if track:
+            for track in tracks:
+                track.object_id = object_id
                 track.taught, track.likeness, track.one = name if example else "", 1.0, particular
+            self.store.settle_doubt(object_id)
             if particular:
                 self._only_one(object_id, name)
         self._spread()
@@ -166,10 +315,11 @@ class House:
         for row in self.store.objects():
             if row["name"] != name or row["id"] == object_id:
                 continue
-            live = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == row["id"]), None)
+            live = [t for _, t in self._live(row["id"])]
             if live:  # something else in view had the name by mistake
-                live.taught, live.likeness = "", 0.0
-                live.object_id = self.store.split_object(row["id"], live.first, live.label)
+                new = self.store.split_object(row["id"], min(t.first for t in live), live[0].label)
+                for track in live:
+                    track.taught, track.likeness, track.object_id = "", 0.0, new
             if row["important"]:
                 self.store.set_important(object_id)
             if self.store.object(row["id"]):
@@ -182,12 +332,14 @@ class House:
             return
         example = self._example(object_id)
         with self._all_locks():
-            track = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == object_id), None)
+            tracks = [t for _, t in self._live(object_id)]
             was = self.store.known().get(row["name"])
-            if track and was and was["one"] and self.store.examples(row["name"]):
+            if tracks and was and was["one"] and self.store.examples(row["name"]):
                 # Only this lookalike is nothing. The real one keeps its history.
-                since = track.first
-                object_id = track.object_id = self.store.split_object(object_id, since, track.label)
+                since = min(t.first for t in tracks)
+                object_id = self.store.split_object(object_id, since, tracks[0].label)
+                for track in tracks:
+                    track.object_id = object_id
         if example:
             self._learn(NOT_A_THING, *example)
             self._refile(object_id, example[0], NOT_A_THING, since)
@@ -284,7 +436,7 @@ class House:
     def learn_face(self, name, room=None):
         """Remember the face of the one person in view. Returns how many looks at it there are now."""
         name = name.strip().lower()
-        watcher = self.room(room) if room else self.in_front_of()
+        watcher = self.in_front_of(room)
         if watcher is None:
             raise CheddarError("I don't have a working camera right now, so I can't look.")
         best = None
@@ -320,7 +472,7 @@ class House:
                 w.visits.open.pop(name, None)
                 w.identities = [(box, "" if n == name else n) for box, n in w.identities]
             self._spread_faces()
-        if count and self.faces and self.watchers:
+        if count and self.faces and (self.watchers or self.make):
             self.store.set_state("faces_to_hide", True)
             self._hide_faces()
         return count
@@ -336,7 +488,7 @@ class House:
             self._hiding.start()
 
     def _hide_all(self):
-        w = self.watchers[0]
+        w = self._tool()
         w.model_lock.patient.yes = True
         try:
             self._hide_in_all(w)

@@ -196,10 +196,15 @@ def _route(family, towards):
         return ""
 
 
-def _ask_tailscale():
+def tailscale_program():
+    """Where the `tailscale` command is, or None."""
     places = [shutil.which("tailscale"), r"C:\Program Files\Tailscale\tailscale.exe",
               "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]
-    program = next((p for p in places if p and os.path.isfile(p)), None)
+    return next((p for p in places if p and os.path.isfile(p)), None)
+
+
+def _ask_tailscale():
+    program = tailscale_program()
     if not program:
         return ""
     try:
