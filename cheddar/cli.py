@@ -61,6 +61,7 @@ commands:
 
 
 def main(argv=None):
+    os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")  # its warnings mean nothing to anybody but its authors
     args = parser().parse_args(argv)
     if args.action == "run" or args.save:
         args = with_saved(args, argv)

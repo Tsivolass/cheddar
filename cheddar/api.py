@@ -191,7 +191,7 @@ def memory(app, query):
     for c in store.captures():
         batch = batches.setdefault(c["batch"], {"batch": c["batch"], "note": c["note"], "room": c["room"],
                                                 "when": text.humanize(c["at"]), "shots": []})
-        batch["shots"].insert(0, {"id": c["id"], "file": c["file"], "box": box_of(c)})
+        batch["shots"].insert(0, {"id": c["id"], "file": c["file"], "box": box_of(c), "room": c["room"]})
     return {
         "things": things, "stashes": stashes, "captures": list(batches.values()), "categories": _categories(app),
         "taught": [{"name": n, "category": k["category"], "one": bool(k["one"]), "private": bool(k["private"]),

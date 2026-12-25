@@ -217,27 +217,30 @@ class House:
         occupied = [w for w in self.working if w.people] or self.working
         if not occupied:
             return None
-        batch = uuid.uuid4().hex[:12]
-        self._shoot(occupied, batch, note)
+        batch, later = uuid.uuid4().hex[:12], []
+        take = lambda: [(w, w.current(), time.time()) for w in occupied]
+        first = take()
 
         def rest():
+            # Take them all before working on any, or the work would spread them out.
             for _ in range(shots - 1):
                 time.sleep(BETWEEN)
-                try:
-                    self._shoot(occupied, batch, note)
-                except Exception:  # ghost mode came on, or we are shutting down
-                    return
+                later.extend(take())
+            try:
+                self._keep(later, batch, note)
+            except Exception:  # ghost mode came on, or we are shutting down
+                pass
         if shots > 1:
             threading.Thread(target=rest, name="capture", daemon=True).start()
+        self._keep(first, batch, note)
         return batch
 
-    def _shoot(self, watchers, batch, note):
-        for w in watchers:
-            frame = w.current()
+    def _keep(self, frames, batch, note):
+        for w, frame, at in frames:
             if frame is not None:
                 box = w.guess_object(frame)
                 file = self.store.save_snapshot(w.picture(frame, 92), box, note)
-                self.store.add_capture(batch, file, note, box, w.room)
+                self.store.add_capture(batch, file, note, box, w.room, at)
 
     # -- faces, only of people who agreed ---------------------------------------------------------------
 

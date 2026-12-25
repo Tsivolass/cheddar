@@ -470,6 +470,8 @@ class Watcher:
             x, y = (d.box[0] + d.box[2]) / 2, (d.box[1] + d.box[3]) / 2
             central = 1 - min(1.0, ((x - 0.5) ** 2 + (y - 0.5) ** 2) ** 0.5 / 0.7)
             size = ((d.box[2] - d.box[0]) * (d.box[3] - d.box[1])) ** 0.5
+            if size > 0.85:
+                continue  # nearly the whole picture is not something being shown
             score = central * size * (0.3 + d.score)
             if score > best_score:
                 best, best_score = d.box, score

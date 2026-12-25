@@ -199,7 +199,7 @@ class App:
             allow_reuse_address = sys.platform != "win32"
         self.server = Server((self.host, self.port), Handler)
         self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, name="web", daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.1,), name="web", daemon=True).start()
 
     def stop(self):
         if self.server:
