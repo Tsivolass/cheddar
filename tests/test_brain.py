@@ -59,7 +59,7 @@ def test_plain_answer(brain, store):
     assert sent["model"] == CHAT_MODEL and sent["max_tokens"] >= 1024
     assert not {"temperature", "tool_choice", "fallbacks"} & set(sent)
     search = next(t for t in sent["tools"] if t["name"] == "web_search")
-    assert search["user_location"]["country"] == "GR"
+    assert "user_location" not in search and "thread" not in sent
     assert {t["name"] for t in sent["tools"]} == {"memory", "look_at_room", "web_search"}
     assert store.spend() == pytest.approx(0.00015)
 
@@ -113,6 +113,24 @@ def test_identify_and_locate(brain):
 def test_every_failure_is_a_sentence(brain, reply, expected):
     with pytest.raises(CheddarError, match=expected):
         ask(brain(reply))
+
+
+def bad(reason):
+    return 400, {"type": "error", "error": {"type": "invalid_request_error", "message": reason}}
+
+
+def test_answers_without_search_if_search_is_refused(brain, capsys):
+    b = brain(bad("web search is not enabled"), message(words("Paris.")), message(words("Rome.")))
+    assert ask(b) == "Paris." and "web search is not enabled" in capsys.readouterr().out
+    assert ask(b, "and Italy") == "Rome."
+    assert ["web_search" in json.dumps(r["tools"]) for r in b.server.requests] == [True, False, False]
+
+
+def test_a_refused_request_says_why(brain):
+    b = brain(bad("first"), bad("messages: something is wrong"))
+    with pytest.raises(CheddarError, match="refused my request: messages: something is wrong"):
+        ask(b)
+    assert b.can_search
 
 
 @pytest.mark.parametrize("reply", [message(words('{"name": "pa'), stop="max_tokens"), message(words("{}x"), stop="schema_enforcement_failed"),

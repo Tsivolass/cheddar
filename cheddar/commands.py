@@ -21,6 +21,8 @@ THINGS = {text.tokens(name)[-1] for name in NAMES.values() if text.tokens(name)}
 # "find ..." and "teach ..." start plenty of sentences that are not about objects in the room.
 GENERAL = re.compile(r"^(?:out\b|me (?!my |the ))|\b(?:for|to|about|online|near me|best|cheapest|nearest|latest)\b"
                      r"|\b(?:recipe|weather|news|price|flight|hotel|restaurant|address|meaning)s?\b")
+SURFACE = re.compile(r"\b(?:desk|table|bed|shelf|floor|chair|couch|sofa|nightstand|windowsill)$")
+PAIRS = re.compile(r"\b(?:keys|glasses|sunglasses|scissors|headphones|earphones|earbuds|pliers|jeans|trousers|pants|shorts|clothes)$")
 NOT_OBJECTS = re.compile(r"^(?:me|to|how|about|that)\b|\b(?:fav?ou?rite|voice|name|idea|problem|fault|opinion|point|turn|birthday|"
                          r"mum|mom|dad|mother|father|brother|sister|friend|boyfriend|girlfriend|wife|husband|son|daughter|"
                          r"boss|room|house|flat|job)\b|\b(?:list|calendar|with me)$|^\d+ (?:and|plus|to)\b")
@@ -32,7 +34,7 @@ HELP = """Ask me where something is, or tell me what's in a drawer. Here is ever
 where are my keys / find my keys / show me my keys
 what's this / what's in the room / what happened
 in the bed drawer I have three HDMI cables and a USB stick
-where can I find an HDMI cable / what's in the bed drawer / list my stashes / I took two HDMI cables
+where can I find an HDMI cable / what's in the bed drawer / list my stashes / I took two HDMI cables / I moved my passport to the desk drawer
 add passport / forget passport / forget everything
 remind me about my wallet / stop reminding me about my wallet
 when did I last use my camera / what's gathering dust / is anyone here
@@ -781,6 +783,46 @@ class Assistant:
         if left:
             return f"Updated. {text.pluralize(left, item['name'])} left {inventory.spot(item['place'])}."
         return f"Updated. That was the last {text.singular_phrase(item['name'])} {inventory.spot(item['place'])}."
+
+    @route(r"i(?:'ve| have)?(?: just)? moved (?P<name>(?:my|the|our|a|an|all|both|some|\d+|one|two|three|four|five) .+)")
+    def _moved(self, voice, name):
+        match = re.fullmatch(r"(.+?)(?: from (?:the |my |our )?(.+?))? (?:to )?"
+                             r"(to|into|onto|in|inside|on top of|on|under|underneath|behind) (?:the |my |our )?(.+)", name)
+        if match:
+            name, source, prep, place = match.groups()
+            if prep in ("onto", "on top of") or prep == "to" and SURFACE.search(place):
+                prep = "on"
+            if prep in ("on", "under", "underneath", "behind"):
+                place = f"{prep} the {place}"
+            self._may_change(voice)
+            every = re.match(r"(?:all|both)(?: of)? (?:my |the )?", name)
+            count = 2 if name.startswith("both ") else inventory.quantity(name)[0]
+            items = inventory.parse_items(name[every.end():] if every else name)
+            if not items:
+                return None
+            if len(items) == 1:
+                told = [i for i in self._search_stashes(items[0][0])[0] if not text.same_exact(i["place"], place)]
+                if source:
+                    told = [i for i in told if text.match_strength(source, i["place"]) == STRONG]
+                if len(told) > 1:
+                    return f"Which one? You have {text.join(self._item(i) + ' ' + inventory.spot(i['place']) for i in told)}."
+                noun, _, about = items[0]
+                if told:
+                    old = told[0]
+                    noun, about, count = old["name"], old["description"], count or old["quantity"]
+                    self.store.take_stash_item(old["id"], min(count, old["quantity"]))
+                elif not count and text.is_plural(name) and not PAIRS.search(name):
+                    return f"How many? Say, for example: I moved 2 {text.pluralize(2, noun).split(' ', 1)[1]} {match[3]} the {match[4]}."
+                items = [(noun, count or 1, about)]
+            self.store.add_stash_items(place, items)
+            what = text.join(your(n) if q == 1 else f"your {text.pluralize(q, n)}" for n, q, _ in items)
+            return f"Got it. I've noted {what} {inventory.spot(place)}."
+        name = text.strip_article(name)
+        looked = self._look_for(name) if self._can_look() else None
+        if looked:
+            return Reply(f"Thanks for telling me. {looked.text}", looked.snapshot)
+        them = "them" if text.is_plural(name) else "it"
+        return f"Okay. I can't see {them} from here. Where to? Say, for example: I moved my {name} to the desk drawer."
 
     # -- teaching ---------------------------------------------------------------------------------------------
 

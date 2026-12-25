@@ -62,11 +62,19 @@ def image_block(frame):
     return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}}
 
 
+def _reason(error):
+    """What the API said, without the wrapping."""
+    body = error.body if isinstance(error.body, dict) else {}
+    detail = body.get("error") if isinstance(body.get("error"), dict) else {}
+    return str(detail.get("message") or error)[:300]
+
+
 class Brain:
     def __init__(self, store, budget=5.0, send_pictures=True, client=None):
         self.store, self.budget, self.send_pictures = store, budget, send_pictures
         self._client = client
         self.lock = threading.Lock()
+        self.can_search = True  # until Claude refuses the web search tool
         self.turns = []  # recent plain-text exchanges, so "and how much is it?" makes sense
 
     # -- plumbing ---------------------------------------------------------------------
@@ -129,6 +137,8 @@ class Brain:
         except anthropic.APIStatusError as error:
             if "credit" in str(error).lower():
                 raise CheddarError("My Claude account is out of credit.") from None
+            if error.status_code == 400:  # trying again won't help, so say what is wrong
+                raise CheddarError(f"Claude refused my request: {_reason(error)}") from None
             raise CheddarError(f"Claude had a problem (error {error.status_code}). Try again in a moment.") from None
         except anthropic.AnthropicError:
             raise CheddarError(SETUP_HINT) from None
@@ -168,10 +178,9 @@ class Brain:
             return [image_block(shrink(frame))]
 
         pictured = []
-        tools = [memory, {
-            "type": "web_search_20260318", "name": "web_search", "max_uses": 3,
-            "user_location": {"type": "approximate", "country": "GR", "timezone": "Europe/Athens"},
-        }]
+        # No user_location: the API rejects countries its search provider lacks. The prompt says Greece instead.
+        search = {"type": "web_search_20260318", "name": "web_search", "max_uses": 3}
+        tools = [memory]
         if self.send_pictures:
             tools.append(look_at_room)
         now = time.time()
@@ -182,15 +191,30 @@ class Brain:
         stamp = time.strftime("%A %d %B %Y, %H:%M")
         messages.append({"role": "user", "content": f"[It is {stamp}.]\n{question}"})
 
-        def work(client):
+        def attempt(client, tools):
             runner = client.beta.messages.tool_runner(
-                model=CHAT_MODEL, max_tokens=4000, system=PERSONALITY, tools=tools, messages=messages,
+                model=CHAT_MODEL, max_tokens=4000, system=PERSONALITY, tools=tools, messages=messages, thread=False,
                 output_config={"effort": "low"}, max_iterations=6, **self._fallback(CHAT_MODEL))
             message = None
             for message in runner:
                 self._charge(message, CHAT_MODEL)
                 if pictured and self.store.ghost and message.stop_reason == "tool_use":
                     raise CheddarError("Ghost mode is on, so I stopped.")  # the next request would repeat the picture
+            return message
+
+        def work(client):
+            import anthropic
+            if self.can_search:
+                try:
+                    return attempt(client, [*tools, search])
+                except anthropic.BadRequestError as error:
+                    if "credit" in str(error).lower():
+                        raise
+                    refused = _reason(error)
+            message = attempt(client, tools)
+            if self.can_search:  # the same question worked without it, so search was the problem
+                self.can_search = False
+                print(f"(Claude won't let me search the web, so I'll answer without it: {refused})")
             return message
 
         said = self._words(self._guarded(work))

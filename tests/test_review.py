@@ -318,3 +318,24 @@ def test_forget_it_is_a_figure_of_speech(cheddar):
 
 def test_cities_are_not_belongings(store):
     assert say(Assistant(store, brain=FakeBrain()), "where is Paris") == "Paris."
+
+
+def test_telling_it_you_moved_something(seeing, store):
+    seeing.brain = FakeBrain()
+    seeing.watcher.detector.things = []
+    assert "Where to?" in say(seeing, "i moved my necklaces")
+    assert say(seeing, "I moved my necklaces to the bed drawer").startswith("How many?")
+    assert store.stash_items() == []
+    assert say(seeing, "I moved both my necklaces to the bed drawer") == "Got it. I've noted your 2 necklaces in the bed drawer."
+    assert say(seeing, "I've moved my necklaces from the bed drawer to under the bed") == \
+        "Got it. I've noted your 2 necklaces under the bed."
+    assert [(i["name"], i["quantity"], i["place"]) for i in store.stash_items()] == [("necklace", 2, "under the bed")]
+    seeing.watcher.detector.things = [DESK, ("necklace", 0.8, KEYS[2])]
+    assert say(seeing, "i moved my necklace") == "Thanks for telling me. Found it. Your necklace is on the desk."
+
+
+def test_moving_takes_it_out_of_the_old_place(cheddar, store):
+    say(cheddar, "in the bed drawer I have 3 hdmi cables")
+    say(cheddar, "I moved two hdmi cables to the desk")
+    assert {i["place"]: i["quantity"] for i in store.stash_items()} == {"bed drawer": 1, "on the desk": 2}
+    assert say(Assistant(store, brain=FakeBrain()), "I moved to Athens") == "Paris."
