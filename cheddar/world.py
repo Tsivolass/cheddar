@@ -80,7 +80,7 @@ def describe_place(name, box, others):
     return where or position_words(box)
 
 
-@dataclass
+@dataclass(eq=False)  # two of them are never the same one, however alike
 class Track:
     box: tuple
     first: float
@@ -177,10 +177,13 @@ class World:
         fresh = [j for j, d in enumerate(things) if j not in track_of and d.score >= APPEAR_SCORE]
         lost = [t for i, t in enumerate(self.tracks) if i not in used]
         vectors = {}
-        if fresh:
-            made = embed([things[j].box for j in fresh])
+        missing = [t for t in lost if t.confirmed and t.embedding is not None]
+        # What it looks like only matters if it may be something that was elsewhere before.
+        compare = [j for j in fresh if any(self._could_be(t, things[j]) for t in missing)]
+        if compare:
+            made = embed([things[j].box for j in compare])
             if made is not None:
-                vectors = dict(zip(fresh, made))
+                vectors = dict(zip(compare, made))
         self._follow_moves(things, fresh, lost, vectors, track_of)
 
         events = []

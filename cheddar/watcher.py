@@ -7,6 +7,7 @@ settles, and a careful look every minute regardless.
 
 import threading
 import time
+from contextlib import contextmanager
 
 import cv2
 import numpy as np
@@ -86,6 +87,15 @@ class Turns:
             self.busy = False
             self.free.notify_all()
 
+
+    @contextmanager
+    def hurry(self):
+        """While a thread that only watches holds a room's lock: people wait for that lock, so it goes first as well."""
+        before, self.patient.yes = getattr(self.patient, "yes", False), False
+        try:
+            yield
+        finally:
+            self.patient.yes = before
 
     def give_way(self):
         """In the middle of watching: if a person is waiting, let them go first."""
@@ -282,17 +292,31 @@ class Watcher:
         if careful and self.taught:
             self._spot_taught(frame, detections)
         embed = lambda boxes: self._embed([crop(frame, b) for b in boxes])
-        with self.lock:
+        with self.lock, self.model_lock.hurry():
             if self._stop.is_set() and self._thread:
                 return []
+            world = self.world
             self.people = [d.box for d in detections if d.name == "person" and d.score >= PERSON_SCORE]
             # In the dark, not seeing something means nothing.
             events = self.world.update(detections, now, careful and not self.dark, embed)
             if self.world.turned:
                 self._turned_at = now
+            known_faces = self.known_faces
+        # The slow part, while others can use the room. The boxes have settled now; the first sighting is often a blur.
+        fresh = [e.track for e in events if e.kind != "gone"]
+        vectors = self._embed([crop(frame, t.box) for t in fresh]) if fresh else ()
+        picture = self.picture(frame) if fresh else None
+        with self.lock, self.model_lock.hurry():
+            if self._stop.is_set() and self._thread or self.world is not world:
+                return []
+            if self.known_faces is not known_faces and fresh:
+                picture = self.picture(frame)  # somebody asked to be forgotten meanwhile
+            for track, vector in zip(fresh, vectors):
+                track.embedding = vector
             # Furniture first, so that things can be described as being on it.
             for event in sorted(events, key=lambda e: e.track.label not in FURNITURE):
-                self._record(event, frame, now)
+                if event.kind == "gone" or event.track in world.tracks:
+                    self._record(event, picture, now)
             if careful:
                 if self.taught:
                     self._recheck(frame, now)
@@ -358,8 +382,11 @@ class Watcher:
                 d.taught, d.score = name, max(d.score, 0.5)
 
     def _embed(self, crops):
-        with self.model_lock:
-            return self.embedder(crops)
+        parts = []
+        for start in range(0, len(crops), 8):  # not all at once: somebody may be waiting for their turn
+            with self.model_lock:
+                parts.append(self.embedder(crops[start:start + 8]))
+        return np.concatenate(parts)
 
     def _place(self, track):
         if track.carried and track.label in ON_SOMEONE:
@@ -435,7 +462,7 @@ class Watcher:
                     best = rank, t
         return best and best[1]
 
-    def _record(self, event, frame, now):
+    def _record(self, event, picture, now):
         track = event.track
         if event.kind == "gone":
             row = self.store.object(track.object_id) if track.object_id else None
@@ -451,8 +478,6 @@ class Watcher:
                 self.store.log(track.object_id, track.name, "gone", track.place, now, self.room,
                                (track.near or "someone") if taken else "")
             return
-        # Look again now that the box has settled; the first sighting is often a blur.
-        track.embedding = self._embed([crop(frame, track.box)])[0]
         if event.kind == "appeared":
             self._name(track, now)
             if not track.ignored:
@@ -479,7 +504,7 @@ class Watcher:
         if event.kind == "moved" and not self._speaks_for(track):
             return
         known = self.store.object(track.object_id) if track.object_id else None
-        snapshot = self.store.save_snapshot(self.picture(frame), track.box, track.name)
+        snapshot = self.store.save_snapshot(picture, track.box, track.name)
         track.object_id = self.store.save_sighting(track.object_id, track.name, track.label, track.place, track.box,
                                                    snapshot, track.embedding, now, self.room)
         self.shared.owner[track.object_id], self.shared.places[track.object_id] = self, track.place
@@ -728,14 +753,17 @@ class Watcher:
 
     def find_alike(self, frame, vector):
         """(box, likeness) of the thing in a picture that is most like what another camera shows."""
+        with self.lock:  # small things that lie around are known already, and what is held up is easy to find
+            known = [(t.box, t.embedding) for t in self.world.confirmed()
+                     if not t.misses and t.embedding is not None and t.label not in FURNITURE]
         with self.model_lock:
-            found = self.detector.careful(frame, minimum=FAINT)
-        found = sorted((d for d in found if d.name != "person" and d.name not in FURNITURE), key=lambda d: -d.score)[:24]
-        if not found:
-            return None, 0.0
-        likeness = self._embed([crop(frame, d.box) for d in found]) @ vector
-        best = int(np.argmax(likeness))
-        return found[best].box, float(likeness[best])
+            found = self.detector.quick(frame, minimum=FAINT)
+        found = sorted((d.box for d in found if d.name != "person" and d.name not in FURNITURE
+                        and not any(iou(d.box, box) > 0.7 for box, _ in known)), key=lambda box: -_area(box))[:12]
+        if found:
+            known += zip(found, self._embed([crop(frame, box) for box in found]))
+        best = max(((float(v @ vector), box) for box, v in known), default=(0.0, None), key=lambda b: b[0])
+        return best[1], best[0]
 
     def boxes(self):
         with self.lock:
@@ -757,6 +785,10 @@ class Watcher:
             for box in strangers:
                 blur(frame, box)
         return frame
+
+
+def _area(box):
+    return (box[2] - box[0]) * (box[3] - box[1])
 
 
 def draw_box(image, box, label, colour):

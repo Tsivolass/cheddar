@@ -11,7 +11,7 @@ from .camera import decode_jpeg, encode_jpeg
 from .detect import NAMES
 from .faces import Sightings, who
 from .store import NOT_A_THING, box_of
-from .watcher import SAME_TAUGHT, Room
+from .watcher import SAME_ODD, Room
 from .world import Taught
 
 SORTS = set(NAMES.values())
@@ -222,7 +222,7 @@ class House:
         for w, frame in frames.items():
             if w is not first and frame is not None:
                 other, likeness = w.find_alike(frame, vector) if box else (None, 0.0)
-                found.append((w, frame, other, likeness >= SAME_TAUGHT))
+                found.append((w, frame, other, likeness >= SAME_ODD))
         return found
 
     def teach_from(self, file, box, name, one=None, category=None):

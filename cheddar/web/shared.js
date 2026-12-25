@@ -423,7 +423,7 @@ async function anglesDialog({ name = "", category = "", one = null, from = null,
   const look = async (request) => {
     if (looking) return;
     looking = again.disabled = true;
-    setText(progress, "Looking");
+    setText(progress, "Looking for it in every picture. This can take some seconds.");
     try {
       const { views } = await call("/api/angles", request);
       list.replaceChildren(...views.map(make));
