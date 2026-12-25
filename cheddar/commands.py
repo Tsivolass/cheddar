@@ -32,7 +32,10 @@ NO_CAMERA = "I don't have a working camera right now, so I can't look."
 
 HELP = """Ask me where something is, or tell me what's in a drawer. Here is everything I understand.
 where are my keys / find my keys / show me my keys
-what's this / what's in the room / what happened
+what's this / what does this say / what's in the room / what happened
+remember this item (I take pictures; you name it later on the Memory page)
+that's not a bottle, it's a lighter / that's not a necklace / I only have one necklace / rename blue mug to Tsiv's mug
+Tsiv's mod is a vape / where are my vapes / what vapes do I have
 in the bed drawer I have three HDMI cables and a USB stick
 where can I find an HDMI cable / what's in the bed drawer / list my stashes / I took two HDMI cables / I moved my passport to the desk drawer
 add passport / forget passport / forget everything
@@ -662,18 +665,178 @@ class Assistant:
     def _anyone(self, voice):
         if self.store.ghost:
             raise GhostModeError
-        if not self.watcher or self.watcher.camera_status() != "working":
+        working = [w for w in self.house.watchers if w.camera_status() == "working"] if self.house else []
+        if not working:
             return "I can't tell without a working camera."
-        if self.watcher.dark:
+        lit = [w for w in working if not w.dark]
+        if not lit:
             return "It's too dark for me to tell."
-        if self.watcher.people:
-            count = len(self.watcher.people)
-            who = "someone" if count == 1 else f"{count} people"
-            return f"I can see {who} in the room. I don't recognise faces, so I can't say who."
+        here = [(w, len(w.people)) for w in lit if w.people]
+        if here:
+            return " ".join(f"I can see {self._people_in(w)} in the {w.room if self._several_rooms else 'room'}." for w, _ in here)
         last = self.store.last_presence()
         if last and last["state"] == "left":
-            return f"I can't see anyone. The room emptied {text.humanize(last['at'])}."
+            return f"I can't see anyone. The {last['room'] if self._several_rooms else 'room'} emptied {text.humanize(last['at'])}."
         return "I can't see anyone right now."
+
+    def _people_in(self, watcher):
+        """'Tsiv and someone I don't know'"""
+        count = len(watcher.people)
+        return "someone" if count == 1 else f"{count} people"
+
+    # -- putting things right ------------------------------------------------------------------------------
+
+    def _wrongly(self, name):
+        """The thing in view, or last seen, that goes by a name the user says is wrong. Things being held come first."""
+        rows = [r for r in self.store.objects() if r["name"] not in FURNITURE and text.match_strength(name, r["name"]) == STRONG]
+        held = {t.object_id for w in (self.house.watchers if self.house else ()) for t in w.world.confirmed() if t.carried}
+        return min(rows, key=lambda r: (r["id"] not in held, not in_view(r), -r["last_seen"]), default=None)
+
+    @route(r"(?:no,? )?(?:that|this|it|the .+?)(?: is not| isn't) (?:a|an|my|the|some) (?P<wrong>.+?)[,.;]? "
+           r"(?:but |it is |that is |this is )+(?:a|an|my|the|some)? ?(?P<name>.+)",
+           r"(?:no,? )?(?:that|this|it) is (?:a|an|my|the|some)? ?(?P<name>.+?),? (?:and )?not (?:a|an|my|the|some) (?P<wrong>.+)",
+           r"(?:that|this|the) (?P<wrong>.+?) is (?:actually|really|in fact) (?:a|an|my|the|some)? ?(?P<name>.+)")
+    def _correct(self, voice, wrong, name):
+        row = self._wrongly(text.strip_article(wrong))
+        if row is None or NOT_OBJECTS.search(name):
+            return None
+        self._may_change(voice)
+        name = self.stored_name(name)
+        if self.house:
+            self.house.correct(row["id"], name)
+        else:
+            self.store.rename_object(row["id"], name)
+        return Reply(f"Thanks. I'll call that {text.a(name) if name[:1].islower() else name} from now on, "
+                     "and I've remembered what it looks like.", row["snapshot"])
+
+    @route(r"(?:that|this|it)(?: is not| isn't) (?:a|an|my|the|some) (?P<wrong>[^,]+)",
+           r"there is no (?P<wrong>.+)", r"ignore (?:the|that|this) (?P<wrong>.+)")
+    def _not_a_thing(self, voice, wrong):
+        row = self._wrongly(text.strip_article(wrong))
+        if row is None:
+            return None
+        self._may_change(voice)
+        if not self.house:
+            self.store.remove_object(row["id"])
+        else:
+            self.house.dismiss(row["id"])
+        self._forgotten()
+        return (f"Okay, I've dropped that {text.singular_phrase(row['name'])} and I'll ignore things that look like it. "
+                "If you tell me what it really is, I'll learn it.")
+
+    @route(r"(?:no,? )?i(?: only| just)? have (?:only |just )?one (?P<name>.+)",
+           r"(?:no,? )?(?:there is|it is|that is) (?:only|just) one (?P<name>.+)",
+           r"(?:no,? )?(?:they are|those are|these are|it is|that is) (?:all |both )?the same (?P<name>.+)")
+    def _only_one(self, voice, name):
+        name = text.strip_article(name)
+        rows = [r for r in self.store.objects() if r["name"] not in FURNITURE and text.match_strength(name, r["name"]) == STRONG]
+        if not rows:
+            return None
+        if len({r["name"] for r in rows}) > 1:
+            return f"I know {text.join(sorted({your(r['name']) for r in rows}))} as different things. You can join them on the Memory page."
+        self._may_change(voice)
+        if len(rows) == 1:
+            return f"That's what I have too. {self._seen_sentence(rows[0])}"
+        rows.sort(key=lambda r: (not r["visible"], -r["last_seen"]))
+        others = [r["id"] for r in rows[1:]]
+        if self.house:
+            self.house.merge(rows[0]["id"], others)
+        else:
+            self.store.merge_objects(rows[0]["id"], others)
+        return f"Okay. I had counted {len(rows)}, and I've joined them into one. {self._seen_sentence(self.store.object(rows[0]['id']))}"
+
+    @route(r"rename (?:my |the )?(?P<old>.+?) (?:to|as) (?P<new>.+)")
+    def _rename(self, voice, old, new):
+        self._may_change(voice)
+        old = self._proper(text.strip_article(old))
+        names = {r["name"] for r in self.store.objects()} | {n for n in self.store.known() if n}
+        match, strength = text.best_match(old, sorted(names))
+        if strength != STRONG:
+            return f"I don't know anything called {old}."
+        new = self.stored_name(new)
+        (self.house or self.store).rename(match, new)
+        return f"Okay, {your(match)} is now called {new}."
+
+    # -- pictures now, names later --------------------------------------------------------------------------
+
+    @route(r"(?:remember|save|capture|screenshot|photograph|memori[sz]e|store|keep|note)(?: down)? (?:this|that)"
+           r"(?: (?:item|thing|object|one|stuff))?(?: for (?:later|me))?"
+           r"(?:,? (?:it is|this is|that is|as|called|which is) (?P<note>.+))?",
+           r"(?:take|grab|get|make) (?:a|some) (?:picture|photo|screenshot|snapshot)s?(?: of (?:this|it|that)(?: (?:item|thing|object))?)?"
+           r"(?: for later)?(?:,? (?:it is|this is|that is|as|called) (?P<note>.+))?")
+    def _capture(self, voice, note=None):
+        self._may_change(voice)
+        if self.store.ghost:
+            raise GhostModeError
+        note = self.stored_name(note) if note else ""
+        if not self._can_look() or self.house.capture(note) is None:
+            return NO_CAMERA
+        named = f" I've put {note} as its name." if note else ""
+        return f"Got it. Turn it slowly while I take two more pictures.{named} You can draw a box around it on the Memory page later."
+
+    # -- categories ----------------------------------------------------------------------------------------
+
+    @route(r"(?:put|file|sort|move|add) (?P<name>.+) (?:under|into|in|to) (?:the |my )?(?P<category>.+?) (?P<sure>category|group|folder)",
+           r"(?:put|file|sort|move|add) (?P<name>.+) (?:under|into|in|to) (?:the )?(?P<sure>category|group) (?P<category>.+)",
+           r"(?:put|file|sort) (?P<name>.+) under (?:the |my )?(?P<category>.+)",
+           r"(?P<name>.+) is (?:a kind of|a type of|one of my|one of the|a|an) (?P<category>.+)")
+    def _categorise(self, voice, name, category, sure=None):
+        name = self._proper(text.strip_article(name))
+        match, strength = text.best_match(name, [n for n in self.store.known() if n])
+        if strength != STRONG or NOT_OBJECTS.search(category):
+            return None
+        self._may_change(voice)
+        category = self._category(category) or text.singular_phrase(text.tidy_name(category))
+        self.store.describe(match, category=category)
+        if self.house:
+            self.house.refresh()
+        others = [n for n in self._members(category) if n != match]
+        return (f"Okay, {your(match)} is filed under {category}"
+                + (f", with {text.join(map(your, others))}." if others else "."))
+
+    @route(r"(?:what|which) (?P<name>.+?) (?:do i have|have i got|do you know(?: about)?|are there)",
+           r"(?:list|show me)(?: all)? (?:my|the) (?P<name>.+)", r"what is (?:in|under) (?:the )?(?:category )(?P<name>.+)")
+    def _list_category(self, voice, name):
+        category = self._category(name)
+        if not category:
+            return None
+        members = self._members(category)
+        return f"You have {text.pluralize(len(members), category)} on record: {text.join(map(your, members))}."
+
+    @route(r"what (?:categories|groups) (?:do i have|do you know|are there)", r"list (?:my |all |the )?(?:categories|groups)")
+    def _categories(self, voice):
+        counts = Counter(k["category"] for k in self.store.known().values() if k["category"])
+        if not counts:
+            return "None yet. Say, for example: Tsiv's mod is a vape, or put it under a category on the Memory page."
+        return "I have " + text.join(f"{c} ({text.pluralize(n, 'thing')})" for c, n in sorted(counts.items())) + "."
+
+    @route(r"(?P<undo>stop keeping|don't keep|do not keep) (?P<name>.+) (?:private|secret)",
+           r"(?:keep|make) (?P<name>.+) (?:private|secret)(?P<undo>)")
+    def _private(self, voice, name, undo=None):
+        self._need_bypass(voice, "change what is private")
+        name = self._proper(text.strip_article(name))
+        row, strength = self.store.find_object(name)
+        name = row["name"] if strength == STRONG else self.stored_name(name)
+        self.store.describe(name, private=not undo)
+        return (f"Okay, friends can ask about {your(name)} again." if undo else
+                f"Okay, I won't tell a friend's Cheddar about {your(name)}.")
+
+    # -- reading ----------------------------------------------------------------------------------------------
+
+    @route(r"read (?:this|that|it)(?: (?:label|text|sign|letter|note|page))?(?: (?:out loud|aloud|to me|for me|out))*",
+           r"what does (?:this|that|it|the label|the text) say", r"what is written (?:here|on (?:this|that|it))")
+    def _read(self, voice):
+        if self.store.ghost:
+            raise GhostModeError
+        frame = self._best_view()
+        if frame is None:
+            return NO_CAMERA
+        if not self.brain:
+            return "I can't read by myself. I need a Claude login for that."
+        answer = self.brain.read(frame)
+        if not answer["text"]:
+            return "I can't make out any writing. Hold it closer to the camera, flat and well lit."
+        return ("It says: " if answer["sure"] else "It's hard to read, but I think it says: ") + answer["text"]
 
     # -- editing memory ----------------------------------------------------------------------------------
 
@@ -905,7 +1068,8 @@ class Assistant:
 
     # -- teaching ---------------------------------------------------------------------------------------------
 
-    @route(r"(?:teach(?: you)?|learn|memori[sz]e) (?:this(?: is)? )?(?P<name>.+)", r"this is called (?P<name>.+)",
+    @route(r"(?:teach(?: you)?|learn|memori[sz]e|remember) (?:this(?: is)? )(?P<name>.+)",
+           r"(?:teach(?: you)?|learn|memori[sz]e) (?P<name>.+)", r"this is called (?P<name>.+)",
            r"(?:that|this) is (?P<name>my (?!.*\b(?:bypass|trusted)\b).+)")
     def _teach(self, voice, name):
         if NOT_OBJECTS.search(re.sub(r"^my ", "", name)):

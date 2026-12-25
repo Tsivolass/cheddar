@@ -8,6 +8,7 @@ from conftest import FakeCamera
 
 from cheddar.camera import Camera
 from cheddar.commands import Assistant
+from cheddar.house import House
 from cheddar.server import App
 
 
@@ -35,7 +36,7 @@ def make_app(store, watcher):
 
     def make(camera=None, **kw):
         watcher.camera = camera or FakeCamera()
-        app = App(Assistant(store, watcher), port=0, quiet=True, **kw)
+        app = App(Assistant(store, House(store, [watcher])), port=0, quiet=True, **kw)
         app.start()
         apps.append(app)
         return Client(app)

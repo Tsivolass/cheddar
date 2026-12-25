@@ -170,6 +170,10 @@ class House:
                         track.taught = new
         self._spread()
 
+    def refresh(self):
+        """The settings of a name have changed, such as its category."""
+        self._spread()
+
     def remove_example(self, example_id):
         self.store.remove_example(example_id)
         self._spread()

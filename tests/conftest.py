@@ -6,6 +6,7 @@ import pytest
 
 from cheddar.commands import Assistant, Voice
 from cheddar.detect import Detection
+from cheddar.house import House
 from cheddar.store import Store
 
 
@@ -77,7 +78,8 @@ def watcher(store):
 @pytest.fixture
 def seeing(store, watcher):
     """An assistant whose camera works; `.see(...)` runs enough looks to settle."""
-    a = Assistant(store, watcher)
+    a = Assistant(store, House(store, [watcher]))
+    a.watcher = watcher
     a.now = time.time() - 60
 
     def see(*things, looks=4, step=3.0):

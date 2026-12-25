@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from cheddar.detect import Detection, suppress
-from cheddar.world import Presence, World, describe_place, position_words, recognise, recognise_all
+from cheddar.world import Presence, Taught, World, describe_place, position_words
 
 CUP = (0.50, 0.50, 0.56, 0.60)
 CUP2 = (0.10, 0.70, 0.16, 0.80)
