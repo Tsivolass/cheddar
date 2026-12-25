@@ -42,7 +42,7 @@ MODELS = {
             ("face-vector.onnx", "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
     }),
     # Moondream's Parakeet Ultra (CC BY 4.0), trained further from NVIDIA's Parakeet TDT 0.6b v3
-    # (CC BY 4.0). In recordings of 11 Greek speakers it got 3 words in 100 wrong, and 25 with
+    # (CC BY 4.0). In recordings of 11 Greek speakers it got 3 words in 100 wrong, and 26 with
     # added echo and noise; Moonshine base, a fifth of the size, got 11 and 64.
     "ears": ("csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "4b0343cafa24552cee726dedd0c36d7aaf97d87d", {
         "encoder.int8.onnx": ("ears-encoder.onnx", "11c856ea0e80397aeff33bdb14ff80e7adf67d331da1797626a9c57b16aa1250"),
