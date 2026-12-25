@@ -416,6 +416,12 @@ class Store:
     def last_presence(self, room=None):
         return self._one("SELECT * FROM presence WHERE room = COALESCE(?, room) ORDER BY at DESC, id DESC LIMIT 1", room)
 
+    def emptied(self, room, since, within):
+        """When a room emptied, if it did so soon after a certain time."""
+        row = self._one("SELECT at FROM presence WHERE room = ? AND state = 'left' AND at BETWEEN ? AND ? ORDER BY at LIMIT 1",
+                        room, since, since + within)
+        return row and row["at"]
+
     # -- who was here. The name "" is somebody whose face is not known; nothing else is kept about them.
 
     def start_visit(self, name, room, at):

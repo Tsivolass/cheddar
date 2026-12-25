@@ -325,16 +325,23 @@ def unlearn(app, data):
     return {}
 
 
+def _known_example(app, data):
+    number = _number(data, "id")
+    if app.store.example(number) is None:
+        raise Refused(404, "I don't have that example any more.")
+    return number
+
+
 @write("/api/example/remove")
 def remove_example(app, data):
-    (app.house or app.store).remove_example(_number(data, "id"))
+    (app.house or app.store).remove_example(_known_example(app, data))
     return {}
 
 
 @write("/api/example/move")
 def move_example(app, data):
     """This picture was filed under the wrong name."""
-    (app.house or app.store).move_example(_number(data, "id"), app.assistant.stored_name(_text(data, "name")))
+    (app.house or app.store).move_example(_known_example(app, data), app.assistant.stored_name(_text(data, "name")))
     return {}
 
 

@@ -13,9 +13,11 @@ import numpy as np
 
 from . import text
 from .camera import encode_jpeg, looks_broken
-from .detect import FURNITURE, WORN_ONCE, crop, iou
+from .detect import FURNITURE, WORN_ONCE, crop, iou, overlap
+from .faces import UNKNOWN, Sightings, blur, who
 from .store import GhostModeError, in_view
-from .world import APPEAR_SCORE, KEEP_SCORE, Match, Presence, Taught, World, describe_place
+from .visits import Visits
+from .world import APPEAR_SCORE, KEEP_SCORE, Match, Presence, Taught, World, describe_place, within_reach
 
 GLANCE_EVERY = 0.7       # while things are moving
 SETTLE = 1.5             # stillness needed before a careful look
@@ -29,6 +31,7 @@ FAINT = 0.05             # how unsure a box may be and still be compared with ta
 TOO_DARK = 18            # average brightness out of 255
 SAME_SORT = 0.60         # enough for a necklace that turns up to be the necklace that went missing
 RECHECK = 60.0           # how often things without a taught name are compared with what was taught
+FACES_EVERY = 1.0        # seconds
 TAKEN_WITHIN = 10.0      # someone this close before a thing vanished probably took it
 ON_SOMEONE = WORN_ONCE | {"bracelet", "ring", "earphones", "gloves", "shoes"}
 
@@ -55,7 +58,7 @@ class Watcher:
     """Watches one room."""
 
     def __init__(self, store, camera, detector, embedder, room="bedroom", announce=lambda message: None,
-                 taught=None, model_lock=None):
+                 taught=None, model_lock=None, faces=None):
         self.store, self.camera = store, camera
         self.detector, self.embedder = detector, embedder
         self.room, self.announce = room, announce
@@ -68,6 +71,12 @@ class Watcher:
         self.problem = None
         self.still = False   # nothing has moved lately, so anything "new" was there all along
         self.taught = Taught.load(store) if taught is None else taught
+        self.faces = faces                  # finds faces, or None
+        self.known_faces = store.faces()    # only of people who agreed
+        self.sightings = Sightings()
+        self.visits = Visits(store, room)
+        self.identities = []                # [(box, name)] for the people in view, "" if not known
+        self._faces_at = self._arrived_at = 0.0
         self._stop = threading.Event()
         self._thread = None
         store.nothing_visible(room)
@@ -92,6 +101,9 @@ class Watcher:
         with self.lock:
             self.world, self.presence, self.gate, self.people = World(), Presence(), MotionGate(), []
             self.last_look = 0.0
+        with self.lock:
+            self.visits.close()
+            self.identities = []
         self.store.nothing_visible(self.room)
 
     @property
@@ -171,8 +183,53 @@ class Watcher:
             self.store.touch([t.object_id for t in self.world.confirmed() if t.last == now], now)
             self.last_look = now
         if not self.dark:
+            self._recognise_people(frame, now)
             self._presence(bool(self.people), now)
         return events
+
+    # -- people ----------------------------------------------------------------------
+
+    @property
+    def names(self):
+        """People in the room whose faces are known."""
+        return self.visits.names
+
+    @property
+    def stranger(self):
+        """Is somebody here whose face was seen well and is not known?"""
+        return self.visits.stranger
+
+    def _recognise_people(self, frame, now):
+        if not self.faces or not self.known_faces:
+            return
+        people = list(self.people)
+        if people and now - self._faces_at < FACES_EVERY:
+            return
+        self._faces_at = now
+        with self.model_lock:
+            faces = self.faces(frame, people) if people else []
+        found = self.sightings.update(faces, people, self.known_faces, now)
+        with self.lock:
+            if self._stop.is_set() and self._thread:
+                return
+            self.identities = [(box, name if name in self.known_faces else "") for box, name in zip(people, found)]
+            certain = ["" if name == UNKNOWN else name for name in found if name]
+            arrived = self.visits.update(certain, len(people), now)
+            for track in self.world.confirmed():
+                if track.reached == self.last_look:
+                    near = [name for box, name in self.identities if within_reach(track.box, box)]
+                    track.near = near[0] if len(near) == 1 else ""
+        if "" in arrived:
+            self._guard("Someone I don't know just came into the {room}.", now)
+        elif self._arrived_at and now - self._arrived_at > 15:
+            if not self.visits.open:
+                self._guard("Someone came into the {room}, and I can't see who it is.", now)
+            self._arrived_at = 0.0
+
+    def _guard(self, message, now):
+        self._arrived_at = 0.0
+        if self.store.get_state("guard", False):
+            self.announce("Heads up. " + message.format(room=self.room))
 
     def _spot_taught(self, frame, detections):
         """The detector is unsure about things it has no word for, like a passport.
@@ -195,7 +252,9 @@ class Watcher:
 
     def _place(self, track):
         if track.carried and track.label in ON_SOMEONE:
-            return "on someone in the room"
+            wearer = max(self.identities, key=lambda i: overlap(track.box, i[0]), default=None)
+            known = wearer and wearer[1] and overlap(track.box, wearer[0]) > 0.7
+            return f"on {text.capitalize(wearer[1])}" if known else "on someone in the room"
         return describe_place(track.name, track.box, self.world.surroundings(exclude=track))
 
     def _refresh_places(self):
@@ -212,7 +271,8 @@ class Watcher:
             self.store.mark_gone(track.object_id)
             if track.name not in FURNITURE:
                 taken = track.reached and (track.missing_since or now) - track.reached <= TAKEN_WITHIN
-                self.store.log(track.object_id, track.name, "gone", track.place, now, self.room, "someone" if taken else "")
+                self.store.log(track.object_id, track.name, "gone", track.place, now, self.room,
+                               (track.near or "someone") if taken else "")
             return
         # Look again now that the box has settled; the first sighting is often a blur.
         track.embedding = self._embed([crop(frame, track.box)])[0]
@@ -335,6 +395,11 @@ class Watcher:
         if not change:
             return
         self.store.log_presence(change, now, self.room)
+        if change == "arrived":
+            if self.faces and self.known_faces:
+                self._arrived_at = now  # give them a moment to show their face
+            else:
+                self._guard("Someone just came into the {room}.", now)
         if change == "left":
             left = [r["name"] for r in self.store.objects(visible=True, room=self.room) if r["important"]]
             if left:
@@ -392,7 +457,7 @@ class Watcher:
 
     def forget(self, taught):
         """Start again with an empty memory. The caller holds the lock."""
-        self.world, self.taught = World(), taught
+        self.world, self.taught, self.visits, self.identities = World(), taught, Visits(self.store, self.room), []
 
     def guess_object(self, frame):
         """The thing being shown to the camera: big, central, and not furniture or a person."""
@@ -415,9 +480,16 @@ class Watcher:
             return ([(t.name, t.object_id, t.box, bool(t.taught)) for t in self.world.confirmed()]
                     + [("person", None, box, False) for box in self.people])
 
-    def picture(self, frame):
-        """The whole scene as a JPEG, to keep."""
-        return encode_jpeg(frame, 85)
+    def picture(self, frame, quality=85):
+        """The whole scene as a JPEG, to keep. Faces are hidden, except those of people who agreed to be remembered."""
+        if self.faces:
+            with self.model_lock:
+                strangers = [f.box for f in self.faces(frame, self.people) if who(f.vector, self.known_faces) == ""]
+            if strangers:
+                frame = frame.copy()
+                for box in strangers:
+                    blur(frame, box)
+        return encode_jpeg(frame, quality)
 
 
 def draw_box(image, box, label, colour):

@@ -322,7 +322,9 @@ class Assistant:
         took = ""
         if last and last[0]["kind"] == "gone" and last[0]["who"]:
             near = "someone" if last[0]["who"] == "someone" else last[0]["who"].title()
-            took = f" {text.capitalize(near)} was right there at the time, so they probably took {them}."
+            left = self.store.emptied(last[0]["room"], last[0]["at"] - 30, 150)
+            took = (f" {text.capitalize(near)} was right there and left the room just after, so they probably took {them} along." if left else
+                    f" {text.capitalize(near)} was right there at the time, so they probably took {them}.")
         return f"I last saw {your(name)} {self._spot(row)}, {when}. I can't see {them} now.{took}"
 
     @staticmethod

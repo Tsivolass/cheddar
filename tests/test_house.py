@@ -179,6 +179,8 @@ def test_someone_close_by_probably_took_it(one, store):
     one.see("bedroom", looks=12)
     assert store.events()[0]["who"] == "someone"
     assert "probably took it" in one.say("where is my cup")
+    store.log_presence("left", store.events()[0]["at"] + 20, "bedroom")
+    assert "left the room just after" in one.say("where is my cup")
     paint(room, OTHER, BLUE)
     one.see("bedroom", ("remote", 0.7, OTHER))
     one.see("bedroom", looks=12)

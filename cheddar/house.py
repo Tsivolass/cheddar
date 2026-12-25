@@ -4,13 +4,16 @@ import threading
 import time
 import uuid
 
-from .camera import decode_jpeg, encode_jpeg
+from . import CheddarError, text
+from .camera import decode_jpeg
 from .detect import NAMES
+from .faces import Sightings, who
 from .store import NOT_A_THING, box_of
 from .world import Taught
 
 SORTS = set(NAMES.values())
 SHOTS = 3          # pictures taken for "remember this"
+MOST_LOOKS = 10    # at one face
 SAME_CROP = 0.93   # two pictures of one thing taken moments apart
 BETWEEN = 1.0      # seconds between them, so that there is time to turn the thing round
 
@@ -18,8 +21,10 @@ BETWEEN = 1.0      # seconds between them, so that there is time to turn the thi
 class House:
     """The rooms, and what has been taught, which holds in all of them."""
 
-    def __init__(self, store, watchers):
-        self.store, self.watchers = store, list(watchers)
+    def __init__(self, store, watchers, faces=None):
+        self.store, self.watchers, self.faces = store, list(watchers), faces
+        for w in self.watchers:
+            w.faces = faces
         self.taught = Taught.load(store)
 
     # -- all rooms at once -----------------------------------------------------------------
@@ -231,8 +236,56 @@ class House:
             frame = w.current()
             if frame is not None:
                 box = w.guess_object(frame)
-                file = self.store.save_snapshot(encode_jpeg(frame, 92), box, note)
+                file = self.store.save_snapshot(w.picture(frame, 92), box, note)
                 self.store.add_capture(batch, file, note, box, w.room)
+
+    # -- faces, only of people who agreed ---------------------------------------------------------------
+
+    def learn_face(self, name, room=None):
+        """Remember the face of the one person in view. Returns how many looks at it there are now."""
+        name = name.strip().lower()
+        watcher = self.room(room) if room else self.in_front_of()
+        if watcher is None:
+            raise CheddarError("I don't have a working camera right now, so I can't look.")
+        best = None
+        for attempt in range(6):
+            if attempt:
+                time.sleep(0.3)
+            frame = watcher.current()
+            if frame is None:
+                continue
+            with watcher.model_lock:
+                people = [d.box for d in watcher.detector.quick(frame, 0.5) if d.name == "person"]
+                faces = watcher.faces(frame, people)
+            if max(len(people), len(faces)) > 1:
+                raise CheddarError("I can see more than one person. Only the one I should remember can be in the picture.")
+            if faces and faces[0].vector is not None and (best is None or faces[0].quality > best.quality):
+                best = faces[0]
+        if best is None:
+            raise CheddarError("I can't see your face well enough. Come closer, look at the camera, and make sure there is light on you.")
+        known = self.store.faces()
+        other = who(best.vector, known)
+        if other and other != name:
+            raise CheddarError(f"That looks like {text.capitalize(other)}, whom I already know.")
+        if len(known.get(name, ())) < MOST_LOOKS:
+            self.store.add_face(name, best.vector)
+        self._spread_faces()
+        return len(self.store.faces()[name])
+
+    def remove_face(self, name):
+        name = name.strip().lower()
+        with self._all_locks():
+            count = self.store.remove_face(name)
+            for w in self.watchers:
+                w.visits.open.pop(name, None)
+                w.identities = [(box, "" if n == name else n) for box, n in w.identities]
+        self._spread_faces()
+        return count
+
+    def _spread_faces(self):
+        for w in self.watchers:
+            w.known_faces = self.store.faces()
+            w.sightings = Sightings()
 
     # -- forgetting. The locks stop a look in progress from writing back what was just deleted. ---------------
 

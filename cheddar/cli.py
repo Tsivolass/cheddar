@@ -172,6 +172,7 @@ def run(args):
 
     from . import models
     from .detect import Detector, Embedder
+    from .faces import Faces
     from .house import House
     from .server import App
     from .watcher import Watcher
@@ -189,13 +190,13 @@ def run(args):
 
     house = None
     if args.cameras:
-        load_models(["detector-small" if args.small else "detector", "embedder"])
+        load_models(["detector-small" if args.small else "detector", "embedder", "faces"])
         detector = Detector(small=args.small)
         if args.debug:
             detector = Chatty(detector)
         embedder, one_at_a_time = Embedder(), threading.Lock()
         house = House(store, [Watcher(store, make_camera(args, source), detector, embedder, room=room, announce=announce,
-                                      model_lock=one_at_a_time) for room, source in args.cameras])
+                                      model_lock=one_at_a_time) for room, source in args.cameras], Faces())
     assistant = Assistant(store, house, brain, args.cameras[0][0] if args.cameras else args.room)
     if args.debug:
         from .voice import Conversation
