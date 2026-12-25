@@ -42,6 +42,7 @@ function setSource(image, path) {
 const picturePath = (file, how) => "/snapshot/" + encodeURIComponent(file) + (how ? "?as=" + how : "");
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const the = (name) => (/^\S+('s|s')\s/.test(name) ? name : "the " + name);  // "tsiv's mug", but "the blue mug"
 const count = (n, word, many = word + "s") => `${n} ${n === 1 ? word : many}`;
 
 /** Make the children of `parent` match `items`, keeping what is already there: nothing reloads or loses focus. */
@@ -312,7 +313,7 @@ async function editThing(thing, { image, better = false } = {}) {
   const taught = memory.taught.find((t) => t.name === thing.name && t.examples.length);
   const mixed = el("input", { type: "radio", name: "why", checked: !better }), renamed = el("input", { type: "radio", name: "why", checked: better });
   const why = el("div", { className: "choice", role: "radiogroup", "aria-label": "Why is the name changing?", hidden: true },
-    el("label", {}, mixed, el("span", {}, `You mixed it up. This is not the ${thing.name}`)),
+    el("label", {}, mixed, el("span", {}, `You mixed it up. This is not ${the(thing.name)}`)),
     el("label", {}, renamed, el("span", {}, `Same thing, better name. Use it everywhere instead of ${thing.name}`)));
   const fields = nameFields(memory, { name: thing.name, category: thing.category, one: taught ? thing.one : null,
     onname: (name) => { why.hidden = !taught || !name || same(name, thing.name); } });
@@ -348,14 +349,14 @@ function thingItems(thing, { changed, image = () => cropImage(thing), example, o
     open && { text: "See every picture", run: () => { location.href = "/memory#thing=" + thing.id; } },
     !thing.furniture && { text: "Remind me about it", checked: thing.important, run: () => after(() => attempt(async () => {
       await call("/api/remind", { id: thing.id, on: !thing.important });
-      notice(thing.important ? `I won't remind you about the ${thing.name}.` : `I'll remind you about the ${thing.name} if you leave without it.`);
+      notice(thing.important ? `I won't remind you about ${the(thing.name)}.` : `I'll remind you about ${the(thing.name)} if you leave without it.`);
     })) },
     !thing.told && { text: "Not a thing", run: () => after(() => attempt(() => call("/api/dismiss", { id: thing.id }))) },
     { text: "Forget", danger: true, run: () => after(() => forgetThing(thing)) },
   ];
 }
 
-const forgetThing = (thing) => confirmFirst(`Forget the ${thing.name}?`,
+const forgetThing = (thing) => confirmFirst(`Forget ${the(thing.name)}?`,
   "Its history and every picture of it are deleted. What you taught me about the name stays.", "Forget it",
   async () => { notice((await call("/api/forget", { id: thing.id })).text); });
 

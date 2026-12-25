@@ -69,6 +69,10 @@ $("face-mine").onchange = () => {
   $("face-agreed-row").hidden = $("face-mine").checked;
   $("face-agreed").required = !$("face-mine").checked;
 };
+$("face-name").oninput = () => {  // somebody else, so ask again
+  $("face-mine").checked = $("face-agreed").checked = false;
+  $("face-mine").onchange();
+};
 $("face-form").onsubmit = async (event) => {
   event.preventDefault();
   $("face-go").disabled = true;

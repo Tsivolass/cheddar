@@ -190,7 +190,7 @@ setInterval(() => { if (Date.now() < listeningUntil) refresh(); }, 300);
 refresh();
 
 // Leave room below a tall picture for the name form.
-$("stream").onload = () => { $("frame").style.maxWidth = `calc(70vh * ${$("stream").naturalWidth / $("stream").naturalHeight})`; };
+$("stream").onload = () => { $("frame").style.maxWidth = `calc(62vh * ${$("stream").naturalWidth / $("stream").naturalHeight})`; };
 // The picture stops for good if the connection drops, so ask for it again.
 $("stream").onerror = () => setTimeout(() => { $("stream").src = "/stream" + roomQuery() + "&" + Date.now(); }, 2000);
 
@@ -224,7 +224,7 @@ function thaw() {
 function showMarks(picked) {
   const landmarks = state.furniture;
   $("marks").replaceChildren(...frozen.boxes.filter((b) => b === picked || !landmarks.includes(b.name)).map((b) => {
-    const mark = el("div", { className: "mark" + (b === picked ? " picked" : "") }, el("span", {}, b.name));
+    const mark = el("div", { className: "mark" + (b === picked ? " picked" : "") + (b.box[1] < 0.05 ? " top" : "") }, el("span", {}, b.name));
     placeBox(mark, b.box);
     return mark;
   }));
@@ -252,6 +252,7 @@ const drawing = drawable($("frame"), {
 /** Stand still and let the user draw. With a `box`, the name can be filled in straight away. */
 async function startDrawing({ name = "", box = null, first = "name" } = {}) {
   mode = "draw";
+  $("notice").hidden = true;
   $("frame").classList.add("drawing");
   $("actions").hidden = true;
   $("marks").replaceChildren();

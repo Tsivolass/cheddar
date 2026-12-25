@@ -178,8 +178,8 @@ $("join").onclick = async () => {
     el("span", {}, el("strong", {}, t.name), el("span", { className: "hint" }, lastPlace(t)))));
   const one = el("input", { type: "checkbox", checked: true });
   const done = await openDialog({ title: `Make these ${things.length} one thing`, submit: "Join them", body: [
-    el("p", {}, "Which one should it be called after? All pictures and history are put together. This can't be split again."),
-    el("div", { className: "keeps", role: "radiogroup", "aria-label": "Keep the name of" }, choices),
+    el("p", {}, "Which one should I keep? It gets the pictures and history of the others. This can't be undone."),
+    el("div", { className: "keeps", role: "radiogroup", "aria-label": "Which one to keep" }, choices),
     el("label", { className: "switch" }, one, el("span", {}, "I only have one of these"))],
     run: async () => {
       const others = things.map((t) => t.id).filter((id) => id !== keep);
