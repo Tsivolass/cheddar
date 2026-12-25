@@ -78,6 +78,14 @@ def _box(data):
     return tuple(map(float, box))
 
 
+def box_in(words):
+    """The box in an address such as ?box=0.1,0.2,0.3,0.4, or None."""
+    try:
+        return _box({"box": [float(v) for v in words.split(",")]})
+    except (ValueError, Refused):
+        return None
+
+
 def _category(app, data):
     if "category" not in data:
         return None
@@ -125,14 +133,14 @@ def still_jpeg(app, still):
     return encode_jpeg(found[1], 85) if found and not app.store.ghost else None
 
 
-def picture(app, file, how):
-    """A kept picture: as "clean" as it was taken, a "crop" of the thing itself, or with the thing marked."""
+def picture(app, file, how, box=None):
+    """A kept picture: as "clean" as it was taken, a "crop" of the thing itself (or of `box`), or with the thing marked."""
     path = app.store.snapshot_path(file)
     if path is None:
         return None
     raw = path.read_bytes()
     row = app.store.picture(file)
-    box = box_of(row) if row else None
+    box = box or (box_of(row) if row else None)
     name = row["name"] if row else ""
     if box is None:
         kept = next((r for r in [*app.store.examples(), *app.store.captures()]
@@ -238,7 +246,9 @@ def teach(app, data):
         if count is None:
             raise Refused(404, "I don't have that picture any more.")
     else:
-        room, frame = app.stills.get(str(data.get("still")), (data.get("room"), None))
+        room, frame = app.stills.get(str(data["still"]), (None, None)) if data.get("still") else (data.get("room"), None)
+        if data.get("still") and frame is None:  # never learn from another picture than the one the box was drawn on
+            raise Refused(409, "That picture is too old by now. Open it again and draw the box once more.")
         if room is not None and house.room(room) is None:
             raise Refused(404, "I don't have a camera in that room.")
         learned = house.teach(name, box, room or house.watchers[0].room, frame, one, category)
@@ -312,7 +322,8 @@ def describe(app, data):
 
 @write("/api/rename")
 def rename(app, data):
-    old, new = _text(data, "old"), app.assistant.stored_name(_text(data, "name"))
+    old = _text(data, "old")
+    new = app.assistant.new_name(old, _text(data, "name"))
     (app.house or app.store).rename(old, new)
     return {"name": new}
 

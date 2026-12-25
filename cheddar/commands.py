@@ -908,7 +908,7 @@ class Assistant:
         match, strength = text.best_match(old, sorted(names))
         if strength != STRONG:
             return f"I don't know anything called {old}."
-        new = self.stored_name(new)
+        new = self.new_name(match, new)
         (self.house or self.store).rename(match, new)
         return f"Okay, {your(match)} is now called {new}."
 
@@ -1244,6 +1244,11 @@ class Assistant:
         """The name to file something under: the way it is spelled already, if it is known."""
         name = text.tidy_name(name)[:60]
         return next((n for n in self.store.known() if text.same_exact(n, name)), name)
+
+    def new_name(self, old, name):
+        """The name to rename `old` to. If it is only another spelling of `old`, that spelling is what was asked for."""
+        stored = self.stored_name(name)
+        return text.tidy_name(name)[:60] if stored == old else stored
 
     @staticmethod
     def taught_sentence(name, count):

@@ -81,10 +81,11 @@ class House:
         return len(self.taught.examples[name])
 
     def _learn(self, name, vector, file, box, one=None, category=None):
-        new = name != NOT_A_THING and name not in self.store.known()
+        known = self.store.known().get(name)
+        if name != NOT_A_THING and one is None and not self.store.examples(name):
+            # "lighter" is a sort of thing, "tsiv's lighter" is one of them
+            one = known is not None and bool(known["one"]) or name not in SORTS
         self.store.teach(name, vector, file, box)
-        if new and one is None:
-            one = name not in SORTS  # "lighter" is a sort of thing, "tsiv's lighter" is one of them
         if name != NOT_A_THING and (one is not None or category is not None):
             self.store.describe(name, category, one)
 

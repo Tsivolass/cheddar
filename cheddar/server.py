@@ -393,7 +393,7 @@ class _Handler(BaseHTTPRequestHandler):
             status, answer = api.run(api.READS, path, self.app, first)
             return self._send(answer, status=status)
         if path.startswith("/snapshot/"):
-            jpeg = api.picture(self.app, path[len("/snapshot/"):], first.get("as", "marked"))
+            jpeg = api.picture(self.app, path[len("/snapshot/"):], first.get("as", "marked"), api.box_in(first.get("box", "")))
             return self._send(jpeg, "image/jpeg") if jpeg else self._error(404, "No such picture.")
         if path.startswith("/api/still/"):
             jpeg = api.still_jpeg(self.app, path[len("/api/still/"):])

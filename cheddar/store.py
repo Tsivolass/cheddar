@@ -491,7 +491,7 @@ class Store:
     def teach(self, name, embedding, picture=None, box=None):
         with self.lock:
             if name != NOT_A_THING:
-                self._write("INSERT OR IGNORE INTO known (name) VALUES (?)", name)
+                self._write("INSERT OR IGNORE INTO known (name, one) VALUES (?, EXISTS (SELECT 1 FROM taught WHERE name = ?))", name, name)
             return self._write("INSERT INTO taught (name, embedding, at, picture, box) VALUES (?, ?, ?, ?, ?)",
                                name, _blob(embedding), time.time(), picture, _box(box)).lastrowid
 
@@ -533,7 +533,8 @@ class Store:
         return {r["name"]: r for r in self._all("SELECT * FROM known ORDER BY category, name")}
 
     def describe(self, name, category=None, one=None, private=None):
-        """Set what is known about a name. None leaves a setting as it is."""
+        """Set what is known about a name. None leaves a setting as it is. A name never heard of
+        is a sort of thing: one private cup doesn't mean there is only one cup."""
         one, private = (None if v is None else int(v) for v in (one, private))
         with self.lock:
             self._write("INSERT OR IGNORE INTO known (name) VALUES (?)", name)
@@ -542,6 +543,8 @@ class Store:
 
     def rename(self, old, new):
         """Use another name for something everywhere it appears."""
+        if old == new:
+            return
         with self.lock:
             settings = self.known().get(old)
             if settings:
