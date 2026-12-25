@@ -311,7 +311,7 @@ def merge(app, data):
         raise Refused(400, "Pick at least two things that are really one.")
     keep = _thing(app, {"id": data.get("keep")})
     _house(app).merge(keep["id"], others, bool(_switch(data, "one")))
-    return {"text": f"Okay, that's one {keep['name']}."}
+    return {"text": f"Okay, I've joined them into one: {keep['name']}."}
 
 
 @write("/api/remind")

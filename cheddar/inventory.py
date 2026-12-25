@@ -13,9 +13,9 @@ IN = r"(?P<prep>in|inside|on top of|on|under|underneath|behind|at)"
 HAVE = r"(?:i|we)(?:\s+(?:also\s+)?(?:have(?!\s+to\b)|keep|kept|put|placed|stored|left|got|stashed)|'ve\s+(?:also\s+)?(?:got|put|left|stored))"
 
 _PLACE_FIRST = re.compile(
-    rf"^(?:and\s+)?{IN}\s+{PLACE}\s*,?\s+(?:{HAVE}|there\s+(?:is|are)|there's)\s+(?P<items>.+)$", re.I)
+    rf"^(?:and\s+)?{IN}\s+{PLACE}\s*,?\s+(?:{HAVE}|there\s+(?:is|are)|there'?s)\s+(?P<items>.+)$", re.I)
 _ITEMS_FIRST = re.compile(
-    rf"^(?:{HAVE}|there\s+(?:is|are)|there's)\s+(?P<items>.+?)\s+{IN}\s+{PLACE}$", re.I)
+    rf"^(?:{HAVE}|there\s+(?:is|are)|there'?s)\s+(?P<items>.+?)\s+{IN}\s+{PLACE}$", re.I)
 # "my passport is in the safe", but not "my phone is in trouble": the place needs an article.
 _IT_IS = re.compile(
     rf"^(?:(?:remember|note)(?:\s+that)?\s+(?:my|the|our)|my)\s+(?P<items>.+?)\s+(?:is|are)\s+{IN}\s+(?P<place>(?:the|my|our)\s+[a-z0-9][\w' -]*)$", re.I)

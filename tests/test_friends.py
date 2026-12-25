@@ -102,3 +102,26 @@ def test_switched_off(homes):
     tsiv, _ = homes
     tsiv.friends.switch(False)
     assert "switched off" in tsiv.say("is Fame home") and not tsiv.friends.link.status()["listening"]
+
+
+def test_a_place_never_says_who_is_home(homes):
+    tsiv, fame = homes
+    fame.friends.link.set_sharing("Tsiv", home=False)
+    fame.store.add_face("maria", np.eye(128, dtype=np.float32)[0])
+    for place in ("on Maria", "on someone"):
+        fame.see("watch", place)
+        assert tsiv.say("is my watch at Fame's") == "Fame's Cheddar can see the watch now, in the living room."
+
+
+def test_private_covers_drawers_and_what_is_next_to_it(homes):
+    tsiv, fame = homes
+    fame.store.add_stash_items("fame's safe", [("gold ring", 1, "")])
+    assert "safe" in tsiv.say("is my gold ring at Fame's")
+    fame.say("keep Fame's safe private")
+    assert "safe" not in tsiv.say("is my gold ring at Fame's")
+
+
+def test_possessives_read_naturally_and_the_apostrophe_is_optional(homes):
+    tsiv, fame = homes
+    fame.see("Tsiv's mod")
+    assert tsiv.say("is Tsiv's mod at Fames") == "Fame's Cheddar can see Tsiv's mod now, on the desk in the living room."

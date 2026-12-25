@@ -138,3 +138,95 @@ def test_forgetting_a_face_takes_effect_at_once(rooms, store):
     assert "forgotten Maria's face" in rooms.say("forget Maria's face")
     assert "Maria" not in rooms.say("who is here") and "I don't know any faces" in rooms.say("who was here today")
     assert all(v["name"] == "" for v in store.visits())
+
+
+def learned(rooms, store, *people):
+    for name, face in people:
+        store.add_face(name, face)
+    rooms.house._spread_faces()
+
+
+def test_nobody_can_say_yes_for_somebody_else(rooms, store):
+    tsiv = voice("tsiv", "bypass", seed=2)
+    rooms.people("bedroom", {LEFT: MARIA})
+    rooms.assistant.handle("remember Maria's face", tsiv)
+    assert "not from you" in rooms.assistant.handle("yes, remember my face", tsiv).text and not store.faces()
+    for looks in (1, 2, 3):  # and Maria gets to say it until it is enough
+        rooms.assistant.handle("yes, remember my face", voice(seed=4))
+        assert len(store.faces()["maria"]) == looks
+    assert rooms.assistant.pending is None
+
+
+def test_no_means_no(rooms, store):
+    rooms.people("bedroom", {LEFT: MARIA})
+    rooms.say("remember Maria's face")
+    assert "won't remember" in rooms.assistant.handle("no thanks", voice()).text
+    assert "Whose face" in rooms.assistant.handle("yes, remember my face", voice()).text and not store.faces()
+
+
+def test_an_unknown_voice_hears_no_names(rooms, store):
+    learned(rooms, store, ("maria", MARIA))
+    store.enroll("tsiv", "bypass", voice(seed=9).embedding)
+    stranger = voice(seed=3)
+    rooms.people("bedroom", {LEFT: MARIA}, ("cup", 0.7, LEFT))
+    rooms.people("bedroom", {LEFT: MARIA}, looks=12)
+    rooms.assistant.brain = None
+    for words in ("who is here", "what happened", "where is my cup", "when did I last use my cup", "is Maria here", "who was here"):
+        assert "Maria" not in rooms.assistant.handle(words, stranger).text, words
+    assert "Maria" in rooms.say("who is here")
+    rooms.assistant._talking.stranger = True
+    assert "maria" not in rooms.assistant.memory_text().lower()
+
+
+def test_a_turned_back_is_only_probably_somebody(rooms, store):
+    learned(rooms, store, ("maria", MARIA))
+    rooms.people("bedroom", {LEFT: MARIA})
+    rooms.people("bedroom", {}, looks=10)
+    rooms.people("bedroom", {RIGHT: None}, looks=5)  # somebody came back in, facing away
+    assert rooms.say("is Maria here") == "Maria is probably still in the bedroom, but I can't see their face right now."
+    assert "probably Maria" in rooms.say("who is here")
+
+
+def test_nobody_is_here_in_the_dark(rooms, store):
+    learned(rooms, store, ("maria", MARIA))
+    rooms.people("bedroom", {LEFT: MARIA})
+    room = rooms.watchers["bedroom"]
+    room.camera.frame = np.full_like(room.camera.frame, 3)
+    rooms.see("bedroom", looks=2)
+    assert "I can't see Maria now" in rooms.say("is Maria here")
+
+
+def test_ghost_mode_ends_the_visits(rooms, store):
+    learned(rooms, store, ("maria", MARIA))
+    rooms.people("bedroom", {LEFT: MARIA})
+    rooms.say("ghost mode on")
+    assert "here now" not in rooms.say("who was here today") and all(v["gone"] for v in store.visits())
+
+
+def test_forgetting_the_last_face_ends_every_visit(rooms, store):
+    learned(rooms, store, ("maria", MARIA))
+    rooms.people("bedroom", {RIGHT: NOBODY})
+    rooms.say("forget Maria's face")
+    assert not rooms.watchers["bedroom"].visits.open and not rooms.watchers["bedroom"].stranger
+
+
+def test_a_forgotten_face_is_hidden_in_old_pictures(rooms, store):
+    learned(rooms, store, ("maria", MARIA))
+    frame = rooms.watchers["bedroom"].camera.frame
+    x1, y1, x2, y2 = (np.array(head(LEFT)) * [1280, 720, 1280, 720]).astype(int)
+    frame[y1:y2, x1:x2] = np.random.default_rng(0).integers(0, 255, (y2 - y1, x2 - x1, 3))
+    paint(rooms.watchers["bedroom"], MUG, RED)
+    rooms.people("bedroom", {LEFT: MARIA}, ("cup", 0.7, MUG))
+    file = store.snapshot_path(store.objects()[0]["snapshot"])
+    detail = lambda: cv2.imread(str(file))[y1 + 20:y2 - 20, x1 + 20:x2 - 20].std()
+    before = detail()
+    assert "hiding it in the pictures" in rooms.say("forget Maria's face")
+    rooms.house._hiding.join(20)
+    assert detail() < before / 2 and store.get_state("faces_to_hide") is False
+
+
+def test_forgetting_everything_includes_faces(rooms, store):
+    learned(rooms, store, ("maria", MARIA))
+    rooms.say("forget everything")
+    rooms.say("yes")
+    assert not store.faces() and not rooms.watchers["bedroom"].known_faces

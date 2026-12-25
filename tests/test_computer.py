@@ -1,6 +1,7 @@
 import plistlib
 import sqlite3
 import zipfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -118,3 +119,81 @@ def test_checkup_says_what_is_wrong(tmp_path, monkeypatch):
     found = list(computer.checkup(tmp_path / "data", 1, ["0"]))
     problems = [s for fine, s in found if fine is False]
     assert any("cheddar download" in p for p in problems) and any("can't find a camera" in p for p in problems)
+
+
+@pytest.mark.parametrize("stuck", [".restoring", "models"])
+def test_a_restore_that_cannot_finish_changes_nothing(tmp_path, monkeypatch, stuck):
+    folder = tmp_path / "data"
+    store, _ = filled(folder)
+    store.close()
+    (folder / "models").mkdir()
+    made = computer.backup(folder, tmp_path / "b.zip")
+    rename = Path.rename
+
+    def busy(self, target):
+        if self.name.endswith(stuck) and "before" not in str(target):
+            raise PermissionError(13, "Access is denied")
+        return rename(self, target)
+    monkeypatch.setattr(Path, "rename", busy)
+    with pytest.raises(CheddarError, match="haven't changed anything"):
+        computer.restore(folder, made)
+    assert (folder / "cheddar.db").is_file() and (folder / "models").is_dir()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["b.zip", "data"]
+
+
+def test_restore_looks_for_a_running_cheddar_at_the_saved_port(tmp_path, monkeypatch, capsys):
+    store, _ = filled(tmp_path / "data")
+    computer.save_settings(tmp_path / "data", {"port": 8123})
+    made = computer.backup(tmp_path / "data", tmp_path / "b.zip")
+    store.close()
+    monkeypatch.setattr(computer, "running", lambda port: port == 8123)
+    assert cli.main(["restore", str(made), "--data", str(tmp_path / "data")]) == 1
+    assert "Stop Cheddar first" in capsys.readouterr().err
+
+
+def test_a_damaged_or_busy_memory_is_a_sentence(tmp_path, capsys):
+    (tmp_path / "bad").mkdir()
+    (tmp_path / "bad" / "cheddar.db").write_bytes(b"garbage" * 500)
+    assert cli.main(["--text", "--data", str(tmp_path / "bad")]) == 1
+    assert "is damaged" in capsys.readouterr().err
+    (tmp_path / "file").write_text("")
+    assert cli.main(["--save", "--port", "9000", "--data", str(tmp_path / "file")]) == 1
+    assert "can't use the folder" in capsys.readouterr().err
+
+
+def test_teaching_from_the_command_line_hides_faces(tmp_path, monkeypatch):
+    from conftest import FakeCamera, FakeDetector, FakeEmbedder
+
+    from cheddar import detect, faces, house
+    used, make = [], house.House.__init__
+
+    class Detector(FakeDetector):
+        def __init__(self, small=False):
+            self.things = [("cup", 0.7, (0.4, 0.4, 0.5, 0.55))]
+    monkeypatch.setattr(detect, "Detector", Detector)
+    monkeypatch.setattr(detect, "Embedder", FakeEmbedder)
+    monkeypatch.setattr(faces, "Faces", lambda: lambda frame, people=(): [])
+    monkeypatch.setattr(house.House, "__init__", lambda self, *a: (used.append(a[2]), make(self, *a))[1])
+    monkeypatch.setattr(cli, "load_models", lambda names: used.append("faces" in names))
+    monkeypatch.setattr(cli, "make_camera", lambda args, source: FakeCamera())
+    assert cli.main(["teach", "--name", "blue mug", "--data", str(tmp_path)]) == 0
+    assert used[0] is True and callable(used[1])
+
+
+def test_a_picture_somebody_is_reading_does_not_stop_forgetting(tmp_path, monkeypatch):
+    """Windows refuses to delete an open file."""
+    store, file = filled(tmp_path / "data")
+    unlink = Path.unlink
+
+    def busy(self, missing_ok=False):
+        if self.suffix == ".jpg":
+            raise PermissionError(13, "in use")
+        unlink(self, missing_ok)
+    monkeypatch.setattr(Path, "unlink", busy)
+    store.forget_everything()
+    assert not store.objects() and (store.snapshots / file).exists()
+    store.close()
+    monkeypatch.undo()
+    store = Store(tmp_path / "data")  # the next start tidies up
+    assert not (store.snapshots / file).exists()
+    store.close()

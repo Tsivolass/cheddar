@@ -382,8 +382,10 @@ class Store:
                               " snapshot, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", row["room_id"], name, row["label"],
                               row["source"], row["place"], row["box"], row["visible"], since, row["last_seen"], row["snapshot"],
                               row["embedding"]).lastrowid
-            for table in ("events", "pictures"):
-                self._write(f"UPDATE {table} SET object_id = ?, name = ? WHERE object_id = ? AND at >= ?", new, name, object_id, since)
+            self._write("UPDATE pictures SET object_id = ?, name = ? WHERE object_id = ? AND at >= ?", new, name, object_id, since)
+            # Being asked to keep track of it was always about the real one.
+            self._write("UPDATE events SET object_id = ?, name = ? WHERE object_id = ? AND at >= ? AND kind != 'added'",
+                        new, name, object_id, since)
             before = self.pictures(object_id)
             if before:
                 self._write("UPDATE objects SET visible = 0, place = ?, last_seen = ?, snapshot = ?, box = ? WHERE id = ?",

@@ -153,3 +153,35 @@ def test_teach_by_drawing(make_app, store):
     status, reply = make_app().post("/api/teach", {"name": "Blue Mug", "box": [0.4, 0.4, 0.6, 0.6]})
     assert status == 200 and "blue mug" in reply["text"] and store.snapshot_path(reply["snapshot"])
     assert list(store.taught()) == ["blue mug"]
+
+
+@pytest.mark.parametrize("header", ["X-Real-IP", "Via", "X-Forwarded-Proto", "CF-Connecting-IP"])
+def test_whatever_came_through_a_proxy_is_not_from_this_computer(make_app, header):
+    assert make_app()("GET", "/api/state", **{header: "1.2.3.4"})[0] == 403
+
+
+def test_a_strange_cookie_from_another_program_does_no_harm(make_app):
+    web = make_app(also="mypc.tail1234.ts.net")
+    assert web("GET", "/api/state", Host="mypc.tail1234.ts.net", Cookie=f'a={{"b": [1, 2]}}; key={web.app.key}; c:d=e')[0] == 200
+
+
+def test_strange_requests_get_a_sentence(make_app, store):
+    web = make_app()
+    for path in ("/api/state?after=%C2%B2", "/api/thing?id=%C2%B2", "/api/thing?id=" + "9" * 30):
+        status, reply = web("GET", path)
+        assert status in (200, 400), path
+    assert web("GET", "/api/state", Host="[bad")[0] == 403
+    assert web.post("/api/say", "[" * 50000)[0] == 400
+    assert web.post("/api/forget", {"id": 10 ** 30})[0] == 400
+    for path in ("/api/rename", "/api/example/move", "/api/teach"):
+        assert web.post(path, {"old": "x", "id": 1, "name": "?!", "box": [0.1, 0.1, 0.2, 0.2]})[0] in (400, 404), path
+    assert "" not in store.known()
+
+
+def test_a_full_disk_is_a_sentence(make_app, store, monkeypatch):
+    def full(*args, **kw):
+        raise OSError(28, "No space left on device")
+    web = make_app()
+    monkeypatch.setattr(store, "describe", full)
+    status, reply = web.post("/api/describe", {"name": "mug", "category": "cup"})
+    assert status == 500 and "disk is full" in reply["error"]

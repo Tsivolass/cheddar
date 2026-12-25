@@ -144,6 +144,7 @@ class Assistant:
 
     def handle(self, said, voice=None):
         """Answer one sentence. Never raises."""
+        said = re.sub(r"[\x00-\x1f\ud800-\udfff]", " ", said or "")
         self._talking.stranger = voice is not None and not voice.tier and bool(self.store.people())
         try:
             reply = self._dispatch(said, voice)
@@ -470,14 +471,14 @@ class Assistant:
             return "The link to your friends is switched off. You can switch it on in Settings."
         return self.friends.link.ask(friend, question)["text"]
 
-    @route(r"is (?P<name>[^\W\d]+) (?:at )?home", r"is (?:anyone|anybody|someone|somebody) (?:home )?(?:at|over at) (?P<name>[^\W\d]+)'s?(?: (?:place|house|home))?",
-           r"who is (?:home )?(?:at|over at) (?P<name>[^\W\d]+)'s?(?: (?:place|house|home))?",
+    @route(r"is (?P<name>[^\W\d]+) (?:at )?home", r"is (?:anyone|anybody|someone|somebody) (?:home )?(?:at|over at) (?P<name>[^\W\d]+(?:'s?)?)(?: (?:place|house|home))?",
+           r"who is (?:home )?(?:at|over at) (?P<name>[^\W\d]+(?:'s?)?)(?: (?:place|house|home))?",
            r"does (?P<name>[^\W\d]+) have (?:people|anyone|anybody|someone|company|guests|visitors)(?: over| round)?",
            r"where is (?P<name>[^\W\d]+)")
     def _friend_home(self, voice, name):
         return self._ask_friend(voice, name, {"ask": "home"}) if name not in ("anyone", "anybody", "someone", "somebody") else None
 
-    @route(r"(?:where is|is|where are|are) (?P<thing>.+?) (?:at|over at|in) (?P<name>[^\W\d]+)'s?(?: (?:place|house|home|room))?",
+    @route(r"(?:where is|is|where are|are) (?P<thing>.+?) (?:at|over at|in) (?P<name>[^\W\d]+(?:'s?)?)(?: (?:place|house|home|room))?",
            r"(?:does|has) (?P<name>[^\W\d]+) (?:have|got|has) (?P<thing>(?:my|our|the) .+)",
            r"ask (?P<name>[^\W\d]+) (?:where|about) (?P<thing>.+?)(?: (?:is|are))?",
            r"did i leave (?P<thing>.+?) (?:at|with) (?P<name>[^\W\d]+?)(?:'s?(?: (?:place|house|home))?)?")
@@ -504,6 +505,7 @@ class Assistant:
         return f"I can't see {who} now. I last saw them{room} {text.humanize(last['seen'])}."
 
     @route(r"who (?:was|has been|came|came over|visited|came in)(?: (?:here|in|over|home|round))?(?: (?P<day>today|yesterday|lately|recently|while i was (?:out|away|gone)))?",
+           r"was (?:there )?(?:anyone|anybody|someone|somebody) (?:here|in|over|home|round)(?: (?P<day>today|yesterday|lately|recently|while i was (?:out|away|gone)))?",
            r"(?:has|did) (?:anyone|anybody|someone|somebody) (?:been|come|came|visit|visited)(?: (?:here|in|over|home|round))?(?: (?P<day>today|yesterday|lately|recently|while i was (?:out|away|gone)))?")
     def _who_was_here(self, voice, day=None):
         self._known_voice(voice, "talk about who was here")
@@ -626,7 +628,7 @@ class Assistant:
     # -- where is it ------------------------------------------------------------------------------------------
 
     @route(r"where (?:is|are) (?P<name>.+?)(?: (?:now|at|right now))?",
-           r"where (?P<name>.+) (?:is|are)", r"where (?:did|have) i (?:leave|left|put|keep|kept|last see) (?P<name>.+)",
+           r"where (?P<name>.+) (?:is|are)", r"where (?:did |have )?i (?:leave|left|put|keep|kept|last see|last saw) (?P<name>.+)",
            r"where (?:can|do|could|would) i (?:find|get|have|keep) (?P<name>.+)",
            r"have you seen (?P<name>.+)", r"(?:do|have) (?:i|we) (?:have|got|own) (?P<name>.+)",
            r"i (?:can't|cannot|can not) find (?P<name>.+)", r"i(?:'ve| have)? lost (?P<name>my .+)",
