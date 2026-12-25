@@ -182,6 +182,35 @@ def test_blur_copes_with_boxes_at_the_edge(box):
     blur(np.zeros((50, 50, 3), np.uint8), box)
 
 
+class FakeFinder:
+    """Takes any white patch for a face."""
+
+    def detect(self, canvas):
+        rows, columns = np.nonzero(canvas.min(axis=2) > 200)
+        if not len(rows):
+            return 0, None
+        x, y = columns.min(), rows.min()
+        w, h = columns.max() + 1 - x, rows.max() + 1 - y
+        marks = [(0.3, 0.4), (0.7, 0.4), (0.5, 0.6), (0.35, 0.8), (0.65, 0.8)]
+        return 1, np.array([[x, y, w, h, *(v for a, b in marks for v in (x + a * w, y + b * h)), 0.9]], np.float32)
+
+
+def test_close_ups_and_the_whole_picture_agree_where_a_face_is():
+    from cheddar.faces import Faces
+    faces = Faces.__new__(Faces)
+    faces.finders = {Faces.WHOLE: FakeFinder(), Faces.CLOSE: FakeFinder()}
+    squares = []
+    faces._identify = lambda bgr, landmarks: (squares.append(straighten(bgr, landmarks)), (None, 0.0))[1]
+    picture = np.zeros((1080, 1920, 3), np.uint8)
+    picture[400:450, 1200:1240] = 255
+    where = (1200 / 1920, 400 / 1080, 1240 / 1920, 450 / 1080)
+    for people in ((), [(0.6, 0.33, 0.7, 0.9)], [(0.6, 0.33, 0.7, 0.9), (0.55, 0.3, 0.68, 0.7)]):
+        (found,) = faces(picture, people)
+        assert np.allclose(found.box, where, atol=0.003)
+        assert squares[-1][56, 56].min() > 200
+        assert Sightings().update([found], [(0.6, 0.33, 0.7, 0.9)], KNOWN, 1.0) == [UNSURE]
+
+
 @pytest.mark.skipif(bool(models.missing(["faces"])), reason="models not downloaded")
 def test_no_faces_on_a_wall():
     from cheddar.faces import Faces
