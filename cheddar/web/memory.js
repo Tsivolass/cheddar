@@ -358,7 +358,7 @@ async function forgetName(t) {
 function showLater() {
   $("no-batches").hidden = memory.captures.length > 0;
   keyed($("batches"), memory.captures, (b) => b.batch, makeBatch, (node, batch) => {
-    setText(node.querySelector("h2"), `${count(batch.shots.length, "picture")} from the ${batch.room}, ${batch.when}`);
+    setText(node.querySelector("h2"), `${count(batch.shots.length, "picture")} from the ${[...new Set(batch.shots.map((s) => s.room))].join(" and the ")}, ${batch.when}`);
     keyed(node.querySelector(".shots"), batch.shots, (s) => s.id, makeShot);
   });
 }
@@ -368,7 +368,7 @@ function makeShot(shot) {
   const words = el("span", { className: "hint" });
   const clear = button("Skip this one", () => { node.draw.set(null); say(); });
   const say = () => {
-    setText(words, node.draw.box ? "" : "Will be skipped. Drag a box to use it.");
+    setText(words, (memory.rooms.length > 1 ? sentence(shot.room) + ". " : "") + (node.draw.box ? "" : "Will be skipped. Drag a box to use it."));
     clear.hidden = !node.draw.box;
   };
   const node = el("li", {}, frame, el("div", { className: "row" }, words, clear, button("Delete", async () => {

@@ -10,8 +10,6 @@ from cheddar import api, server
 WEB = resources.files("cheddar").joinpath("web")
 PAGES = {"index": "app", "memory": "memory", "settings": "settings"}
 SERVED = {*api.READS, *api.WRITES, "/api/state", "/api/say", "/api/frame", "/api/audio", "/api/still/", "/api/speech/"}
-# Agreed on, but not in the server yet. Remove from here once it is.
-COMING = {"/api/listen"}
 
 
 def source(name):
@@ -42,4 +40,4 @@ def test_everything_the_pages_ask_for_exists():
     used = set()
     for name in ("app.js", "shared.js", "memory.js", "settings.js"):
         used |= set(re.findall(r'"(/api/[a-z/]+)', source(name)))
-    assert used <= SERVED | COMING
+    assert used <= SERVED

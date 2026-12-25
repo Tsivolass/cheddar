@@ -42,10 +42,9 @@ $("ghost").onclick = () => say(ghost ? "ghost mode off" : "ghost mode on");
 let listeningUntil = 0;
 $("listen").onclick = () => attempt(async () => {
   const answer = await call("/api/listen", {});
-  listeningUntil = Date.now() + 8000;
+  listeningUntil = Date.now() + answer.seconds * 1000;
   setText($("heard"), "Listening. Just say it, no need for my name.");
   refresh();
-  return answer;
 });
 
 function showVoice(voice) {
