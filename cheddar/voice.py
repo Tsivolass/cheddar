@@ -23,6 +23,7 @@ from .commands import Voice
 RATE = 16000
 FOLLOW_UP = 8.0         # after "Yes?", how long the next sentence counts as a command
 SAME_VOICE = 0.55       # cosine similarity; see README for how this was chosen
+QUIETEST = 0.01         # peak level; anything below is turned up only as much as this would be
 LEAD_IN = 0.4           # sound kept from before speech was noticed, or "hey" gets cut off
 MIN_VOICE_SECONDS = LEAD_IN + 1.2  # less speech than this says too little about who it is
 
@@ -52,7 +53,7 @@ class Ears:
             encoder=files["asr-encoder.ort"], decoder=files["asr-decoder.ort"], tokens=files["asr-tokens.txt"], num_threads=2)
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = models.fetch("vad")["vad.onnx"]
-        config.silero_vad.threshold = 0.5
+        config.silero_vad.threshold = 0.3
         config.silero_vad.min_silence_duration = 0.6
         config.silero_vad.min_speech_duration = 0.25
         config.silero_vad.max_speech_duration = 20
@@ -64,6 +65,8 @@ class Ears:
         self._forget()
 
     def _forget(self):
+        self.level = 0.0                        # how loud it is just now, 0 to 1, for a meter
+        self.loudest = QUIETEST                 # recent peak, fading; sets how much the detector's copy is turned up
         self.recent = np.zeros(0, np.float32)   # the last half minute, to find lead-ins in
         self.fed = 0                            # samples given to the detector since it was reset
         self.last_end = 0
@@ -74,19 +77,27 @@ class Ears:
             return self._feed(samples)
 
     def _feed(self, samples):
-        self.vad.accept_waveform(samples)
+        self.vad.accept_waveform(self._turned_up(samples))
         self.recent = np.concatenate([self.recent, samples])[-30 * RATE:]
         self.fed += len(samples)
         done = []
         while not self.vad.empty():
             segment = self.vad.front
-            speech = np.array(segment.samples, np.float32)
             oldest = self.fed - len(self.recent)
             begin = max(segment.start - int(LEAD_IN * RATE), self.last_end, oldest)
-            done.append(np.concatenate([self.recent[begin - oldest:max(0, segment.start - oldest)], speech]))
-            self.last_end = segment.start + len(speech)
+            self.last_end = segment.start + len(segment.samples)
+            done.append(self.recent[begin - oldest:self.last_end - oldest].copy())
             self.vad.pop()
         return done
+
+    def _turned_up(self, samples):
+        """A quiet microphone made loud. The speech detector misses quiet speech otherwise."""
+        if not len(samples):
+            return samples
+        peak = float(np.abs(samples - samples.mean()).max())
+        self.level = min(1.0, max(0.0, 1 + np.log10(max(peak, 1e-6)) / 3))  # decibels, from -60 up to full scale
+        self.loudest = max(peak, QUIETEST, self.loudest * 0.5 ** (len(samples) / RATE / 4))
+        return samples * np.float32(max(1.0, 0.4 / self.loudest))
 
     @property
     def hearing_speech(self):
@@ -100,6 +111,7 @@ class Ears:
     def transcribe(self, samples):
         # A little silence either side stops the first word being clipped.
         pad = np.zeros(RATE // 5, np.float32)
+        samples = samples * (0.5 / max(0.001, float(np.abs(samples).max(initial=0))))
         stream = self.asr.create_stream()
         stream.accept_waveform(RATE, np.concatenate([pad, samples, pad]))
         self.asr.decode_stream(stream)
@@ -159,7 +171,16 @@ class Conversation:
     def __init__(self, assistant, ears, speak, log=lambda line: None):
         self.assistant, self.ears, self.speak, self.log = assistant, ears, speak, log
         self.listening_until = 0.0
+        self.last_heard = ""    # the last sentence ignored for not having my name in it; never written down
         self.quit = False
+        assistant.on_forget.append(self._forget)
+
+    def _forget(self):
+        self.last_heard = ""
+
+    def listen_now(self, seconds=FOLLOW_UP):
+        """Take the next sentence as a command, as if it began with "hey Cheddar"."""
+        self.listening_until = time.time() + seconds
 
     def hear(self, samples):
         """Handle one finished sentence. Returns the Reply, or None if it was not for us."""
@@ -172,9 +193,10 @@ class Conversation:
         command = after_wake(sentence)
         if command is None:
             if started > self.listening_until:
+                self.last_heard = "" if self.assistant.store.ghost else sentence
                 return None
             command = sentence
-        self.listening_until = 0.0
+        self.listening_until, self.last_heard = 0.0, ""
         if not re.search(r"\w", command):
             self.log("(heard: hey Cheddar)")
             self._say_and_listen("Yes?", True)
@@ -346,16 +368,53 @@ class Microphone:
             self.blocks.get_nowait()
 
 
+def describe_sound(sound, sentences):
+    """What a recording says about the microphone, in plain sentences. `sentences` are the pieces with speech in them."""
+    peak = float(np.abs(sound).max(initial=0))
+    if peak < 0.001:
+        return ["Complete silence. The microphone is muted, or this program is not allowed to use it. "
+                "On Windows look in Settings, Privacy & security, Microphone."]
+
+    def loudness(x, percentile):    # in decibels below full scale, over 20 ms pieces
+        pieces = x[:len(x) // 320 * 320].reshape(-1, 320)
+        return 20 * np.log10(max(1e-6, float(np.percentile(np.sqrt((pieces ** 2).mean(1)), percentile))))
+    lines = [f"Level: {'very quiet' if peak < 0.02 else 'quiet' if peak < 0.1 else 'good'} (loudest {peak:.3f}, where 1 is the most)."
+             + (" I turn quiet sound up myself, but a higher microphone level in the system settings, or a shorter distance, "
+                "works better." if peak < 0.1 else "")]
+    if np.mean(np.abs(sound) > 0.98) > 0.0005:
+        lines.append("Too loud: the sound is being cut off at the top. Turn the microphone level down or move back a little.")
+    noise = loudness(sound, 10)
+    if not sentences:
+        lines.append(f"Background noise: {noise:.0f} dB. I didn't notice anybody speaking.")
+        return lines
+    above = loudness(np.concatenate(sentences), 75) - noise
+    lines.append(f"Background noise: {noise:.0f} dB, and speech is {above:.0f} dB louder. " + (
+        "That's clear." if above >= 20 else "That's workable." if above >= 10 else
+        "That's hard to understand. Come closer, or switch off whatever is humming."))
+    return lines
+
+
 class LocalVoice(threading.Thread):
     """Listens on the computer's microphone and answers through its speaker."""
 
-    def __init__(self, assistant, ears, mouth, quiet=False, log=print, on_quit=lambda: None):
+    def __init__(self, assistant, ears, mouth, quiet=False, log=print, on_quit=lambda: None, microphone=None):
         super().__init__(name="voice", daemon=True)
         self.ears, self.mouth, self.quiet, self.log, self.on_quit = ears, mouth, quiet, log, on_quit
-        self.mic = Microphone()
+        self.mic = Microphone(microphone)
         self.output = threading.Lock()
         self.talk = Conversation(assistant, ears, self.speak, log)
         self.stopping = threading.Event()
+
+    @property
+    def level(self):
+        return self.ears.level
+
+    @property
+    def last_heard(self):
+        return self.talk.last_heard
+
+    def listen_now(self, seconds=FOLLOW_UP):
+        self.talk.listen_now(seconds)
 
     def speak(self, text):
         """Say something and wait for it to finish, with the microphone closed meanwhile."""

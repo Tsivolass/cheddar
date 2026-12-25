@@ -111,6 +111,23 @@ class BrowserVoice(threading.Thread):
         self.app = app
         self.blocks = queue.Queue(maxsize=200)
         self.problem = None
+        self.talk = None    # until the models are loaded
+
+    @property
+    def level(self):
+        """How loud the microphone is just now, 0 to 1."""
+        return self.talk.ears.level if self.talk else 0.0
+
+    @property
+    def last_heard(self):
+        """The last sentence ignored for not having my name in it. Kept in memory only."""
+        return self.talk.last_heard if self.talk else ""
+
+    def listen_now(self, seconds=8):
+        """Take the next sentence as a command without "hey Cheddar". False if I'm not ready to listen yet."""
+        if self.talk:
+            self.talk.listen_now(seconds)
+        return self.talk is not None
 
     def push(self, samples, rate):
         try:
@@ -120,7 +137,7 @@ class BrowserVoice(threading.Thread):
 
     def run(self):
         from . import models
-        from .voice import Conversation, Ears, resample
+        from .voice import Conversation, Ears, Resampler
         try:
             if models.missing(models.VOICE):
                 self.app.note("cheddar: I'm downloading what I need to hear and speak. It's about 320 MB, only this once.")
@@ -131,11 +148,14 @@ class BrowserVoice(threading.Thread):
         except Exception as error:
             self.problem = str(error)
             return
-        talk = Conversation(self.app.assistant, ears, self.app.speak_in_browser, self.app.note)
+        talk = self.talk = Conversation(self.app.assistant, ears, self.app.speak_in_browser, self.app.note)
+        convert, converts_from = None, None
         while True:
             samples, rate = self.blocks.get()
             try:
-                for sentence in ears.feed(resample(samples, rate)):
+                if rate != converts_from:
+                    convert, converts_from = Resampler(rate), rate
+                for sentence in ears.feed(convert(samples)):
                     talk.hear(sentence)
                 if talk.quit:
                     self.app.on_quit()

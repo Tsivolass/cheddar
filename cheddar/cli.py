@@ -20,12 +20,13 @@ commands:
   cheddar --text          typing only: no camera, microphone or downloads
   cheddar cameras         list the cameras I can find
   cheddar camtest         try every camera setting and save a picture from each
-  cheddar mictest         check that the microphone hears you
+  cheddar mics            list the microphones I can find
+  cheddar mictest         check that the microphone hears you (--save keeps the recording)
   cheddar teach --name "blue mug"      learn an object without the web page
   cheddar look photo.jpg  show what I recognise in a photo
   cheddar download        fetch all the models now""")
     p.add_argument("action", nargs="?", default="run",
-                   choices=["run", "cameras", "camtest", "mictest", "teach", "look", "download"], metavar="command")
+                   choices=["run", "cameras", "camtest", "mics", "mictest", "teach", "look", "download"], metavar="command")
     p.add_argument("file", nargs="?", help="for look: the photo")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--text", action="store_true", help="typing only")
@@ -36,6 +37,7 @@ commands:
     p.add_argument("--height", type=int)
     p.add_argument("--format", metavar="FOURCC", help="force a camera format such as MJPG or YUYV")
     p.add_argument("--small", action="store_true", help="use the smaller, faster, less accurate detector")
+    p.add_argument("--mic", metavar="MICROPHONE", help="number or part of a name, from: cheddar mics")
     p.add_argument("--no-voice", action="store_true", help="do not use this computer's microphone")
     p.add_argument("--quiet", action="store_true", help="print replies instead of speaking them")
     p.add_argument("--room", default="bedroom", help="what to call the room (default: bedroom)")
@@ -46,6 +48,7 @@ commands:
     p.add_argument("--data", type=Path, default=None, help="where to keep memory (default: ~/.cheddar)")
     p.add_argument("--debug", action="store_true", help="print everything I see and hear, even what I ignore")
     p.add_argument("--name", help="for teach: what the object is called")
+    p.add_argument("--save", action="store_true", help="for mictest: keep what it heard as mictest.wav in this folder")
     p.add_argument("--guess", action="store_true", help="for teach: say what the detector thinks it is, and save nothing")
     return p
 
@@ -61,8 +64,8 @@ def main(argv=None):
         sys.stdout.reconfigure(line_buffering=True, errors="replace")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     try:
-        return {"run": run, "cameras": cameras, "camtest": camtest, "mictest": mictest, "teach": teach, "look": look,
-                "download": download}[args.action](args) or 0
+        return {"run": run, "cameras": cameras, "camtest": camtest, "mics": mics, "mictest": mictest,
+                "teach": teach, "look": look, "download": download}[args.action](args) or 0
     except CheddarError as error:
         print(error, file=sys.stderr)
         return 1
@@ -154,10 +157,10 @@ def run(args):
     if not args.no_voice:
         try:
             from .voice import Ears, LocalVoice, Mouth, find_device
-            find_device("input")
+            find_device("input", args.mic)
             load_models(models.VOICE)
             voice = LocalVoice(assistant, Ears(), None if args.quiet else Mouth(), args.quiet,
-                               lambda line: (app.note(line), print(f"\n{line}")), done.set)
+                               lambda line: (app.note(line), print(f"\n{line}")), done.set, args.mic)
             app.mouth = voice.mouth
             voice.start()
             speakers.append(voice.speak)
@@ -269,36 +272,58 @@ def camtest(args):
     return 0 if good else 1
 
 
+def mics(args):
+    from .voice import find_device, list_microphones
+    find_device("input")  # explains itself if there is none
+    for number, name, default in list_microphones():
+        print(f"{number}: {name}" + (" (used unless you choose another)" if default else ""))
+    print("Choose one with --mic and its number or part of its name, for example: cheddar mictest --mic 1")
+
+
 def mictest(args):
     import numpy as np
     from . import models
-    from .voice import Ears, Microphone, after_wake, find_device
-    find_device("input")
+    from .voice import RATE, Ears, Microphone, after_wake, describe_sound
+    mic = Microphone(args.mic)
     load_models(models.VOICE[:3])
     ears = Ears()
-    with Microphone() as mic:
-        print(f"Using {mic.name} at {mic.rate} Hz. Say \"hey Cheddar, where are my keys\" within 15 seconds.")
-        loudest, heard, until = 0.0, 0, time.time() + 15
+    blocks, sentences, named = [np.zeros(0, np.float32)], [], 0
+
+    def listen(block):
+        nonlocal named
+        for sentence in ears.feed(block):
+            words = ears.transcribe(sentence)
+            sentences.append(sentence)
+            command = after_wake(words)
+            named += command is not None
+            print(f"I heard: {words or '(speech, but no words I could make out)'}")
+            print("  but not my name, so I would have ignored it." if command is None else
+                  f"  and understood the command: {command or '(just my name)'}")
+
+    with mic:
+        print(f"Using {mic.name} at {mic.rate} Hz. From where you usually are, say \"hey Cheddar, where are my keys\" "
+              "a few times in the next 15 seconds.")
+        until = time.time() + 15
         while time.time() < until:
             block = mic.read()
-            if block is None:
-                continue
-            loudest = max(loudest, float(np.abs(block).max()))
-            for sentence in ears.feed(block):
-                words = ears.transcribe(sentence)
-                heard += 1
-                command = after_wake(words)
-                print(f"I heard: {words}" + (f"\n  and understood the command: {command or '(just my name)'}" if command is not None else
-                                               "\n  but not my name, so I would have ignored it"))
-    if heard:
-        return 0
-    if loudest < 0.001:
-        print("Complete silence. The microphone is muted, or this program is not allowed to use it.")
-    elif loudest < 0.02:
-        print(f"Only very quiet sound (peak {loudest:.3f}). Turn the microphone level up or move closer.")
+            if block is not None:
+                blocks.append(block)
+                listen(block)
+    listen(np.zeros(RATE, np.float32))  # finishes a sentence that was still going
+    print()
+    sound = np.concatenate(blocks)
+    for line in describe_sound(sound, sentences):
+        print(line)
+    if sentences:
+        print(f"I recognised my name in {named} of {len(sentences)} sentence{'s' if len(sentences) > 1 else ''}.")
+    if args.save:
+        from .server import wav
+        path = Path("mictest.wav").resolve()
+        path.write_bytes(wav(sound, RATE))
+        print(f"Saved what I heard as {path}. Play it to hear what the microphone hears, then delete it.")
     else:
-        print("There was sound, but nothing I recognised as speech.")
-    return 1
+        print("I didn't keep the recording. Add --save to keep it as mictest.wav, so you can listen to it.")
+    return 0 if named else 1
 
 
 def teach(args):
