@@ -235,7 +235,7 @@ def test_whats_this_is_about_the_thing_held_up(seeing):
     frame = seeing.watcher.camera.frame
     frame[100:160, 100:160] = (200, 40, 40)
     mug = ("cup", 0.8, (100 / 1280, 100 / 720, 160 / 1280, 160 / 720))
-    seeing.watcher.teach("blue mug", mug[2])
+    seeing.house.teach("blue mug", mug[2])
     frame[250:500, 500:800] = (40, 200, 40)
     seeing.watcher.detector.things = [mug, ("scissors", 0.8, (500 / 1280, 250 / 720, 800 / 1280, 500 / 720))]
     assert "scissors" in say(seeing, "what's this")

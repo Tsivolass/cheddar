@@ -314,7 +314,7 @@ def test_lookalikes_do_not_share_a_taught_name(seeing, store):
     mug = ("cup", 0.8, (560 / 1280, 300 / 720, 680 / 1280, 420 / 720))
     other = ("cup", 0.8, (200 / 1280, 300 / 720, 320 / 1280, 420 / 720))
     seeing.see(other, mug)
-    seeing.watcher.teach("blue mug", mug[2])
+    seeing.house.teach("blue mug", mug[2])
     seeing.see(other, mug)
     assert sorted(r["name"] for r in store.objects()) == ["blue mug", "cup"]
     seeing.watcher.stop()
@@ -329,7 +329,7 @@ def test_thing_taught_while_out_of_view_keeps_its_history(seeing, store):
     seeing.see(("cup", 0.8, box))
     seeing.watcher.stop()
     seeing.watcher.camera.start()
-    seeing.watcher.teach("blue mug", box)
+    seeing.house.teach("blue mug", box)
     seeing.see(("cup", 0.8, box))
     assert [r["name"] for r in store.objects()] == ["blue mug"]
 

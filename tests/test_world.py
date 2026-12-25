@@ -134,16 +134,40 @@ def test_overlapping_names_for_one_thing_collapse():
 
 def test_recognise_needs_a_clear_winner():
     a, b = np.array([1.0, 0, 0]), np.array([0, 1.0, 0])
-    taught = {"my mug": a[None], "work mug": b[None]}
-    assert recognise(a, taught) == ("my mug", 1.0)
-    assert recognise((a + b) / 2 ** .5, taught)[0] == ""       # as much one as the other
-    assert recognise(np.array([0, 0, 1.0]), taught)[0] == ""
-    assert recognise(None, taught)[0] == "" and recognise(a, {})[0] == ""
+    taught = Taught({"my mug": a[None], "work mug": b[None]})
+    match = taught.recognise(a)
+    assert (match.name, match.likeness, match.one) == ("my mug", 1.0, True)
+    assert not taught.recognise((a + b) / 2 ** .5)       # as much one as the other
+    assert not taught.recognise(np.array([0, 0, 1.0]))
+    assert not taught.recognise(None) and not Taught().recognise(a)
+
+
+def near(angle):
+    return np.array([np.cos(np.radians(angle)), np.sin(np.radians(angle))])
+
+
+def test_two_alike_in_one_category_are_called_by_the_category():
+    settings = {n: {"category": "vape", "one": 1} for n in ("Tsiv's mod", "father's blu pod")}
+    examples = {"Tsiv's mod": near(0)[None], "father's blu pod": near(20)[None]}
+    match = Taught(examples, settings).recognise(near(10))
+    assert (match.name, match.one) == ("vape", False)
+    assert Taught(examples, settings).recognise(near(0)).name == "Tsiv's mod"
+    settings["father's blu pod"]["category"] = "pen"
+    assert not Taught(examples, settings).recognise(near(10))
+
+
+def test_things_that_are_nothing():
+    taught = Taught({"": near(0)[None], "blue mug": near(60)[None]})
+    assert taught.recognise(near(5)).ignore and not taught.recognise(near(5))
+    assert taught.recognise(near(60)).name == "blue mug"
 
 
 def test_a_taught_thing_is_only_in_one_place():
     mug, almost = np.array([1.0, 0]), np.array([0.98, 0.199])
-    assert recognise_all([almost, mug, almost], {"my mug": mug[None]}) == ["", "my mug", ""]
+    names = lambda taught: [m.name for m in taught.recognise_all([almost, mug, almost])]
+    assert names(Taught({"my mug": mug[None]})) == ["", "my mug", ""]
+    # but there can be any number of a sort of thing
+    assert names(Taught({"lighter": mug[None]}, {"lighter": {"category": "", "one": 0}})) == ["lighter"] * 3
 
 
 def test_presence_debounce():

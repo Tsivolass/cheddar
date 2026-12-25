@@ -51,7 +51,7 @@ def test_pages_and_state(make_app):
         status, body = web("GET", path)
         assert status == 200 and len(body) > 100
     status, state = web("GET", "/api/state?after=0")
-    assert status == 200 and state["camera"] == "working" and not state["ghost"]
+    assert status == 200 and state["rooms"][0]["camera"] == "working" and not state["ghost"]
 
 
 def test_say(make_app, store):

@@ -592,6 +592,9 @@ class Store:
     def pictures(self, object_id):
         return self._all("SELECT * FROM pictures WHERE object_id = ? ORDER BY at DESC, file DESC", object_id)
 
+    def picture_counts(self):
+        return dict(tuple(r) for r in self._all("SELECT object_id, COUNT(*) FROM pictures WHERE object_id IS NOT NULL GROUP BY object_id"))
+
     def remove_picture(self, file):
         with self.lock:
             self._write("DELETE FROM pictures WHERE file = ?", file)
