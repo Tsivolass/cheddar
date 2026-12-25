@@ -63,6 +63,9 @@ supplies the camera and microphone, with nothing to pass through.
 * **Webcams**: Cheddar asks for 1080p first, then falls back through smaller sizes and other formats, skipping any that give a
   green or black picture. If yours still misbehaves, `cheddar camtest` tries every combination, saves a picture from each, and prints the
   options to use.
+* **Your phone through Camo, or another app that pretends to be a camera** (OBS, DroidCam): open the app first and check that it shows
+  your picture. Then `cheddar cameras` lists it, and `cheddar --camera camo` picks it by name. Leave out `--format`, `--width` and
+  `--height`. On Windows such an app may have a number from 700 on. Not tested with Camo itself.
 * **Network cameras**: give an address, `--camera rtsp://user:password@192.168.1.20/stream1`, or a shorthand:
   `tapo:user:password@192.168.1.20`. Also `reolink`, `hikvision`, `dahua`, `amcrest` and `eufy`. RTSP usually has to be
   switched on in the camera's own app first.

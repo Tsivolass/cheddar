@@ -370,10 +370,11 @@ def camtest(args):
     folder = Path("camtest")
     folder.mkdir(exist_ok=True)
     good = None
-    for index in wanted:
-        for (backend, code), fourcc, w, h in attempts(args.width, args.height, args.format):
+    for number in wanted:
+        for (backend, code, index), fourcc, w, h in attempts(number, args.width, args.height, args.format):
             capture = _open_device(index, w, h, fourcc, code)
-            label = f"camera {index}, {backend}, {fourcc or 'default'}, {w}x{h}"
+            size = f"{w}x{h}" if w else "own size"
+            label = f"camera {number}, {backend}, {fourcc or 'default'}, {size}"
             if capture is None:
                 print(f"{label}: would not open")
                 continue
@@ -382,12 +383,12 @@ def camtest(args):
             if frame is None:
                 print(f"{label}: no picture")
                 continue
-            path = folder / f"{index}-{backend.replace(' ', '')}-{fourcc or 'default'}-{w}x{h}.jpg"
+            path = folder / f"{number}-{backend.replace(' ', '')}-{fourcc or 'default'}-{size.replace(' ', '')}.jpg"
             cv2.imwrite(str(path), frame)
             broken = looks_broken(frame)
             print(f"{label}: {'broken (green or black)' if broken else 'good'}, got {frame.shape[1]}x{frame.shape[0]}, saved {path}")
             if not broken and good is None:
-                good = f"--camera {index}" + (f" --format {fourcc}" if fourcc else "") + f" --width {w} --height {h}"
+                good = f"--camera {number}" + (f" --format {fourcc}" if fourcc else "") + (f" --width {w} --height {h}" if w else "")
     print(f"Best: cheddar {good}" if good else "None of these gave a usable picture. Another program may be using the camera.")
     return 0 if good else 1
 

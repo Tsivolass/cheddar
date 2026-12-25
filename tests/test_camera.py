@@ -82,7 +82,40 @@ def test_negotiation_skips_green_formats_and_releases_them(monkeypatch):
     assert FakeDevice.opened - FakeDevice.released == 1
 
 
-@pytest.mark.parametrize("source, expected", [("auto", "can't find a camera"), ("7", "usable picture"), ("logitech", "called logitech")])
+def test_a_format_that_only_gives_green_is_given_up(monkeypatch):
+    """The options that suited the last camera."""
+    monkeypatch.setattr(camera.cv2, "VideoCapture", FakeDevice)
+    monkeypatch.setattr(camera, "WARMUP_SECONDS", 0)
+    found = camera.open_webcam(0, 1920, 1080, "MJPG").set_to
+    assert (found[cv2.CAP_PROP_FOURCC], found[cv2.CAP_PROP_FRAME_WIDTH]) == (cv2.VideoWriter.fourcc(*"YUYV"), 1280)
+    assert camera.attempts(0, 1920, 1080, "MJPG")[0][1:] == ("MJPG", 1920, 1080)
+
+
+def test_a_camera_that_starts_black_gets_a_moment(monkeypatch):
+    class Slow:
+        reads = 0
+
+        def read(self):
+            self.reads += 1
+            return True, solid(90, 100, 110) if self.reads > 20 else solid(0, 0, 0)
+    assert not camera.looks_broken(camera._warm(Slow()))
+
+
+def test_windows_cameras_that_only_directshow_has(monkeypatch):
+    """Each system counts for itself: the same number can be another camera."""
+    names = {cv2.CAP_MSMF: {0: "Logitech"}, cv2.CAP_DSHOW: {0: "Camo", 1: "Logitech"}}
+    monkeypatch.setattr(camera.sys, "platform", "win32")
+    monkeypatch.setattr(camera, "_names", names.get)
+    assert camera.list_cameras() == [(0, "Logitech"), (700, "Camo")]
+    assert camera._ways(0) == [("Media Foundation", cv2.CAP_MSMF, 0), ("DirectShow", cv2.CAP_DSHOW, 1)]
+    assert camera._ways(700) == [("DirectShow", cv2.CAP_DSHOW, 0)]
+    names[cv2.CAP_MSMF], names[cv2.CAP_DSHOW] = {0: "Cam", 1: "Cam"}, {0: "Cam", 1: "Cam"}
+    assert camera._ways(1)[1][2] == 1 and len(camera.list_cameras()) == 2
+    names[cv2.CAP_MSMF] = names[cv2.CAP_DSHOW] = None
+    assert [w[2] for w in camera._ways(2)] == [2, 2]
+
+
+@pytest.mark.parametrize("source, expected", [("auto", "can't find a camera"), ("7", "black or green picture"), ("logitech", "called logitech")])
 def test_missing_camera_is_a_sentence(monkeypatch, source, expected):
     monkeypatch.setattr(camera, "list_cameras", lambda: [])
     monkeypatch.setattr(camera, "open_webcam", lambda *a: None)
