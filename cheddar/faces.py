@@ -42,7 +42,7 @@ class Faces:
     MIN_SCORE = 0.7
     # The length of SFace's vector before scaling it to 1 turns out to say how good a
     # look it got, better than the size or sharpness of the face does.
-    WORST, BEST = 6.0, 13.0
+    WORST, BEST = 6.0, 14.0
     GOOD_ENOUGH = 0.5
 
     def __init__(self):
@@ -65,22 +65,24 @@ class Faces:
                 rows += [row + np.tile([left, top], 7) for row in self._find(part, self.CLOSE)]
         found = []
         for row in rows[::-1]:  # close-ups first: they place the eyes and mouth more exactly
-            x, y, w, h = row[:4]
-            box = (max(0.0, x / width), max(0.0, y / height), min(1.0, (x + w) / width), min(1.0, (y + h) / height))
+            box = tuple(min(1.0, max(0.0, float(v))) for v in row[:4] / [width, height, width, height])
             if all(iou(box, face.box) < 0.3 for face in found):
-                found.append(Face(tuple(map(float, box)), *self._identify(bgr, row[4:].reshape(5, 2))))
+                found.append(Face(box, *self._identify(bgr, row[4:].reshape(5, 2))))
         return found
 
     def _find(self, bgr, size):
-        """Rows of x, y, width, height and five landmarks, in pixels of `bgr`."""
+        """Rows of seven x, y pairs in pixels of `bgr`: two corners of the face, then its five landmarks."""
         scale = min(size[0] / bgr.shape[1], size[1] / bgr.shape[0])
         fitted = cv2.resize(bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
         fitted = fitted[:size[1], :size[0]]
         canvas = np.zeros((size[1], size[0], 3), np.uint8)
         canvas[:fitted.shape[0], :fitted.shape[1]] = fitted
         rows = self.finders[size].detect(canvas)[1]
-        # Its boxes come as x, y, width, height, so dividing by the scale is right for every column.
-        return [] if rows is None else [row[:14].astype(float) / scale for row in rows]
+        if rows is None:
+            return []
+        rows = rows[:, :14].astype(float) / scale
+        rows[:, 2:4] += rows[:, :2]  # the corner instead of the width and height
+        return list(rows)
 
     def _identify(self, bgr, landmarks):
         """(vector or None, quality) for the face with these landmarks."""
