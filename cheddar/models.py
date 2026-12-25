@@ -69,6 +69,9 @@ MODELS = {
     }),
 }
 
+# Files of models that earlier versions used.
+RETIRED = {"ears": ("asr-encoder.ort", "asr-decoder.ort", "asr-tokens.txt")}
+
 VISION = ("detector", "embedder", "faces")
 VOICE = ("ears", "vad", "speaker-id", "mouth")
 
@@ -118,6 +121,11 @@ def fetch(name):
             if not path.is_file():
                 _download(f"{HUB}/{repo}/resolve/{revision}/{remote}", path, sha256, name)
             paths[local] = str(path)
+        for old in RETIRED.get(name, ()):
+            try:
+                (where / old).unlink(missing_ok=True)
+            except OSError:
+                pass  # in use, or not ours to delete. It only takes up space
     return paths
 
 

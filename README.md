@@ -9,14 +9,14 @@ drawer"* and from *"I haven't seen them"*.
 
 ## Install
 
-You need Python 3.11 or newer. Any computer from the last few years will do; no graphics card is needed.
+You need Python 3.11 or newer. Any computer from the last few years with 8 GB of memory will do; no graphics card is needed.
 
 ```
 pip install .
 cheddar
 ```
 
-Then open <http://localhost:8000>. The first start downloads the models (about 780 MB, once, kept in `~/.cheddar/models`).
+Then open <http://localhost:8000>. The first start downloads the models (about 1.3 GB, once, kept in `~/.cheddar/models`).
 
 Other ways to start:
 
@@ -154,7 +154,8 @@ the phone. It has a key in it, so keep it to yourself. With `https`, the phone's
 * Ghost mode stops the camera and all writing to disk, at the database level, and stays on after a restart.
 * "Forget my wallet" also deletes its history, pictures and what you taught about it. It can still appear in the background of pictures
   of other things; "forget everything" deletes those too, and the faces it knows. Only the voices you introduced stay.
-* Sound is never saved. Sentences that don't start with "hey Cheddar" are dropped as soon as they are recognised. (`--debug` prints them
+* Sound is never saved. Sentences that don't start with "hey Cheddar" are forgotten again. The page shows the last one while it is open,
+  so you can see what the microphone understands; it is never written down or sent to Claude. (`--debug` prints them
   to the terminal.)
 * Pictures go to Claude only when you ask something that needs one. `--no-cloud-pictures` forbids it entirely.
 * Snapshots, memory, voiceprints and faceprints are in `~/.cheddar`, not encrypted. Delete the folder and they are gone. Backups hold all of
@@ -172,13 +173,14 @@ Measured on a 4-core cloud machine without a graphics card. These are photos and
 | Household objects in 213 photos (LVIS) | Average precision 0.59 (IoU 0.5) with one look. On half of them, looking closely raised it from 0.58 to 0.61, and from 0.66 to 0.70 for small things |
 | The usual 80-class kind of detector, same 213 photos | 0.36 (RF-DETR Medium). It has no word for keys, wallet or glasses |
 | Finding 20 taught objects in 76 new scenes | 87% found after one example picture, 94% after two, 97% after three. With three, nothing was given a wrong taught name; with fewer, 0.4% of scenes had one |
-| Hearing "hey Cheddar" (synthetic voices) | 19 of 20 in quiet; no false alarms in 34 similar sentences |
+| Hearing "hey Cheddar" (23 commands in synthetic, mostly accented voices) | 22 at a normal distance, 20 from far away with echo and noise. No false alarms in 21 similar sentences |
+| Words wrong, 11 real Greek speakers of English | 3 in 100; 26 in 100 with added echo and noise. The model used before got 11 and 64 |
 | Naming a face from one look, 10 people known | 97% at 100 pixels wide, 91% at 60, 77% at 40, 41% at 30. No wrong names, and none for 220 strangers. It takes three looks that agree before it says a name |
 | Speed | 0.4 s for a glance, 2 s for a close look, about half a core while the room is still |
 
 The taught-object limit was chosen on those same scenes, so expect a little worse at home. The faces were published photos of
 celebrities, made small and blurry, which probably flatters it too. In a very small test it recognised people from African countries less
-often, and relatives were not tested.
+often, and relatives were not tested. The settings for hearing its name were chosen on the same voices, so that will be a little worse too.
 
 ### Known limits
 
@@ -233,5 +235,5 @@ ruff check .
 ## Licences
 
 Cheddar is Apache-2.0. The models it downloads have their own: D-FINE is Apache-2.0 in its original repository (the converted copy
-doesn't state one), SigLIP 2 Apache-2.0, Moonshine (English) MIT, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0,
+doesn't state one), SigLIP 2 Apache-2.0, Parakeet Ultra by Moondream (hears English), made from NVIDIA's Parakeet TDT 0.6b v3, both CC BY 4.0, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0,
 YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0.

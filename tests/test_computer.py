@@ -197,3 +197,12 @@ def test_a_picture_somebody_is_reading_does_not_stop_forgetting(tmp_path, monkey
     store = Store(tmp_path / "data")  # the next start tidies up
     assert not (store.snapshots / file).exists()
     store.close()
+
+
+def test_models_of_earlier_versions_are_tidied_away(tmp_path, monkeypatch):
+    from cheddar import models
+    monkeypatch.setenv("CHEDDAR_MODELS", str(tmp_path))
+    for name in ("asr-encoder.ort", "mine.txt", *(local for local, _ in models.MODELS["ears"][2].values())):
+        (tmp_path / name).write_text("x")
+    models.fetch("ears")
+    assert not (tmp_path / "asr-encoder.ort").exists() and (tmp_path / "mine.txt").exists() and not models.missing(["ears"])
