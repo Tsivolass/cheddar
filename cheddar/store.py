@@ -491,7 +491,7 @@ class Store:
     def teach(self, name, embedding, picture=None, box=None):
         with self.lock:
             if name != NOT_A_THING:
-                self._write("INSERT OR IGNORE INTO known (name, one) VALUES (?, EXISTS (SELECT 1 FROM taught WHERE name = ?))", name, name)
+                self._write("INSERT OR IGNORE INTO known (name) VALUES (?)", name)
             return self._write("INSERT INTO taught (name, embedding, at, picture, box) VALUES (?, ?, ?, ?, ?)",
                                name, _blob(embedding), time.time(), picture, _box(box)).lastrowid
 
@@ -537,7 +537,7 @@ class Store:
         is a sort of thing: one private cup doesn't mean there is only one cup."""
         one, private = (None if v is None else int(v) for v in (one, private))
         with self.lock:
-            self._write("INSERT OR IGNORE INTO known (name) VALUES (?)", name)
+            self._write("INSERT OR IGNORE INTO known (name, one) VALUES (?, EXISTS (SELECT 1 FROM taught WHERE name = ?))", name, name)
             self._write("UPDATE known SET category = COALESCE(?, category), one = COALESCE(?, one),"
                         " private = COALESCE(?, private) WHERE name = ?", category, one, private, name)
 

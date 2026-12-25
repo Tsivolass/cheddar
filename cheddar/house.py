@@ -81,13 +81,17 @@ class House:
         return len(self.taught.examples[name])
 
     def _learn(self, name, vector, file, box, one=None, category=None):
-        known = self.store.known().get(name)
-        if name != NOT_A_THING and one is None and not self.store.examples(name):
-            # "lighter" is a sort of thing, "tsiv's lighter" is one of them
-            one = known is not None and bool(known["one"]) or name not in SORTS
+        one = self._one_or_sort(name) if one is None else one
         self.store.teach(name, vector, file, box)
         if name != NOT_A_THING and (one is not None or category is not None):
             self.store.describe(name, category, one)
+
+    def _one_or_sort(self, name):
+        """For the first example of a name: "lighter" is a sort of thing, "tsiv's lighter" is one of them."""
+        if name == NOT_A_THING or self.store.examples(name):
+            return None  # settled already
+        known = self.store.known().get(name)
+        return known is not None and bool(known["one"]) or name not in SORTS
 
     def _spread(self, watcher=None, frame=None, box=None):
         self.taught = Taught.load(self.store)
@@ -207,7 +211,10 @@ class House:
         self._spread()
 
     def move_example(self, example_id, name):
+        one = self._one_or_sort(name)
         self.store.move_example(example_id, name)
+        if one is not None:
+            self.store.describe(name, one=one)
         self._spread()
 
     # -- "remember this": pictures now, a name later ---------------------------------------------------

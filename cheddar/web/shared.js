@@ -257,15 +257,7 @@ function drawable(frame, { accepts = () => true, onstart = () => {}, ondone = ()
 function thumbnail(file, box, alt = "") {
   if (!file) return el("span", { className: "thumb none" }, "No picture");
   const image = el("img", { alt, loading: "lazy", draggable: false }), holder = el("span", { className: "thumb" }, image);
-  if (box) {
-    image.onload = () => {
-      const w = image.naturalWidth, h = image.naturalHeight, [l, t, r, b] = box;
-      const scale = 1 / (1.3 * Math.max((r - l) * w, (b - t) * h));
-      Object.assign(image.style, { position: "absolute", maxWidth: "none", height: "auto", width: w * scale * 100 + "%",
-        left: (0.5 - (l + r) / 2 * w * scale) * 100 + "%", top: (0.5 - (t + b) / 2 * h * scale) * 100 + "%" });
-    };
-  }
-  image.src = picturePath(file, "clean");
+  image.src = box ? `${picturePath(file, "crop")}&box=${box.join(",")}` : picturePath(file, "clean");
   return holder;
 }
 

@@ -58,6 +58,8 @@ def test_teaching_uses_the_frozen_picture(web, store):
     red = store.taught()["mod"][0]
     assert red[2] == red.max() > 0.5
     assert web.post("/api/teach", {"name": "x", "box": list(MUG), "still": live["still"], "one": "yes"})[0] == 400
+    status, reply = web.post("/api/teach", {"name": "x", "box": list(MUG), "still": "gone"})
+    assert status == 409 and "too old" in reply["error"] and "x" not in store.taught()
 
 
 def test_name_later(web, store):
@@ -71,7 +73,9 @@ def test_name_later(web, store):
     memory = ok(web("GET", "/api/memory"))
     taught = next(t for t in memory["taught"] if t["name"] == "Tsiv's mod")
     assert taught["category"] == "vape" and taught["examples"][0]["picture"] == file
-    assert web("GET", f"/snapshot/{file}?as=crop")[0] == 200
+    crop = web("GET", f"/snapshot/{file}?as=crop&box=0.1,0.1,0.2,0.2")[1]
+    assert crop[:2] == b"\xff\xd8" and crop != web("GET", f"/snapshot/{file}?as=crop")[1]
+    assert web("GET", f"/snapshot/{file}?as=crop&box=junk")[0] == 200
     assert web.post("/api/teach", {"name": "x", "box": list(MUG), "file": "20200101-000000-abcdef.jpg"})[0] == 404
 
 
@@ -90,13 +94,27 @@ def test_every_picture_of_a_thing(web, store):
 
 def test_settings_of_a_name(web, store):
     ok(web.post("/api/describe", {"name": "cup", "category": "Kitchen things", "private": True}))
-    assert dict(store.known()["cup"]) == {"name": "cup", "category": "kitchen thing", "one": 1, "private": 1}
+    assert dict(store.known()["cup"]) == {"name": "cup", "category": "kitchen thing", "one": 0, "private": 1}
     ok(web.post("/api/rename", {"old": "cup", "name": "Fame's cup"}))
     assert named(store, "Fame's cup") and store.known()["Fame's cup"]["private"] == 1
     ok(web.post("/api/remind", {"id": named(store, "Fame's cup")["id"], "on": True}))
     assert named(store, "Fame's cup")["important"]
     ok(web.post("/api/forget", {"id": named(store, "Fame's cup")["id"]}))
     assert [r["name"] for r in store.objects()] == ["bottle"]
+
+
+def test_correcting_the_spelling_keeps_the_settings(web, store):
+    ok(web.post("/api/describe", {"name": "cup", "category": "kitchen thing", "one": True, "private": True}))
+    ok(web.post("/api/rename", {"old": "cup", "name": "fathers cup"}))
+    assert ok(web.post("/api/rename", {"old": "fathers cup", "name": "dad's cup"}))["name"] == "dad's cup"
+    ok(web.post("/api/rename", {"old": "dad's cup", "name": "dad's cup"}))
+    assert dict(store.known()["dad's cup"]) == {"name": "dad's cup", "category": "kitchen thing", "one": 1, "private": 1}
+
+
+def test_one_private_cup_is_not_the_only_cup(web, store):
+    web.rooms.say("keep my cup private")
+    ok(web.post("/api/describe", {"name": "cup", "private": True}))
+    assert store.known()["cup"]["one"] == 0
 
 
 def test_stashes(web, store):

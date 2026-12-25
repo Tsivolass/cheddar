@@ -527,7 +527,7 @@ class Assistant:
         looks = self.house.learn_face(name, room)
         who = text.capitalize(name)
         if looks < 3:
-            return f"Thanks, {who}. Now turn your head a little and say it again; I've got {text.pluralize(looks, 'look')}, and three work much better."
+            return f"Thanks, {who}. Now turn your head a little and do that again. I've got {text.pluralize(looks, 'look')}, and three work much better."
         return f"Thanks, {who}. I'll know you now."
 
     @route(r"(?:forget|delete|remove|unlearn) (?:my face|what i look like)", r"(?:forget|delete|remove|unlearn) (?P<name>[^\W\d]+)'s face")
