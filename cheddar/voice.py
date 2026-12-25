@@ -208,63 +208,136 @@ def _sounddevice():
         raise CheddarError("The sounddevice package isn't installed, so I can't use a microphone or speaker.") from None
 
 
-def find_device(kind):
-    """The default 'input' or 'output' device's description."""
+def list_microphones():
+    """[(number, name, is_default)], each microphone once."""
+    return [(d["index"], d["name"], default) for d, default in _microphones(_sounddevice())]
+
+
+def _microphones(sd):
+    apis, devices = sd.query_hostapis(), [d for d in sd.query_devices() if d["max_input_channels"] > 0]
+    # Windows offers every microphone once per sound system, some with the name cut short. WASAPI has whole names.
+    best = next((n for n, api in enumerate(apis) if "WASAPI" in api["name"] and api["default_input_device"] >= 0), None)
+    if best is not None:
+        default = apis[best]["default_input_device"]
+        devices = [d for d in devices if d["hostapi"] == best]
+    else:
+        try:
+            default = sd.query_devices(kind="input")["index"]
+        except Exception:
+            default = devices[0]["index"] if devices else None
+    return [(d, d["index"] == default) for d in devices]
+
+
+def find_device(kind, wanted=None):
+    """The description of the 'input' or 'output' device to use. `wanted` is a microphone's number or part of its name."""
     sd = _sounddevice()
     try:
-        return sd.query_devices(kind=kind)
+        if kind == "output":
+            return sd.query_devices(kind=kind)
+        found = _microphones(sd)
     except Exception:
+        found = []
+    if not found:
         what = "microphone" if kind == "input" else "speaker"
         raise CheddarError(f"I can't find a {what} on this computer. You can use the one in your browser instead: "
-                           "open my web page and press Use this device.") from None
+                           "open my web page and press Use this device.")
+    wanted = str(wanted if wanted is not None else "").strip().lower()
+    if not wanted:
+        return next((d for d, default in found if default), found[0][0])
+    if wanted.isdigit():
+        match = [d for d in sd.query_devices() if d["index"] == int(wanted) and d["max_input_channels"] > 0]
+    else:
+        match = [d for d, _ in found if wanted in d["name"].lower()]
+    if not match:
+        raise CheddarError(f"I can't find a microphone called {wanted}. I can see: "
+                           + "; ".join(f"{d['index']}, {d['name']}" for d, _ in found) + ".")
+    return match[0]
+
+
+class Resampler:
+    """Turns blocks of sound at any rate into 16 kHz, without a seam where two blocks meet."""
+
+    def __init__(self, rate, target=RATE):
+        self.step, self.stretch = rate / target, max(1.0, rate / target)
+        self.reach = int(np.ceil(8 * self.stretch))        # how far each new sample looks to either side
+        self.tail, self.next = np.zeros(self.reach, np.float32), float(self.reach)
+
+    def __call__(self, samples):
+        if self.step == 1:
+            return samples
+        sound = np.concatenate([self.tail, samples])
+        at = np.arange(self.next, len(sound) - self.reach, self.step)
+        near = np.floor(at).astype(int)[:, None] + np.arange(1 - self.reach, self.reach + 1)
+        away = near - at[:, None]
+        weights = np.sinc(away / self.stretch) * np.cos(np.pi / 2 * away / (self.reach + 1)) ** 2 / self.stretch
+        following = self.next + len(at) * self.step
+        begin = max(0, int(following) - self.reach)
+        self.tail, self.next = sound[begin:], following - begin
+        return (sound[near] * weights).sum(1).astype(np.float32)
 
 
 def resample(samples, rate, target=RATE):
+    """The same for one whole recording."""
     if rate == target or not len(samples):
         return samples
-    # Average before thinning out, or high notes fold down into the speech range.
-    if rate > target:
-        width = int(np.ceil(rate / target))
-        samples = np.convolve(samples, np.ones(width, np.float32) / width, "same")
-    positions = np.arange(int(len(samples) * target / rate)) * (rate / target)
-    return np.interp(positions, np.arange(len(samples)), samples).astype(np.float32)
+    convert = Resampler(rate, target)
+    out = convert(np.concatenate([samples, np.zeros(convert.reach + 1, np.float32)]))
+    return out[:int(len(samples) * target / rate)]
 
 
 class Microphone:
-    """Blocks of sound from the default microphone at its own rate, resampled."""
+    """Blocks of 16 kHz sound from a microphone. `wanted` is its number or part of its name."""
 
-    def __init__(self):
-        sd = _sounddevice()
-        info = find_device("input")
-        self.name, self.rate = info["name"], int(info["default_samplerate"])
+    def __init__(self, wanted=None):
+        self.device = find_device("input", wanted)
+        self.name, self.rate = self.device["name"], int(self.device["default_samplerate"])
         self.blocks = queue.Queue(maxsize=300)
         self.muted = False
+        self.stream = None
 
-        def callback(data, frames, when, status):
-            if not self.muted:
-                try:
-                    self.blocks.put_nowait(data[:, 0].copy())
-                except queue.Full:
-                    pass
+    def _callback(self, data, frames, when, status):
+        if not self.muted:
+            try:
+                self.blocks.put_nowait(data[:, 0].copy())
+            except queue.Full:
+                pass
+
+    def _open(self, sd, device, channels):
+        wasapi = "WASAPI" in sd.query_hostapis(device["hostapi"])["name"]
+        rate = int(device["default_samplerate"])
+        stream = sd.InputStream(
+            device=device["index"], channels=channels, samplerate=rate, dtype="float32", blocksize=rate // 10,
+            callback=self._callback, extra_settings=sd.WasapiSettings(auto_convert=True) if wasapi else None)
         try:
-            self.stream = sd.InputStream(channels=1, samplerate=self.rate, dtype="float32",
-                                         blocksize=self.rate // 10, callback=callback)
-        except sd.PortAudioError as error:
-            raise CheddarError(f"The microphone wouldn't start ({error}).") from None
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        self.stream, self.rate, self.to_16k = stream, rate, Resampler(rate)
 
     def __enter__(self):
-        try:
-            self.stream.start()
-        except Exception as error:
-            raise CheddarError(f"The microphone wouldn't start ({error}).") from None
-        return self
+        sd = _sounddevice()
+        # The same microphone through Windows' other sound systems, in case the first refuses. They cut names to 31 letters.
+        others = [d for d in sd.query_devices() if d["max_input_channels"] > 0 and d["index"] != self.device["index"]
+                  and d["name"][:31] == self.name[:31]]
+        problem = None
+        for device in [self.device, *others]:
+            for channels in sorted({1, device["max_input_channels"]}):  # some only open with all their channels
+                try:
+                    self._open(sd, device, channels)
+                    return self
+                except Exception as error:
+                    problem = problem or error
+        raise CheddarError(f"The microphone {self.name} wouldn't start ({problem}). Another program may be using it, or your "
+                           "privacy settings may not allow it. `cheddar mics` lists the others.") from None
 
     def __exit__(self, *_):
-        self.stream.close()
+        if self.stream:
+            self.stream.close()
 
     def read(self, timeout=0.5):
         try:
-            return resample(self.blocks.get(timeout=timeout), self.rate)
+            return self.to_16k(self.blocks.get(timeout=timeout))
         except queue.Empty:
             return None
 
