@@ -142,7 +142,7 @@ class BrowserVoice(threading.Thread):
         from .voice import Conversation, Ears, Resampler
         try:
             if models.missing(models.VOICE):
-                self.app.note("cheddar: I'm downloading what I need to hear and speak. It's about 320 MB, only this once.")
+                self.app.note("cheddar: I'm downloading what I need to hear and speak. It's about 850 MB, only this once.")
                 for name in models.VOICE:
                     models.fetch(name)
                 self.app.note("cheddar: Ready. Say: hey Cheddar, then your question.")

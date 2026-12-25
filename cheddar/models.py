@@ -41,11 +41,15 @@ MODELS = {
         "models/face_recognition_sface/face_recognition_sface_2021dec.onnx":
             ("face-vector.onnx", "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
     }),
-    "ears": ("csukuangfj2/sherpa-onnx-moonshine-base-en-quantized-2026-02-27",
-             "8f4d6c58c03d40bcea40043bb7120a878f2bbef6", {
-        "encoder_model.ort": ("asr-encoder.ort", "7c66495948d0d08ec1af454cd4b5514862ae6511e94712a60e6d83eaec8dc8cf"),
-        "decoder_model_merged.ort": ("asr-decoder.ort", "d9d7b333af34bc552580576ddcf248a1c6c839e0d3b43b09afb9376ed009899d"),
-        "tokens.txt": ("asr-tokens.txt", "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049"),
+    # Moondream's Parakeet Ultra (CC BY 4.0), trained further from NVIDIA's Parakeet TDT 0.6b v3
+    # (CC BY 4.0). In recordings of 11 Greek speakers it got 3 words in 100 wrong, and 26 with
+    # added echo and noise; Moonshine base, a fifth of the size, got 11 and 64.
+    "ears": ("csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "4b0343cafa24552cee726dedd0c36d7aaf97d87d", {
+        "encoder.int8.onnx": ("ears-encoder.onnx", "11c856ea0e80397aeff33bdb14ff80e7adf67d331da1797626a9c57b16aa1250"),
+        "decoder.int8.onnx": ("ears-decoder.onnx", "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922"),
+        "joiner.int8.onnx": ("ears-joiner.onnx", "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2"),
+        "tokens.txt": ("ears-tokens.txt", "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+        "bpe.vocab": ("ears-pieces.txt", "41d5e71b3591642eff088151efd7acd4e750124cc0054c8ba9fa3245187a4804"),
     }),
     "vad": ("csukuangfj/vad", "fba88cd2e921609e7675c3aaf51e0b9b295da4bc", {
         "silero_vad_v5.onnx": ("vad.onnx", "6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396"),

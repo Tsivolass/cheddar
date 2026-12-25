@@ -14,7 +14,9 @@ from cheddar.voice import (RATE, Conversation, Ears, Microphone, Resampler, afte
 HEARD = ["Hey Cheddar, where are my keys?", "Hey shudder, where are my keys?", "Hey shutter, where are my keys?",
          "Hey, Shedder, where are my keys?", "Hey Shedar, where are my keys?", "Hey shetter where are my keys",
          "A shudder, where are my keys?", "H. Shedder, where are my keys?", "Cheddar, where are my keys?",
-         "Okay Cheddar, where are my keys?", "Um, hey Cheddar where are my keys"]
+         "Okay Cheddar, where are my keys?", "Um, hey Cheddar where are my keys",
+         # these from voices with an accent
+         "He chattered, where are my keys?", "He chatted, Where are my keys?", "Headchatter where are my keys"]
 
 
 @pytest.mark.parametrize("sentence", HEARD)
@@ -27,6 +29,9 @@ def test_wake(sentence):
     "I'd like some cheddar cheese.", "Hey Jennifer, did you get the letter?", "He cheated on the test.",
     "Hey, better weather is coming.", "Hey Siri, set a timer.", "They cheered her on.", "Hey Jude", "Hey Judy, come here",
     "Hey Jodie, come here", "He should do it.", "A shed is out back.", "He shut the door", "", "The hey cheddar thing",
+    "Hey Jenna, where are my keys?", "Hey Peter, where are my keys?", "The cheddar is in the fridge.", "Hey Chad, where are you?",
+    "Hey Charlie, turn the music down.", "Hey Shadow, what's up?", "Hey teacher, where is my book?", "I shattered my phone.",
+    "He chatted with Ana.", "He cheated. Where did he go?", "He chattered all day.",
 ])
 def test_not_wake(sentence):
     assert after_wake(sentence) is None

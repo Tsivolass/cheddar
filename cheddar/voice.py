@@ -23,6 +23,7 @@ from .commands import Voice
 RATE = 16000
 FOLLOW_UP = 8.0         # after "Yes?", how long the next sentence counts as a command
 SAME_VOICE = 0.55       # cosine similarity; see README for how this was chosen
+HINT = 2.5              # how strongly to expect "Hey Cheddar" in unclear speech; from 3 on, "hey Chad" can become it
 QUIETEST = 0.01         # peak level; anything below is turned up only as much as this would be
 LEAD_IN = 0.4           # sound kept from before speech was noticed, or "hey" gets cut off
 MIN_VOICE_SECONDS = LEAD_IN + 1.2  # less speech than this says too little about who it is
@@ -36,10 +37,16 @@ WAKE = re.compile(
 # "Cheddar, where are my keys": the comma tells it apart from talk about cheese.
 ALONE = re.compile(r"^\W*ched+[ae]r[,.!?]+\s+", re.I)
 
+# With an accent it can come out as "He chattered, where are my keys". Those are ordinary words,
+# so they count only in front of something that is clearly a request.
+ACCENTED = re.compile(
+    r"^\W*(?:h[aeiy]*|e|i)[dt]?[\s.,]*(?:ch|ts)[aeiou](?:d|t)+(?:[aeiou]*r[a-z]*|ed)[\s,]+"
+    r"(?=(?:where|what|who|find|add|put|remember|forget|ghost|status|turn)\b)", re.I)
+
 
 def after_wake(sentence):
     """The command after the wake phrase, "" if there was only the phrase, None if it was not there."""
-    match = WAKE.match(sentence) or ALONE.match(sentence)
+    match = WAKE.match(sentence) or ALONE.match(sentence) or ACCENTED.match(sentence)
     return sentence[match.end():].strip() if match else None
 
 
@@ -49,8 +56,11 @@ class Ears:
     def __init__(self):
         import sherpa_onnx
         files = models.fetch("ears")
-        self.asr = sherpa_onnx.OfflineRecognizer.from_moonshine_v2(
-            encoder=files["asr-encoder.ort"], decoder=files["asr-decoder.ort"], tokens=files["asr-tokens.txt"], num_threads=2)
+        self.asr = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=files["ears-encoder.onnx"], decoder=files["ears-decoder.onnx"], joiner=files["ears-joiner.onnx"],
+            tokens=files["ears-tokens.txt"], num_threads=2, model_type="nemo_transducer",
+            decoding_method="modified_beam_search", max_active_paths=4,     # the kind of search that takes hints
+            modeling_unit="bpe", bpe_vocab=files["ears-pieces.txt"], hotwords_score=HINT)
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = models.fetch("vad")["vad.onnx"]
         config.silero_vad.threshold = 0.3
@@ -112,7 +122,7 @@ class Ears:
         # A little silence either side stops the first word being clipped.
         pad = np.zeros(RATE // 5, np.float32)
         samples = samples * (0.5 / max(0.001, float(np.abs(samples).max(initial=0))))
-        stream = self.asr.create_stream()
+        stream = self.asr.create_stream(hotwords="Hey Cheddar")
         stream.accept_waveform(RATE, np.concatenate([pad, samples, pad]))
         self.asr.decode_stream(stream)
         return stream.result.text.strip()
