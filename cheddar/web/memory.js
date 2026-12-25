@@ -131,7 +131,7 @@ function fillCard(node, t) {
   } else setText(thumb, "No picture");
   thumb.classList.toggle("none", !t.snapshot);
   setText(name, t.name);
-  setText(place, lastPlace(t));
+  setText(place, sentence(lastPlace(t)));
   setText(pictures, [count(t.pictures, "picture"), t.examples && count(t.examples, "example"), t.important && "reminder on", t.private && "private"]
     .filter(Boolean).join(", "));
   more.setAttribute("aria-label", `Change ${t.name}`);
@@ -343,7 +343,7 @@ async function editName(t) {
       const { name, one, category } = fields.read();
       const now = same(name, t.name) ? t.name : (await call("/api/rename", { old: t.name, name })).name;
       await call("/api/describe", { name: now, one, category, private: secret.checked });
-      notice("Saved.");
+      notice(same(name, t.name) ? "Saved." : renamedWords(t.name, now));
     } });
   if (done) reload();
 }
@@ -428,8 +428,8 @@ function showDrawers() {
       return item;
     }, (node, i) => {
       const [words, one, all] = node.children;
-      setText(words.firstChild, `${i.quantity} ${i.name}` + (i.description ? ` (${i.description})` : ""));
-      setText(words.lastChild, `You told me ${i.when}`);
+      setText(words.firstChild, i.name + (i.description ? ` (${i.description})` : ""));
+      setText(words.lastChild, `${i.quantity === 1 ? "One" : i.quantity} there. You told me ${i.when}`);
       one.setAttribute("aria-label", `Take one ${i.name}`);
       all.setAttribute("aria-label", `Take all ${i.name}`);
       one.hidden = i.quantity < 2;

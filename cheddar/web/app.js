@@ -172,7 +172,8 @@ async function changed() {
 function showTwins() {
   const left = JSON.parse(localStorage.getItem("different") || "{}");
   const number = (name) => state.things.filter((t) => t.name === name).length;
-  const name = state.twins.find((n) => left[n] !== number(n));
+  // Things that are all in view at the same time are surely not one thing.
+  const name = state.twins.find((n) => left[n] !== number(n) && state.things.some((t) => t.name === n && !t.visible));
   $("twins").hidden = !name;
   if (!name) return;
   const [words, link, no] = $("twins").children;
@@ -188,6 +189,8 @@ setInterval(refresh, 1500);
 setInterval(() => { if (Date.now() < listeningUntil) refresh(); }, 300);
 refresh();
 
+// Leave room below a tall picture for the name form.
+$("stream").onload = () => { $("frame").style.maxWidth = `calc(70vh * ${$("stream").naturalWidth / $("stream").naturalHeight})`; };
 // The picture stops for good if the connection drops, so ask for it again.
 $("stream").onerror = () => setTimeout(() => { $("stream").src = "/stream" + roomQuery() + "&" + Date.now(); }, 2000);
 

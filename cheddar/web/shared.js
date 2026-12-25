@@ -324,13 +324,16 @@ async function editThing(thing, { image, better = false } = {}) {
         notice("Saved.");
       } else if (taught && renamed.checked && !same(name, thing.name)) {
         const answer = await call("/api/rename", { old: thing.name, name });
-        await call("/api/describe", { name: answer.name, one, category });
-        notice(`Okay, ${thing.name} is now called ${answer.name}.`);
+        await call("/api/describe", { name: answer.name, one, category, private: thing.private });
+        notice(renamedWords(thing.name, answer.name));
       } else {
         notice((await call("/api/correct", { id: thing.id, name, one, category })).text);
       }
     } });
 }
+
+// Cheddar treats some spellings as one name, such as "dad's mug" and "father's mug".
+const renamedWords = (old, name) => (old === name ? `To me that is the same name, so I kept ${old}.` : `Okay, ${old} is now called ${name}.`);
 
 const cropImage = (thing) => thing.snapshot && el("img", { src: picturePath(thing.snapshot, "crop"), alt: "" });
 
