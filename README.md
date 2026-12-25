@@ -104,7 +104,7 @@ Start with "hey Cheddar", or type without it.
 | | |
 |---|---|
 | Finding | "where are my keys", "find my wallet" (looks right now), "what's on the desk", "what happened" |
-| Telling | "in the bed drawer I have three HDMI cables and a green USB stick", "what's in the bed drawer", "add my passport" |
+| Telling | "in the bed drawer I have three HDMI cables and a green USB stick", "what's in the bed drawer", "my passport is in the safe", "add my passport" |
 | Teaching | Hold something up: "this is my blue mug". Or draw a box around it on the web page. Three angles work best |
 | Correcting | "that's not a bottle, it's a lighter", "that's not a necklace", "rename blue mug to Tsiv's mug", "Tsiv's mod is a vape" |
 | Asking | "what's this?", "what does this say?" (reads a label, using Claude), "is anyone here", "status", or any general question |
@@ -125,12 +125,15 @@ Very short sentences don't carry enough voice to tell who is talking, so say a f
 ### Faces
 
 Faces are off until somebody asks to be remembered: "remember my face", or on the Settings page. Say it three times from slightly different
-angles. For someone else, say "remember Maria's face"; Maria then has to agree out loud. "Forget my face" undoes it.
+angles, including a little from the left and the right. For someone else, say "remember Maria's face"; Maria then has to agree out loud.
+"Forget my face" undoes it, and hides that face in the pictures kept so far.
 
 * People it doesn't know are "someone I don't know". Nothing about their face is stored, and their faces are hidden in every picture it
   saves. So is yours, until it knows you.
 * "Guard mode on": it says so out loud, and notes the time, when someone it doesn't know comes in. It doesn't keep a picture or send a
   message to your phone.
+* Once you have introduced somebody by voice, voices it doesn't know can't ask who is or was here.
+* Somebody whose face it can't see at the moment is "probably" there, not simply there.
 * If something disappears while somebody was right next to it, it says they *probably* took it. That is a guess, and it says so.
 * Like voices, this is a convenience and not a lock: a photo of you could pass. A face never gives anyone permissions.
 
@@ -150,14 +153,15 @@ the phone. It has a key in it, so keep it to yourself. With `https`, the phone's
 
 * Ghost mode stops the camera and all writing to disk, at the database level, and stays on after a restart.
 * "Forget my wallet" also deletes its history, pictures and what you taught about it. It can still appear in the background of pictures
-  of other things; "forget everything" deletes those too.
+  of other things; "forget everything" deletes those too, and the faces it knows. Only the voices you introduced stay.
 * Sound is never saved. Sentences that don't start with "hey Cheddar" are dropped as soon as they are recognised. (`--debug` prints them
   to the terminal.)
 * Pictures go to Claude only when you ask something that needs one. `--no-cloud-pictures` forbids it entirely.
 * Snapshots, memory, voiceprints and faceprints are in `~/.cheddar`, not encrypted. Delete the folder and they are gone. Backups hold all of
   it, too.
 * The web page is only reachable from the same computer. `--host 0.0.0.0` opens it to your network behind a key in the address, but
-  without encryption: use it only on a network you trust.
+  without encryption: use it only on a network you trust. If you put another web server or tunnel in front of it, start Cheddar with
+  `--address`, so that it knows visitors may come from elsewhere.
 
 ## How well it works
 
@@ -169,9 +173,12 @@ Measured on a 4-core cloud machine without a graphics card. These are photos and
 | The usual 80-class kind of detector, same 213 photos | 0.36 (RF-DETR Medium). It has no word for keys, wallet or glasses |
 | Finding 20 taught objects in 76 new scenes | 87% found after one example picture, 94% after two, 97% after three. With three, nothing was given a wrong taught name; with fewer, 0.4% of scenes had one |
 | Hearing "hey Cheddar" (synthetic voices) | 19 of 20 in quiet; no false alarms in 34 similar sentences |
+| Naming a face from one look, 10 people known | 97% at 100 pixels wide, 91% at 60, 77% at 40, 41% at 30. No wrong names, and none for 220 strangers. It takes three looks that agree before it says a name |
 | Speed | 0.4 s for a glance, 2 s for a close look, about half a core while the room is still |
 
-The taught-object limit was chosen on those same scenes, so expect a little worse at home.
+The taught-object limit was chosen on those same scenes, so expect a little worse at home. The faces were published photos of
+celebrities, made small and blurry, which probably flatters it too. In a very small test it recognised people from African countries less
+often, and relatives were not tested.
 
 ### Known limits
 
@@ -184,7 +191,7 @@ The taught-object limit was chosen on those same scenes, so expect a little wors
 ### Not tested yet
 
 There was no hardware where this was built. It was tested with photos, generated video, synthetic speech, and a real Chromium
-browser with a pretend camera and microphone. The automatic tests also run on Windows. **Not** tested:
+browser with a pretend camera and microphone. The automatic tests also run on Windows and macOS, without the models. **Not** tested:
 
 * a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
 * faces of people who move about in a real room: the face numbers come from published photos
@@ -192,7 +199,7 @@ browser with a pretend camera and microphone. The automatic tests also run on Wi
 * `cheddar autostart` on real Windows and macOS
 * any network camera (the addresses follow the makers' documentation)
 * a live Claude account (a pretend server stood in for it)
-* the whole program on macOS or WSL
+* the whole program, with its models, on macOS or WSL
 
 Start with `cheddar doctor`, `cheddar camtest` and `cheddar mictest`.
 

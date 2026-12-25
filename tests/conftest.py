@@ -54,7 +54,8 @@ class FakeDetector:
     def quick(self, frame, minimum=0.15):
         return [Detection(*t) for t in self.things if t[1] >= minimum]
 
-    careful = quick
+    def careful(self, frame, minimum=0.15, between=None):
+        return self.quick(frame, minimum)
 
 
 class FakeEmbedder:

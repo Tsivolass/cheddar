@@ -82,6 +82,13 @@ class Turns:
             self.free.notify_all()
 
 
+    def give_way(self):
+        """In the middle of watching: if a person is waiting, let them go first."""
+        if self.asked and getattr(self.patient, "yes", False):
+            self.__exit__()
+            self.__enter__()
+
+
 class Watcher:
     """Watches one room."""
 
@@ -190,7 +197,7 @@ class Watcher:
         self.dark = float(frame.mean()) < TOO_DARK
         with self.model_lock:
             if careful:
-                detections = self.detector.careful(frame, minimum=FAINT if self.taught else KEEP_SCORE)
+                detections = self.detector.careful(frame, minimum=FAINT if self.taught else KEEP_SCORE, between=self.model_lock.give_way)
             else:
                 detections = self.detector.quick(frame)
         if careful and self.taught:

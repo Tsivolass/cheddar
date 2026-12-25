@@ -286,3 +286,42 @@ def test_places_and_replies_say_names_properly(one):
     one.see("bedroom", ("cup", 0.7, MUG), ("remote", 0.7, (0.41, 0.5, 0.47, 0.6)), looks=8)
     assert "next to Tsiv's mod" in one.say("where is my remote")
     assert one.say("where is tsiv's veev pod").startswith("I haven't seen Tsiv's veev pod")
+
+
+def test_a_question_does_not_wait_for_a_whole_close_look():
+    from cheddar.watcher import Turns
+    turns, order = Turns(), []
+    started = threading.Event()
+
+    def watching():
+        turns.patient.yes = True
+        with turns:
+            for i in range(3):
+                started.set()
+                deadline = time.time() + 5
+                while not turns.asked and "question" not in order and time.time() < deadline:
+                    time.sleep(0.005)
+                order.append(i)
+                turns.give_way()
+
+    def question():
+        with turns:
+            turns.give_way()  # only watching gives way
+            order.append("question")
+
+    threads = [threading.Thread(target=watching), threading.Thread(target=question)]
+    threads[0].start()
+    started.wait(5)
+    threads[1].start()
+    for t in threads:
+        t.join(10)
+    assert order == [0, "question", 1, 2] and not turns.busy
+
+
+def test_typed_capitals_after_the_owner_stay(one, store):
+    from cheddar.text import tidy_name
+    assert tidy_name("my tsiv's Veev pod") == "Tsiv's Veev pod" and tidy_name("Blue Mug") == "blue mug"
+    paint(one.watchers["bedroom"], MUG, RED)
+    one.see("bedroom", ("cup", 0.7, MUG))
+    one.house.correct(store.objects()[0]["id"], tidy_name("Tsiv's Veev pod"))
+    assert one.say("where is tsiv's veev pod").startswith("Tsiv's Veev pod is")

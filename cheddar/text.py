@@ -205,8 +205,14 @@ def strip_article(text):
 
 
 def tidy_name(name):
-    """How a name is stored: "My TSIV's Mod" -> "Tsiv's mod", "The father's pod" -> "father's pod"."""
-    words = strip_article(re.sub(r"\s+", " ", name.replace("\u2019", "'")).strip(" .,!?\"").lower()).split()
+    """How a name is stored: "My TSIV's mod" -> "Tsiv's mod", "The father's pod" -> "father's pod".
+    What follows the owner keeps its capitals, as in "Tsiv's Veev pod". "Blue Mug" becomes "blue mug"."""
+    name = re.sub(r"\s+", " ", name.replace("\u2019", "'")).strip(" .,!?\"")
+    owned = re.match(r"(?:(?:my|the) )?[^\W\d]+'s? ", name, re.IGNORECASE)
+    kept = name[owned.end():] if owned and not name.isupper() else ""
+    words = strip_article(name.lower()).split()
+    if kept:
+        words[len(words) - len(kept.split()):] = kept.split()
     return " ".join(w if not re.fullmatch(r"[^\W\d]+'s?", w) or re.sub("'s?$", "", w) in FAMILY else capitalize(w) for w in words)
 
 

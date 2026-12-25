@@ -159,8 +159,9 @@ class Detector:
         """One look at the whole picture."""
         return suppress(self._run(bgr, minimum))
 
-    def careful(self, bgr, minimum=0.15, grid=2, margin=0.2):
-        """The whole picture plus overlapping close-ups, which is how small things get found."""
+    def careful(self, bgr, minimum=0.15, grid=2, margin=0.2, between=lambda: None):
+        """The whole picture plus overlapping close-ups, which is how small things get found.
+        `between` is called before each close-up."""
         height, width = bgr.shape[:2]
         found = self._run(bgr, minimum)
         tile_w = int(width / (grid - (grid - 1) * margin))
@@ -169,6 +170,7 @@ class Detector:
             for col in range(grid):
                 x = col * (width - tile_w) // (grid - 1)
                 y = row * (height - tile_h) // (grid - 1)
+                between()
                 for d in self._run(bgr[y:y + tile_h, x:x + tile_w], minimum):
                     x1, y1, x2, y2 = d.box
                     # Half an object at the edge of a close-up looks like something else.
