@@ -114,12 +114,13 @@ def split_place(name):
 
 
 def your(name):
-    return name if re.match(r"(?:my|your|the)\s", name) else f"your {name}"
+    """'keys' -> 'your keys', but "Tsiv's mod" stays as it is."""
+    return name if re.match(r"(?:my|your|the)\s|[A-Z]\w*'s?\s", name) else f"your {name}"
 
 
 class Assistant:
-    def __init__(self, store, watcher=None, brain=None, room="bedroom"):
-        self.store, self.watcher, self.brain, self.room = store, watcher, brain, room
+    def __init__(self, store, house=None, brain=None, room="bedroom"):
+        self.store, self.house, self.brain, self.room = store, house, brain, room
         self.pending = None  # a question we asked and are waiting on: (kind, expires, data)
         self.on_forget = []  # called when something is deleted
 
@@ -172,10 +173,7 @@ class Assistant:
                     return Reply("That was too short for me to know your voice. Say: yes, forget everything you know.")
                 self.pending = None
                 self._need_bypass(voice, "erase my memory")
-                if self.watcher:
-                    self.watcher.forget_everything()
-                else:
-                    self.store.forget_everything()
+                (self.house or self.store).forget_everything()
                 self._forgotten()
                 return Reply("Done. I've forgotten everything I saw, everything you told me and every picture. "
                              "I still know the voices of people you introduced.")
@@ -248,16 +246,17 @@ class Assistant:
         if self.store.ghost:
             return GHOST_BLOCKED
         parts = []
-        if not self.watcher:
+        if not self.house:
             parts.append("I'm running without a camera.")
-        else:
-            state = self.watcher.camera_status()
-            parts.append("My camera is working." if state == "working" else f"My camera isn't working: {state.rstrip('.')}.")
-            if state == "working" and self.watcher.dark:
+        for w in self.house.watchers if self.house else ():
+            camera = f"The {w.room} camera" if len(self.house.watchers) > 1 else "My camera"
+            state = w.camera_status()
+            parts.append(f"{camera} is working." if state == "working" else f"{camera} isn't working: {state.rstrip('.')}.")
+            if state == "working" and w.dark:
                 parts.append("It's too dark for me to see much, though.")
-            if self.watcher.problem:
-                parts.append(f"I'm having trouble recognising things ({self.watcher.problem}).")
-        count = len([r for r in self.store.objects() if r["label"] not in FURNITURE])
+            if w.problem:
+                parts.append(f"I'm having trouble recognising things ({w.problem}).")
+        count = len([r for r in self.store.objects() if r["name"] not in FURNITURE])
         parts.append(f"I'm keeping track of {text.pluralize(count, 'thing')}.")
         if self.brain:
             parts.append(f"Claude has cost about {self.store.spend():.2f} dollars this month.")
@@ -281,15 +280,23 @@ class Assistant:
             return "Ghost mode is already on." if on else "Ghost mode is already off."
         if turn_on:
             self.store.ghost = True  # block writes first, then let go of the camera
-            if self.watcher:
-                self.watcher.stop()
+            if self.house:
+                self.house.stop()
             return "Ghost mode is on. My camera is off and I'm not recording anything."
         self.store.ghost = False
-        if self.watcher:
-            self.watcher.start()
+        if self.house:
+            self.house.start()
         return "Ghost mode is off. I'm watching again."
 
     # -- where things are -------------------------------------------------------------------------
+
+    @property
+    def _several_rooms(self):
+        return self.house is not None and len(self.house.watchers) > 1 or len({r["room"] for r in self.store.objects()}) > 1
+
+    def _spot(self, row):
+        """Where a thing is, with the room if there is more than one."""
+        return f"{row['place']} in the {row['room']}" if self._several_rooms and row["source"] == "seen" else row["place"]
 
     def _seen_sentence(self, row):
         name, when = row["name"], text.humanize(row["last_seen"])
@@ -299,10 +306,15 @@ class Assistant:
             return (f"You asked me to keep track of {your(name)} {text.humanize(row['first_seen'])}, "
                     f"but I haven't seen {them}.")
         if in_view(row):
-            return f"{text.capitalize(your(name))} {verb} {row['place']}. I can see {them} now."
+            return f"{text.capitalize(your(name))} {verb} {self._spot(row)}. I can see {them} now."
         if row["visible"]:
-            return f"I last saw {your(name)} {row['place']}, {when}."
-        return f"I last saw {your(name)} {row['place']}, {when}. I can't see {them} now."
+            return f"I last saw {your(name)} {self._spot(row)}, {when}."
+        last = self.store.events(1, row["id"], row["name"])
+        took = ""
+        if last and last[0]["kind"] == "gone" and last[0]["who"]:
+            near = "someone" if last[0]["who"] == "someone" else last[0]["who"].title()
+            took = f" {text.capitalize(near)} was right there at the time, so they probably took {them}."
+        return f"I last saw {your(name)} {self._spot(row)}, {when}. I can't see {them} now.{took}"
 
     @staticmethod
     def _item(item):
@@ -331,8 +343,49 @@ class Assistant:
         near = sorted(((s, i["id"], i) for s, i in scored if 0.2 <= s < 0.99), key=lambda x: (-x[0], x[1]))
         return exact, [i for _, _, i in near]
 
+    # -- categories: "vape" stands for Tsiv's mod, Tsiv's Veev pod and father's blu pod
+
+    def _category(self, name):
+        """The stored spelling of a category, or None."""
+        return next((c for c in {k["category"] for k in self.store.known().values()} if c and text.same_exact(c, name)), None)
+
+    def _members(self, category):
+        return [n for n, k in self.store.known().items() if k["category"] == category]
+
+    def _where_category(self, category):
+        """Where everything in a category is."""
+        members, lines, snapshot = self._members(category), [], None
+        rows = {}
+        for r in self.store.objects():
+            if r["name"] in members or text.same_exact(r["name"], category):
+                rows.setdefault(r["name"], r)
+        for name, r in sorted(rows.items(), key=lambda kv: -kv[1]["last_seen"]):
+            if text.same_exact(name, category):
+                when = "right now" if in_view(r) else text.humanize(r["last_seen"])
+                lines.append(f"There is one I can't tell from the others: {self._spot(r)}, {when}.")
+            else:
+                lines.append(self._seen_sentence(r))
+            snapshot = snapshot or r["snapshot"]
+        lost = [n for n in members if n not in rows]
+        if lost:
+            lines.append(f"I haven't seen {text.join(map(your, lost))}.")
+        told = self._search_stashes(category)[0]
+        if told:
+            lines.append(self._told_sentence(told))
+        return Reply(" ".join(lines), snapshot)
+
+    def _proper(self, name):
+        """The name meant, when speech recognition got a made-up word slightly wrong."""
+        if self.store.find_object(name)[1] == STRONG or self._category(name) or self._search_stashes(name)[0]:
+            return name
+        return text.sounds_like(name, set(self.store.known()) | {r["name"] for r in self.store.objects()
+                                                                 if r["name"] != r["label"]}) or name
+
     def _lookup(self, name):
         """The whole answer to "where is X", from memory only. None if nothing is close."""
+        category = self._category(name)
+        if category:
+            return self._where_category(category)
         row, strength = self.store.find_object(name)
         told, near = self._search_stashes(name)
         thing, place = split_place(name)
@@ -346,7 +399,7 @@ class Assistant:
         if strength == STRONG:
             twins = [r for r in self.store.in_view() if r["name"] == row["name"]]
             if len(twins) > 1:
-                sentences.append(several(row["name"], [r["place"] for r in twins]))
+                sentences.append(several(row["name"], [self._spot(r) for r in twins]))
             else:
                 sentences.append(self._seen_sentence(row))
             snapshot = row["snapshot"]
@@ -360,7 +413,7 @@ class Assistant:
                          f"{self._item(near[0])} {inventory.spot(near[0]['place'])}.")
         if row is not None:
             return Reply(f"I haven't seen {your(text.strip_article(name))}. The closest thing I know of is {your(row['name'])}, "
-                         f"which I last saw {row['place'] or 'nowhere yet'}.")
+                         f"which I last saw {self._spot(row) or 'nowhere yet'}.")
         return None
 
     @route(r"where (?:is|are) (?P<name>.+?)(?: (?:now|at|right now))?",
@@ -377,7 +430,10 @@ class Assistant:
         # A shop or a city is not something I keep track of.
         if re.search(r"\b(?:nearest|closest|shop|store|restaurant|pharmacy|city|country|capital)\b", name):
             return None
+        name = self._proper(name)
         answer = self._lookup(name)
+        if self._category(name):
+            return answer
         name = split_place(name)[0]
         row, strength = self.store.find_object(name)
         if answer and (strength == STRONG and in_view(row) or self._search_stashes(name)[0]):
@@ -405,12 +461,17 @@ class Assistant:
         return f"I don't know. I haven't seen any {name}, and you haven't told me about any."
 
     def _can_look(self):
-        return bool(self.watcher and not self.store.ghost and self.watcher.current() is not None)
+        return bool(self.house and not self.store.ghost and self.house.working)
 
     def _look_for(self, name):
-        """Search the live picture for something. None if it is not there."""
+        """Search the live picture of every room for something. None if it is not there."""
+        answers = [a for a in (self._look_in(w, name) for w in self.house.working) if a]
+        return max(answers, key=lambda a: a[0])[1] if answers else None
+
+    def _look_in(self, watcher, name):
+        """(how sure, Reply) or None"""
         from .world import describe_place
-        frame, found = self.watcher.careful_look()
+        frame, found = watcher.careful_look()
         if frame is None:
             return None
         hits = [(d, text.match_strength(name, d.name)) for d in found if d.score >= (0.25 if not d.taught else 0)]
@@ -419,15 +480,16 @@ class Assistant:
             return None
         best = hits[0]
         around = [(d.name, d.box) for d in found if d.score >= 0.4]
-        place = describe_place(best.name, best.box, around)
+        room = f" in the {watcher.room}" if self._several_rooms else ""
+        place = describe_place(best.name, best.box, around) + room
         them = "them" if text.is_plural(best.name) else "it"
-        snapshot = self.store.save_snapshot(self.watcher.picture(frame, best.box, best.name))
+        snapshot = self.store.save_snapshot(watcher.picture(frame), best.box, best.name)
         sure = [d for d in hits if d.score >= 0.4]
         if len(sure) > 1 and not best.taught:
-            return Reply(several(best.name, [describe_place(d.name, d.box, around) for d in sure]), snapshot)
+            return best.score, Reply(several(best.name, [describe_place(d.name, d.box, around) + room for d in sure]), snapshot)
         if best.score >= 0.4:
-            return Reply(f"Found {them}. {text.capitalize(your(best.name))} {text.be(best.name)} {place}.", snapshot)
-        return Reply(f"I'm not certain, but that might be {your(best.name)} {place}.", snapshot)
+            return best.score, Reply(f"Found {them}. {text.capitalize(your(best.name))} {text.be(best.name)} {place}.", snapshot)
+        return best.score, Reply(f"I'm not certain, but that might be {your(best.name)} {place}.", snapshot)
 
     @route(r"(?:find|look for|scan for|search for|locate|spot|help me find) (?P<name>.+)", r"can you see (?P<name>.+)",
            r"do you see (?P<name>.+)")
@@ -435,10 +497,11 @@ class Assistant:
         indefinite = re.match(r"(?:a|an|some) ", name)
         if GENERAL.search(name) and not re.match(r"(?:my|our) ", name):
             return None
-        name = re.sub(r"^me ", "", name)
-        name = text.strip_article(name)
+        name = self._proper(text.strip_article(re.sub(r"^me ", "", name)))
         if self.store.ghost:
             raise GhostModeError
+        if self._category(name):
+            return self._lookup(name)
         if not self._can_look():
             known = self._lookup(name)
             return Reply(f"{NO_CAMERA} {known.text}", known.snapshot) if known else NO_CAMERA
@@ -451,14 +514,16 @@ class Assistant:
         note = ""
         if self.brain and self.brain.send_pictures and self.brain.available:
             try:
-                frame = self.watcher.current()
-                if frame is None:
-                    raise CheddarError(GHOST_BLOCKED if self.store.ghost else NO_CAMERA)
-                answer = self.brain.locate(frame, name)
-                if answer["found"]:
-                    snapshot = self.store.save_snapshot(self.watcher.picture(frame, answer["box"], name)) if answer["box"] else None
-                    start = "I think I can see" if answer["sure"] else "I'm not certain, but I might see"
-                    return Reply(f"{start} {your(name)} {answer['where']}.", snapshot)
+                for w in self.house.working:
+                    frame = w.current()
+                    if frame is None:
+                        raise CheddarError(GHOST_BLOCKED if self.store.ghost else NO_CAMERA)
+                    answer = self.brain.locate(frame, name)
+                    if answer["found"]:
+                        snapshot = self.store.save_snapshot(w.picture(frame), answer["box"], name) if answer["box"] else None
+                        start = "I think I can see" if answer["sure"] else "I'm not certain, but I might see"
+                        room = f" in the {w.room}" if self._several_rooms else ""
+                        return Reply(f"{start} {your(name)} {answer['where']}{room}.", snapshot)
             except CheddarError as error:
                 note = f" {error}"
         return Reply(f"I can't see {your(name)} right now.{' ' + known.text if known else ''}{note}",
@@ -482,16 +547,19 @@ class Assistant:
     def _whats_this(self, voice):
         if self.store.ghost:
             raise GhostModeError
-        if not self._can_look():
-            return NO_CAMERA
-        frame, found = self.watcher.careful_look()
+        watcher = self.house.in_front_of() if self._can_look() else None
+        frame, found = watcher.careful_look() if watcher else (None, [])
         if frame is None:
             return GHOST_BLOCKED if self.store.ghost else NO_CAMERA
-        box = self.watcher.guess_object(frame)
+        box = watcher.guess_object(frame)
         shown = box or (0.35, 0.3, 0.65, 0.7)
         taught = next((d for d in found if d.taught and iou(d.box, shown) > 0.3), None)
         if taught:
-            return f"That's {your(taught.name)}, one of the things you taught me."
+            settings = self.store.known().get(taught.name)
+            if settings is None or not settings["one"]:
+                return f"That's {text.a(taught.name)}, but I can't say which one."
+            category = f" It's one of your {text.pluralize(2, settings['category'])[2:]}." if settings["category"] else ""
+            return f"That's {your(taught.name)}, one of the things you taught me.{category}"
         note = ""
         if self.brain and self.brain.send_pictures and self.brain.available:
             try:
@@ -510,22 +578,30 @@ class Assistant:
 
     # -- lists and history ------------------------------------------------------------------------------
 
+    def _rooms(self):
+        return {self.room, *(w.room for w in self.house.watchers)} if self.house else {self.room}
+
     @route(r"what is in (?:the|this|my) room", r"what can you see(?: now| right now)?",
            r"(?:list|show me) (?:everything|my things|all my things|all objects)", r"what are you tracking")
-    def _room(self, voice):
-        rows = self.store.objects()
+    def _room(self, voice, room=None):
+        rows = self.store.objects(room=room)
         seen = [r for r in rows if in_view(r)]
-        things = [r for r in seen if r["label"] not in FURNITURE]
-        furniture = [r for r in seen if r["label"] in FURNITURE]
+        things = [r for r in seen if r["name"] not in FURNITURE]
+        furniture = [r for r in seen if r["name"] in FURNITURE]
         lines = []
-        if things:
+        if things and self._several_rooms and not room:
+            by_room = {}
+            for r in things:
+                by_room.setdefault(r["room"], []).append(r)
+            lines.append("I can see " + text.join(f"{_counted(rs)} in the {name}" for name, rs in by_room.items()) + ".")
+        elif things:
             lines.append(f"I can see {_counted(things)}.")
         elif furniture:
             lines.append(f"I can only see furniture: {_counted(furniture)}.")
         else:
-            lines.append("I can't see anything I recognise right now." if self.watcher else
+            lines.append("I can't see anything I recognise right now." if self.house else
                          "I have no camera, so I only know what you've told me.")
-        away = [r for r in rows if not in_view(r) and r["label"] not in FURNITURE]
+        away = [r for r in rows if not in_view(r) and r["name"] not in FURNITURE]
         for r in away[:15]:
             lines.append(self._seen_sentence(r))
         return "\n".join(lines)
@@ -545,13 +621,13 @@ class Assistant:
         lines = [f"The last change I noticed was {text.humanize(first['at'])}, when {your(first['name'])} "
                  f"{said.get(first['kind'], first['kind'])}{_at(first)}. I can't tell whether you used it."]
         lines += [f"{text.capitalize(text.humanize(e['at']))}: {said.get(e['kind'], e['kind'])}{_at(e)}." for e in events[1:]]
-        return "\n".join(lines)
+        return Reply("\n".join(lines), row["snapshot"])
 
     @route(r"what is (?:gathering|collecting|getting) dust(?:y)?", r"what (?:haven't|have) i (?:not )?used(?: lately| recently)?")
     def _dust(self, voice):
         cutoff, dusty = time.time() - DUST_DAYS * 86400, []
         for r in self.store.objects():
-            if r["label"] in FURNITURE or r["source"] == "told":
+            if r["name"] in FURNITURE or r["source"] == "told":
                 continue
             events = self.store.events(1, r["id"], r["name"])
             changed = events[0]["at"] if events else r["first_seen"]
@@ -627,7 +703,7 @@ class Assistant:
         match, strength = text.best_match(name, list(self.store.taught()))
         if strength != STRONG:
             return f"You haven't taught me {your(name)}."
-        (self.watcher or self.store).forget_taught(match)
+        (self.house or self.store).forget_taught(match)
         return f"Okay, I've forgotten what {your(match)} looks like."
 
     @route(r"(?:remove|forget|delete|stop tracking|untrack)(?: about)? (?P<name>.+?)(?: from the list)?")
@@ -654,12 +730,9 @@ class Assistant:
                 return (f"I know of {text.pluralize(len(same), row['name'])}: {listed}. "
                         f"Say where the one to forget is, or say forget all my {text.pluralize(2, row['name'])[2:]}.")
             for r in same:
-                if self.watcher:
-                    self.watcher.forget_object(r["id"])
-                else:
-                    self.store.remove_object(r["id"])
+                self._drop(r["id"])
             if row["name"] in self.store.taught() and not any(r["name"] == row["name"] for r in self.store.objects()):
-                (self.watcher or self.store).forget_taught(row["name"])
+                (self.house or self.store).forget_taught(row["name"])
             self._forgotten()
             extra = " If I see it again I'll start over." if row["source"] == "seen" else ""
             what = your(row["name"]) if len(same) == 1 else f"all {text.pluralize(len(same), row['name'])}"
@@ -674,12 +747,18 @@ class Assistant:
             return f"I don't know about any {name} there, so I haven't forgotten anything."
         taught, how = text.best_match(name, list(self.store.taught()))
         if how == STRONG:
-            (self.watcher or self.store).forget_taught(taught)
+            (self.house or self.store).forget_taught(taught)
             self._forgotten()
             return f"Okay, I've forgotten what {your(taught)} looks like."
         if row is not None:
             return f"I don't have {text.a(name)}. Did you mean {your(row['name'])}?"
         return f"I don't know about any {name}, so there was nothing to forget."
+
+    def _drop(self, object_id):
+        if self.house:
+            self.house.forget_object(object_id)
+        else:
+            self.store.remove_object(object_id)
 
     @route(r"(?:stop reminding|don't remind) me about (?P<name>.+)")
     def _unremind(self, voice, name):
@@ -699,7 +778,7 @@ class Assistant:
             row, _ = self.store.add_told_object(name)
         self.store.set_important(row["id"])
         them = "them" if text.is_plural(row["name"]) else "it"
-        warning = "" if self.watcher else " I need a camera for that, and I don't have one right now."
+        warning = "" if self.house else " I need a camera for that, and I don't have one right now."
         return f"Okay. If you leave the {self.room} while I can still see {your(row['name'])}, I'll mention {them}.{warning}"
 
     # -- drawers and boxes ----------------------------------------------------------------------------------
@@ -726,15 +805,15 @@ class Assistant:
     @route(r"what (?:is|are|do i have|have i got|did i put|do i keep) (?P<prep>in|inside|on top of|on|under|behind|at) (?P<place>.+)")
     def _inside(self, voice, prep, place):
         place = text.strip_article(place)
-        if place == self.room or place == "room":
-            return self._room(voice)
+        if place == "room" or place in self._rooms():
+            return self._room(voice, None if place == "room" else place)
         stash, strength = text.best_match(place, self.store.stashes(), name=lambda s: s["name"])
         lines = []
         if strength == STRONG:
             items = self.store.stash_items(stash["id"])
             newest = max(i["told_at"] for i in items)
             lines.append(f"You told me you have {text.join(self._item(i) for i in items)} {inventory.spot(stash['name'])}, {text.humanize(newest)}.")
-        here = [r for r in self.store.in_view() if r["label"] not in FURNITURE and r["place"]
+        here = [r for r in self.store.in_view() if r["name"] not in FURNITURE and r["place"]
                 and (prep != "on" or r["place"].startswith("on "))
                 and text.match_strength(place, re.split(r" the ", r["place"].split(",")[0])[-1]) == STRONG]
         if here:
@@ -743,7 +822,7 @@ class Assistant:
             return " ".join(lines)
         if stash is not None:
             return f"You haven't told me about the {place}. The closest place I know is {inventory.spot(stash['name']).removeprefix('in ')}."
-        if self.watcher or self.store.stashes():
+        if self.house or self.store.stashes():
             known = f"I don't know what's {inventory.spot(place)}."
             return known if re.search(r"drawer|box|shelf|closet|cupboard|cabinet|bag|desk|table|bed", place) else None
         return None
@@ -834,13 +913,18 @@ class Assistant:
         self._may_change(voice)
         if self.store.ghost:
             raise GhostModeError
-        name = text.strip_article(re.sub(r"^(?:as|about) ", "", name))
+        name = self.stored_name(re.sub(r"^(?:as|about) ", "", name))
         if not self._can_look():
             return NO_CAMERA
-        learned = self.watcher.teach(name)
+        learned = self.house.teach(name)
         if learned is None:
             return "I couldn't pick out what you're showing me. Hold it nearer the middle of the picture and say it again."
-        return Reply(self.taught_sentence(name, learned[1]), self.store.save_snapshot(learned[0]))
+        return Reply(self.taught_sentence(name, learned[1]), learned[0])
+
+    def stored_name(self, name):
+        """The name to file something under: the way it is spelled already, if it is known."""
+        name = text.tidy_name(name)[:60]
+        return next((n for n in self.store.known() if text.same_exact(n, name)), name)
 
     @staticmethod
     def taught_sentence(name, count):
@@ -851,10 +935,10 @@ class Assistant:
 
     @route(r"what (?:have i taught you|did i teach you|do you know by sight)", r"list taught(?: objects)?")
     def _taught(self, voice):
-        taught = self.store.taught()
-        if not taught:
+        looks = Counter(e["name"] for e in self.store.examples() if e["name"])
+        if not looks:
             return "Nothing yet. Hold something up and say teach, then its name."
-        return "You've taught me " + text.join(f"{your(n)} ({text.pluralize(len(v), 'look')})" for n, v in taught.items()) + "."
+        return "You've taught me " + text.join(f"{your(n)} ({text.pluralize(c, 'look')})" for n, c in looks.items()) + "."
 
     # -- people -----------------------------------------------------------------------------------------------------
 
@@ -921,19 +1005,25 @@ class Assistant:
         if self.brain is None:
             return Reply("I didn't understand that. Say help to hear what I can do.")
         try:
-            look = lambda: None if self.store.ghost or not self.watcher else self.watcher.current()
-            return Reply(self.brain.ask(said, self.memory_text, look))
+            return Reply(self.brain.ask(said, self.memory_text, self._best_view))
         except CheddarError as error:
             return Reply(f"I don't know that one myself. {error}")
 
+    def _best_view(self):
+        """The current picture of the room somebody is in."""
+        watcher = self.house.in_front_of() if self._can_look() else None
+        return watcher.current() if watcher else None
+
     def memory_text(self):
         """What Claude gets to read when it asks for my memory."""
-        lines = [f"Room: {self.room}. Ghost mode: {'on' if self.store.ghost else 'off'}."]
+        known = self.store.known()
+        lines = [f"Rooms: {text.join(sorted(self._rooms()))}. Ghost mode: {'on' if self.store.ghost else 'off'}."]
         lines.append("SEEN BY CAMERA:")
         for r in self.store.objects()[:80]:
             if r["source"] == "seen":
                 now = "in view now" if in_view(r) else "not in view now"
-                lines.append(f"- {r['name']}: {r['place']}; last seen {text.humanize(r['last_seen'])}; {now}")
+                kind = f" (a {known[r['name']]['category']})" if r["name"] in known and known[r["name"]]["category"] else ""
+                lines.append(f"- {r['name']}{kind}: {self._spot(r)}; last seen {text.humanize(r['last_seen'])}; {now}")
             else:
                 lines.append(f"- {r['name']}: the user asked to track it, never seen")
         lines.append("TOLD BY THE USER (not seen):")
@@ -952,7 +1042,10 @@ def _at(event):
         return ""
     if event["kind"] == "moved":
         return f" and ended up {event['place']}"
-    return f" from {event['place']}" if event["kind"] == "gone" else f" {event['place']}"
+    if event["kind"] == "gone":
+        near = f" while {'someone' if event['who'] == 'someone' else event['who'].title()} was right there" if event["who"] else ""
+        return f" from {event['place'].removeprefix('from ')}{near}"
+    return f" {event['place']}"
 
 
 def _same_spot(a, b):

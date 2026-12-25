@@ -58,6 +58,9 @@ FURNITURE = {
     "picture", "clock", "trash can", "fan", "plant", "computer", "printer",
 }
 
+# A person wears one of these at a time, so a second one on the same person is the same one seen twice.
+WORN_ONCE = {"necklace", "glasses", "hat", "helmet", "tie", "belt", "headphones", "mask", "backpack", "medal", "watch"}
+
 # Names the detector mixes up with each other. A track may flip between these
 # without being treated as a different object.
 CONFUSABLE = [

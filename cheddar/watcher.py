@@ -13,9 +13,9 @@ import numpy as np
 
 from . import text
 from .camera import encode_jpeg, looks_broken
-from .detect import FURNITURE, crop, iou
-from .store import GhostModeError
-from .world import APPEAR_SCORE, KEEP_SCORE, SAME_THING, Presence, World, describe_place, recognise, recognise_all
+from .detect import FURNITURE, WORN_ONCE, crop, iou
+from .store import GhostModeError, in_view
+from .world import APPEAR_SCORE, KEEP_SCORE, Match, Presence, Taught, World, describe_place
 
 GLANCE_EVERY = 0.7       # while things are moving
 SETTLE = 1.5             # stillness needed before a careful look
@@ -27,6 +27,10 @@ NEWS_WINDOW = 30.0       # how long after movement a new sighting still counts a
 PERSON_SCORE = 0.55
 FAINT = 0.05             # how unsure a box may be and still be compared with taught objects
 TOO_DARK = 18            # average brightness out of 255
+SAME_SORT = 0.60         # enough for a necklace that turns up to be the necklace that went missing
+RECHECK = 60.0           # how often things without a taught name are compared with what was taught
+TAKEN_WITHIN = 10.0      # someone this close before a thing vanished probably took it
+ON_SOMEONE = WORN_ONCE | {"bracelet", "ring", "earphones", "gloves", "shoes"}
 
 
 class MotionGate:
@@ -48,22 +52,25 @@ class MotionGate:
 
 
 class Watcher:
-    def __init__(self, store, camera, detector, embedder, room="bedroom", announce=lambda message: None):
+    """Watches one room."""
+
+    def __init__(self, store, camera, detector, embedder, room="bedroom", announce=lambda message: None,
+                 taught=None, model_lock=None):
         self.store, self.camera = store, camera
         self.detector, self.embedder = detector, embedder
         self.room, self.announce = room, announce
         self.world, self.presence, self.gate = World(), Presence(), MotionGate()
         self.lock = threading.RLock()        # guards world
-        self.model_lock = threading.Lock()   # one inference at a time
+        self.model_lock = model_lock or threading.Lock()   # one inference at a time, however many rooms
         self.people = []
         self.dark = self.broken = False
         self.last_look = 0.0
         self.problem = None
         self.still = False   # nothing has moved lately, so anything "new" was there all along
-        self._taught = store.taught()
+        self.taught = Taught.load(store) if taught is None else taught
         self._stop = threading.Event()
         self._thread = None
-        store.nothing_visible()
+        store.nothing_visible(room)
 
     # -- lifecycle ----------------------------------------------------------------
 
@@ -85,7 +92,7 @@ class Watcher:
         with self.lock:
             self.world, self.presence, self.gate, self.people = World(), Presence(), MotionGate(), []
             self.last_look = 0.0
-        self.store.nothing_visible()
+        self.store.nothing_visible(self.room)
 
     @property
     def running(self):
@@ -142,10 +149,10 @@ class Watcher:
         self.dark = float(frame.mean()) < TOO_DARK
         with self.model_lock:
             if careful:
-                detections = self.detector.careful(frame, minimum=FAINT if self._taught else KEEP_SCORE)
+                detections = self.detector.careful(frame, minimum=FAINT if self.taught else KEEP_SCORE)
             else:
                 detections = self.detector.quick(frame)
-        if careful and self._taught:
+        if careful and self.taught:
             self._spot_taught(frame, detections)
         embed = lambda boxes: self._embed([crop(frame, b) for b in boxes])
         with self.lock:
@@ -158,6 +165,8 @@ class Watcher:
             for event in sorted(events, key=lambda e: e.track.label not in FURNITURE):
                 self._record(event, frame, now)
             if careful:
+                if self.taught:
+                    self._recheck(frame, now)
                 self._refresh_places()
             self.store.touch([t.object_id for t in self.world.confirmed() if t.last == now], now)
             self.last_look = now
@@ -174,10 +183,10 @@ class Watcher:
             return
         with self.lock:
             tracked = {t.taught: t for t in self.world.confirmed() if t.taught}
-        names = recognise_all(self._embed([crop(frame, d.box) for d in faint]), self._taught)
-        for d, name in zip(faint, names):
+        for d, match in zip(faint, self.taught.recognise_all(self._embed([crop(frame, d.box) for d in faint]))):
+            name = match.name
             # Already being watched somewhere else, so this can only be a lookalike.
-            if name and (name not in tracked or tracked[name].misses or iou(tracked[name].box, d.box) > 0.3):
+            if match.one and (name not in tracked or tracked[name].misses or iou(tracked[name].box, d.box) > 0.3):
                 d.taught, d.score = name, max(d.score, 0.5)
 
     def _embed(self, crops):
@@ -185,6 +194,8 @@ class Watcher:
             return self.embedder(crops)
 
     def _place(self, track):
+        if track.carried and track.label in ON_SOMEONE:
+            return "on someone in the room"
         return describe_place(track.name, track.box, self.world.surroundings(exclude=track))
 
     def _refresh_places(self):
@@ -199,70 +210,127 @@ class Watcher:
         track = event.track
         if event.kind == "gone":
             self.store.mark_gone(track.object_id)
-            if track.label not in FURNITURE:
-                self.store.log(track.object_id, track.name, "gone", track.place, now)
+            if track.name not in FURNITURE:
+                taken = track.reached and (track.missing_since or now) - track.reached <= TAKEN_WITHIN
+                self.store.log(track.object_id, track.name, "gone", track.place, now, self.room, "someone" if taken else "")
             return
+        # Look again now that the box has settled; the first sighting is often a blur.
+        track.embedding = self._embed([crop(frame, track.box)])[0]
         if event.kind == "appeared":
-            # Look again now that the box has settled; the first sighting is often a blur.
-            track.embedding = self._embed([crop(frame, track.box)])[0]
-            self._name(track)
-            track.object_id = self._seen_before(track)
+            self._name(track, now)
+            track.object_id = None if track.ignored else self._seen_before(track)
+        else:
+            self._reconsider(track, now)
+        if track.ignored:
+            return
         track.place = self._place(track)
         known = self.store.object(track.object_id) if track.object_id else None
-        snapshot = self.store.save_snapshot(self.picture(frame, track.box, track.name))
-        track.object_id = self.store.save_sighting(
-            track.object_id, track.name, track.label, track.place, track.box, snapshot, track.embedding, now)
-        if track.label in FURNITURE:
+        snapshot = self.store.save_snapshot(self.picture(frame), track.box, track.name)
+        track.object_id = self.store.save_sighting(track.object_id, track.name, track.label, track.place, track.box,
+                                                   snapshot, track.embedding, now, self.room)
+        if track.name in FURNITURE:
             return
         # Coming back to the same spot after a restart or a ghost-mode break is not news.
-        if event.kind == "appeared" and known is not None and known["place"] == track.place:
+        if event.kind == "appeared" and known is not None and (known["place"], known["room"]) == (track.place, self.room):
             return
         if event.kind == "appeared" and self.still:
             return
         moved = event.kind == "moved" or known is not None and known["source"] == "seen"
-        self.store.log(track.object_id, track.name, "moved" if moved else "appeared", track.place, now)
+        self.store.log(track.object_id, track.name, "moved" if moved else "appeared", track.place, now, self.room)
 
-    def _name(self, track):
-        """Give a track its taught name, if it resembles the thing better than any other track does."""
-        name, likeness = recognise(track.embedding, self._taught)
-        for other in self.world.confirmed():
-            if name and other is not track and other.taught == name and not other.misses:
-                if other.likeness >= likeness:
-                    name, likeness = "", 0.0
-                else:
-                    other.taught, other.likeness = "", 0.0
-                    self.store.rename_object(other.object_id, other.label)
-        track.taught, track.likeness = name, likeness
+    def _name(self, track, now=0.0):
+        """Give a track the name it was taught under. One particular object can only be in one place,
+        so if another track has the name already, the one that resembles it more gets it."""
+        track.checked = now
+        match = self.taught.recognise(track.embedding)
+        if match.ignore:
+            track.ignored = True
+            return
+        if match.one:
+            for other in self.world.confirmed():
+                if other is not track and other.taught == match.name and not other.misses:
+                    if other.likeness >= match.likeness:
+                        match = Match()
+                    else:
+                        other.taught, other.likeness = "", 0.0
+                        self.store.rename_object(other.object_id, other.label)
+                    break
+        if match.one and any(r["name"] == match.name and r["room"] != self.room and in_view(r) for r in self.store.objects()):
+            match = Match()  # it is in another room right now, so this is a lookalike
+        track.taught, track.likeness, track.one = match.name, match.likeness, match.one
+
+    def _recheck(self, frame, now):
+        """Compare things that have no taught name yet again: the first look may have been a bad one."""
+        waiting = [t for t in self.world.confirmed() if not t.taught and not t.misses and t.last == now
+                   and now - t.checked >= RECHECK and t.name not in FURNITURE]
+        waiting = sorted(waiting, key=lambda t: t.checked)[:8]
+        if not waiting:
+            return
+        for track, vector in zip(waiting, self._embed([crop(frame, t.box) for t in waiting])):
+            before, track.embedding = track.embedding, vector
+            self._reconsider(track, now)
+            if not track.taught:
+                track.embedding = before
+
+    def _reconsider(self, track, now):
+        """Look again at what something is called. A name it has already only gives way to a better one."""
+        was = track.taught, track.likeness, track.one
+        self._name(track, now)
+        if track.ignored:
+            return self.drop(track)
+        if not track.taught and was[0] in self.taught and not any(t.taught == was[0] for t in self.world.confirmed()):
+            track.taught, track.likeness, track.one = was
+        if track.taught != was[0]:
+            self._settle(track)
+
+    def _settle(self, track):
+        """A track just got a taught name. If that thing is on record already, it is the same thing."""
+        row = track.one and next((r for r in self.store.objects() if r["name"] == track.taught and r["id"] != track.object_id
+                                  and not any(t.object_id == r["id"] for t in self.world.confirmed())), None)
+        self.store.rename_object(track.object_id, track.name)
+        if row:
+            self.store.merge_objects(row["id"], [track.object_id])
+            track.object_id = row["id"]
+
+    def drop(self, track):
+        """Stop believing in something that turned out to be nothing."""
+        track.ignored = True
+        if track.confirmed:
+            self.store.remove_object(track.object_id)
+            track.object_id = None
 
     def _seen_before(self, track):
         """The stored object this most likely is, if it is one we already know."""
         in_use = {t.object_id for t in self.world.confirmed()}
-        best, best_score = None, 0.0
-        for row in self.store.objects(visible=False):
-            if row["id"] in in_use:
+        alike = []
+        for row in self.store.objects():
+            if row["id"] in in_use or in_view(row) and row["room"] != self.room:
                 continue
-            vector = self.store.embedding(row)
-            if track.taught and text.same_exact(row["name"], track.taught):
-                return row["id"]
+            if track.taught and track.one:
+                if text.same_exact(row["name"], track.taught):
+                    return row["id"]
             if row["source"] == "told" and text.same_exact(row["name"], track.name):
                 return row["id"]  # "remember my keys" and now here they are
-            if vector is None or row["name"] != row["label"] and row["name"] in self._taught:
+            vector = self.store.embedding(row)
+            if vector is None or row["room"] != self.room or row["name"] in self.taught and row["name"] != track.name:
                 continue
-            if track.taught and recognise(vector, self._taught)[0] != track.taught:
+            if track.taught and self.taught.recognise(vector).name != track.taught:
                 continue  # taught since it was last seen: only a record that looks like it too will do
-            if row["label"] == track.label:
-                score = float(np.dot(vector, track.embedding))
-                if score > max(best_score, SAME_THING):
-                    best, best_score = row["id"], score
-        return best
+            if row["label"] == track.label or row["name"] == track.name:
+                alike.append((float(np.dot(vector, track.embedding)), row["id"]))
+        if not alike:
+            return None
+        # Better to follow one necklace through a bad angle than to remember four.
+        likeness, object_id = max(alike)
+        return object_id if likeness >= SAME_SORT else None
 
     def _presence(self, person, now):
         change = self.presence.update(person, now)
         if not change:
             return
-        self.store.log_presence(change, now)
+        self.store.log_presence(change, now, self.room)
         if change == "left":
-            left = [r["name"] for r in self.store.objects(visible=True) if r["important"]]
+            left = [r["name"] for r in self.store.objects(visible=True, room=self.room) if r["important"]]
             if left:
                 names = text.join(left)
                 verb = "are" if len(left) > 1 or text.is_plural(left[0]) else "is"
@@ -290,30 +358,33 @@ class Watcher:
         with self.model_lock:
             found = self.detector.careful(frame, minimum=FAINT)
         found = [d for d in found if d.name != "person"]
-        if self._taught and found:
+        if self.taught and found:
             likely = found[:24]
-            for d, name in zip(likely, recognise_all(self._embed([crop(frame, d.box) for d in likely]), self._taught)):
-                if name:
-                    d.taught, d.name, d.score = name, name, max(d.score, 0.5)
+            matches = self.taught.recognise_all(self._embed([crop(frame, d.box) for d in likely]))
+            for d, match in zip(likely, matches):
+                if match:
+                    d.taught, d.name, d.score = match.name, match.name, max(d.score, 0.5)
+            ignored = {id(d) for d, match in zip(likely, matches) if match.ignore}
+            found = [d for d in found if id(d) not in ignored]
         return frame, found
 
-    def teach(self, name, box=None):
-        """Learn an object from the current picture. Returns (jpeg, examples so far) or None."""
-        frame = self.current()
-        if frame is None:
-            return None
-        box = box or self.guess_object(frame)
-        if box is None:
-            return None
-        self.store.teach(name, self._embed([crop(frame, box)])[0])
-        self._taught = self.store.taught()
+    def look_like(self, frame, box):
+        """The numbers that stand for what is in the box."""
+        return self._embed([crop(frame, box)])[0]
+
+    def learned(self, taught, frame=None, box=None):
+        """New examples have arrived: look at everything in view in a new light.
+        `frame` and `box` say where the example came from, if it was in this room just now."""
         with self.lock:
-            for track in self.world.confirmed():  # rename it at once if it is already being tracked
-                if iou(track.box, box) > 0.3:
-                    track.embedding = self._embed([crop(frame, track.box)])[0]
-                    self._name(track)
-                    self.store.rename_object(track.object_id, track.name)
-        return self.picture(frame, box, name), len(self._taught[name])
+            self.taught = taught
+            for track in self.world.confirmed():
+                if frame is not None and iou(track.box, box) > 0.3:
+                    track.embedding = self.look_like(frame, track.box)
+                self._reconsider(track, self.last_look)
+
+    def forget(self, taught):
+        """Start again with an empty memory. The caller holds the lock."""
+        self.world, self.taught = World(), taught
 
     def guess_object(self, frame):
         """The thing being shown to the camera: big, central, and not furniture or a person."""
@@ -331,43 +402,14 @@ class Watcher:
                 best, best_score = d.box, score
         return best
 
-    def forget_taught(self, name):
-        count = self.store.forget_taught(name)
-        self._taught = self.store.taught()
-        with self.lock:
-            for track in self.world.tracks:
-                if track.taught == name:
-                    track.taught = ""
-                    if track.confirmed:
-                        self.store.rename_object(track.object_id, track.label)
-        return count
-
-    # Both hold the lock throughout, so that a look in progress cannot write back what was just deleted.
-
-    def forget_everything(self):
-        with self.lock:
-            self.store.forget_everything()
-            self.world = World()
-            self._taught = {}
-
-    def forget_object(self, object_id):
-        with self.lock:
-            self.store.remove_object(object_id)
-            self.world.tracks = [t for t in self.world.tracks if t.object_id != object_id]
-
     def boxes(self):
         with self.lock:
-            return ([(t.name, t.score, t.box, bool(t.taught)) for t in self.world.confirmed()]
-                    + [("person", 1.0, box, False) for box in self.people])
+            return ([(t.name, t.object_id, t.box, bool(t.taught)) for t in self.world.confirmed()]
+                    + [("person", None, box, False) for box in self.people])
 
-    @staticmethod
-    def picture(frame, box, name):
-        """The whole scene with one thing marked, as a JPEG."""
-        width = frame.shape[1]
-        scale = min(1.0, 1280 / width)
-        image = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame.copy()
-        draw_box(image, box, name, (60, 190, 255))
-        return encode_jpeg(image)
+    def picture(self, frame):
+        """The whole scene as a JPEG, to keep."""
+        return encode_jpeg(frame, 85)
 
 
 def draw_box(image, box, label, colour):

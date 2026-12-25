@@ -253,7 +253,7 @@ class App:
         ghost = self.store.ghost
         things, furniture = [], []
         for r in self.store.objects():
-            if r["label"] in FURNITURE:
+            if r["name"] in FURNITURE:
                 if in_view(r):
                     furniture.append(r["name"])
                 continue

@@ -1,0 +1,245 @@
+"""Everything that is about more than one room: teaching, correcting, forgetting, and pictures to name later."""
+
+import threading
+import time
+import uuid
+
+from .camera import decode_jpeg, encode_jpeg
+from .detect import NAMES
+from .store import NOT_A_THING, box_of
+from .world import Taught
+
+SORTS = set(NAMES.values())
+SHOTS = 3          # pictures taken for "remember this"
+BETWEEN = 1.0      # seconds between them, so that there is time to turn the thing round
+
+
+class House:
+    """The rooms, and what has been taught, which holds in all of them."""
+
+    def __init__(self, store, watchers):
+        self.store, self.watchers = store, list(watchers)
+        self.taught = Taught.load(store)
+
+    # -- all rooms at once -----------------------------------------------------------------
+
+    def start(self):
+        for w in self.watchers:
+            w.start()
+
+    def stop(self):
+        for w in self.watchers:
+            w.stop()
+
+    def room(self, name):
+        return next((w for w in self.watchers if w.room == name), None)
+
+    @property
+    def working(self):
+        """Rooms with a usable picture right now."""
+        return [w for w in self.watchers if w.current() is not None]
+
+    def in_front_of(self):
+        """The room where somebody would be holding something up: the one with a person in it."""
+        rooms = self.working
+        size = lambda w: max(((b[2] - b[0]) * (b[3] - b[1]) for b in w.people), default=0)
+        return max(rooms, key=size) if rooms else None
+
+    # -- teaching ------------------------------------------------------------------------------
+
+    def teach(self, name, box=None, room=None, frame=None, one=None, category=None):
+        """Learn a thing from the current picture (or `frame`, if one was frozen earlier).
+        Returns (picture file, examples so far), or None if there is nothing to learn from."""
+        watcher = self.room(room) if room else self.in_front_of()
+        if watcher is None:
+            return None
+        frame = watcher.current() if frame is None else frame
+        if frame is None:
+            return None
+        box = box or watcher.guess_object(frame)
+        if box is None:
+            return None
+        file = self.store.save_snapshot(watcher.picture(frame), box, name)
+        self._learn(name, watcher.look_like(frame, box), file, box, one, category)
+        self._spread(watcher, frame, box)
+        return file, len(self.taught.examples[name])
+
+    def teach_from(self, file, box, name, one=None, category=None):
+        """Learn from a picture that was kept earlier. Returns examples so far, or None if the picture is gone."""
+        path = self.store.snapshot_path(file)
+        frame = decode_jpeg(path.read_bytes()) if path else None
+        if frame is None or not self.watchers:
+            return None
+        self._learn(name, self.watchers[0].look_like(frame, box), file, box, one, category)
+        self._spread()
+        return len(self.taught.examples[name])
+
+    def _learn(self, name, vector, file, box, one=None, category=None):
+        new = name != NOT_A_THING and name not in self.store.known()
+        self.store.teach(name, vector, file, box)
+        if new and one is None:
+            one = name not in SORTS  # "lighter" is a sort of thing, "tsiv's lighter" is one of them
+        if name != NOT_A_THING and (one is not None or category is not None):
+            self.store.describe(name, category, one)
+
+    def _spread(self, watcher=None, frame=None, box=None):
+        self.taught = Taught.load(self.store)
+        for w in self.watchers:
+            w.learned(self.taught, *((frame, box) if w is watcher else ()))
+
+    def _example(self, object_id):
+        """(vector, picture file, box) for a stored thing: as it looks now if it is in view, else as last seen."""
+        row = self.store.object(object_id)
+        watcher = row and self.room(row["room"])
+        if watcher:
+            frame = watcher.current()
+            with watcher.lock:
+                track = next((t for t in watcher.world.confirmed() if t.object_id == object_id and not t.misses), None)
+            if track is not None and frame is not None:
+                vector = watcher.look_like(frame, track.box)
+                # Something may have moved since the last look. Then the numbers from that look are the right ones.
+                if track.embedding is None or float(vector @ track.embedding) > 0.7:
+                    return vector, self.store.save_snapshot(watcher.picture(frame), track.box, track.name), track.box
+        if row is None or row["embedding"] is None:
+            return None
+        picture = row["snapshot"] and self.store.picture(row["snapshot"])
+        usable = picture and picture["box"]
+        return self.store.embedding(row), row["snapshot"] if usable else None, box_of(picture) if usable else None
+
+    def correct(self, object_id, name, one=None, category=None):
+        """The user says what something really is. It is renamed, and remembered as an example."""
+        row = self.store.object(object_id)
+        if row is None:
+            return False
+        example = self._example(object_id)
+        if example:
+            self._learn(name, *example, one, category)
+        elif one is not None or category is not None:
+            self.store.describe(name, category, one)
+        with self._all_locks():
+            for w in self.watchers:
+                for track in w.world.confirmed():
+                    if track.object_id == object_id:
+                        track.taught, track.likeness = name if example else "", 1.0
+                        track.one = bool(self.store.known()[name]["one"]) if name in self.store.known() else False
+            self.store.rename_object(object_id, name)
+            if name in self.store.known() and self.store.known()[name]["one"]:
+                self._only_one(object_id, name)
+        self._spread()
+        return True
+
+    def _only_one(self, object_id, name):
+        """There is one "blue mug", and the user just pointed at it."""
+        for row in self.store.objects():
+            if row["name"] != name or row["id"] == object_id:
+                continue
+            live = [t for w in self.watchers for t in w.world.confirmed() if t.object_id == row["id"]]
+            if live:  # something else in view had the name by mistake
+                live[0].taught, live[0].likeness = "", 0.0
+                self.store.rename_object(row["id"], live[0].label)
+            else:
+                self.store.merge_objects(object_id, [row["id"]])
+
+    def dismiss(self, object_id):
+        """The user says it is nothing: forget it, and don't report things that look like it again."""
+        example = self._example(object_id)
+        if example:
+            self._learn(NOT_A_THING, *example)
+        self.forget_object(object_id)
+        self._spread()
+
+    def merge(self, keep, others):
+        """These records are all the same thing."""
+        others = [i for i in others if i != keep]
+        with self._all_locks():
+            for w in self.watchers:
+                mine = [t for t in w.world.confirmed() if t.object_id == keep or t.object_id in others]
+                mine.sort(key=lambda t: (t.object_id != keep, t.misses, -t.score))
+                for track in mine[1:]:
+                    w.world.tracks.remove(track)
+                if mine:
+                    mine[0].object_id = keep
+            self.store.merge_objects(keep, others)
+
+    def rename(self, old, new):
+        with self._all_locks():
+            self.store.rename(old, new)
+            for w in self.watchers:
+                for track in w.world.tracks:
+                    if track.taught == old:
+                        track.taught = new
+        self._spread()
+
+    def remove_example(self, example_id):
+        self.store.remove_example(example_id)
+        self._spread()
+
+    def move_example(self, example_id, name):
+        self.store.move_example(example_id, name)
+        self._spread()
+
+    # -- "remember this": pictures now, a name later ---------------------------------------------------
+
+    def capture(self, note="", shots=SHOTS):
+        """Take a few pictures to be named later. The first is taken before this returns.
+        Returns the batch, or None if no camera is working."""
+        occupied = [w for w in self.working if w.people] or self.working
+        if not occupied:
+            return None
+        batch = uuid.uuid4().hex[:12]
+        self._shoot(occupied, batch, note)
+
+        def rest():
+            for _ in range(shots - 1):
+                time.sleep(BETWEEN)
+                try:
+                    self._shoot(occupied, batch, note)
+                except Exception:  # ghost mode came on, or we are shutting down
+                    return
+        if shots > 1:
+            threading.Thread(target=rest, name="capture", daemon=True).start()
+        return batch
+
+    def _shoot(self, watchers, batch, note):
+        for w in watchers:
+            frame = w.current()
+            if frame is not None:
+                box = w.guess_object(frame)
+                file = self.store.save_snapshot(encode_jpeg(frame, 92), box, note)
+                self.store.add_capture(batch, file, note, box, w.room)
+
+    # -- forgetting. The locks stop a look in progress from writing back what was just deleted. ---------------
+
+    def _all_locks(self):
+        return _Locks([w.lock for w in self.watchers])
+
+    def forget_taught(self, name):
+        count = self.store.forget_taught(name)
+        self._spread()
+        return count
+
+    def forget_object(self, object_id):
+        with self._all_locks():
+            self.store.remove_object(object_id)
+            for w in self.watchers:
+                w.world.tracks = [t for t in w.world.tracks if t.object_id != object_id]
+
+    def forget_everything(self):
+        with self._all_locks():
+            self.store.forget_everything()
+            self.taught = Taught.load(self.store)
+            for w in self.watchers:
+                w.forget(self.taught)
+
+
+class _Locks:
+    def __init__(self, locks):
+        self.locks = locks
+
+    def __enter__(self):
+        for lock in self.locks:
+            lock.acquire()
+
+    def __exit__(self, *_):
+        for lock in reversed(self.locks):
+            lock.release()

@@ -96,7 +96,11 @@ def clean_speech(text):
 
 
 # Different words for exactly the same thing, wherever they appear in a name.
-_SAME = {"cord": "cable", "lead": "cable", "gray": "grey", "colour": "color", "television": "tv"}
+_SAME = {"cord": "cable", "lead": "cable", "gray": "grey", "colour": "color", "television": "tv",
+         "dad": "father", "daddy": "father", "mum": "mother", "mom": "mother", "mam": "mother",
+         "grandma": "grandmother", "granny": "grandmother", "grandpa": "grandfather", "granddad": "grandfather"}
+FAMILY = {"father", "mother", "brother", "sister", "grandmother", "grandfather", "grandma", "grandpa", "dad", "mum", "mom",
+          "wife", "husband", "girlfriend", "boyfriend", "partner", "friend", "son", "daughter", "uncle", "aunt", "cousin", "cat", "dog"}
 
 
 def singular(word):
@@ -198,6 +202,22 @@ def coverage(query, haystack):
 
 def strip_article(text):
     return re.sub(r"^(?:my|the|a|an|your|our|some|any)\s+", "", text.strip(), flags=re.I)
+
+
+def tidy_name(name):
+    """How a name is stored: "My TSIV's Mod" -> "Tsiv's mod", "The father's pod" -> "father's pod"."""
+    words = strip_article(re.sub(r"\s+", " ", name.replace("\u2019", "'")).strip(" .,!?\"").lower()).split()
+    return " ".join(w if not re.fullmatch(r"[^\W\d]+'s?", w) or re.sub("'s?$", "", w) in FAMILY else capitalize(w) for w in words)
+
+
+def sounds_like(query, names):
+    """The one name that is nearly spelled like the query, or None. For names that speech recognition mangles."""
+    from difflib import SequenceMatcher
+    q = _key(query)
+    ranked = sorted(((SequenceMatcher(None, q, _key(n)).ratio(), n) for n in names), reverse=True)
+    if not q or not ranked or ranked[0][0] < 0.78 or len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.08:
+        return None
+    return ranked[0][1]
 
 
 def is_plural(name):

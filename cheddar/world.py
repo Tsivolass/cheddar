@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .detect import FURNITURE, confusable, iou, overlap
+from .detect import FURNITURE, WORN_ONCE, confusable, iou, overlap
+from .store import NOT_A_THING
 
 APPEAR_SCORE = 0.40   # needed to start believing in a new object
 KEEP_SCORE = 0.15     # enough to keep believing in one we already know
@@ -23,6 +24,7 @@ SAME_THING = 0.75     # embedding similarity to call it the same object seen ear
 # them in 64 other scenes: at 0.82 it found 63 and never named the wrong thing.
 TAUGHT_MATCH = 0.82
 TAUGHT_LEAD = 0.03    # and this far ahead of the runner-up
+REACH = 0.5           # how far around a person, as a share of their size, things are within reach
 
 
 def position_words(box):
@@ -87,6 +89,11 @@ class Track:
     embedding: object = None
     taught: str = ""
     likeness: float = 0.0   # how well it matches the taught object
+    one: bool = True        # the taught name means one particular object, not a sort of thing
+    carried: bool = False   # on or in the hands of a person at the last look
+    reached: float = 0.0    # when a person was last within reach of it
+    ignored: bool = False   # the user said this is not a thing
+    checked: float = 0.0    # when it was last compared with what was taught
     object_id: int = None   # set once it is confirmed and stored
     anchor: tuple = None    # box at the time its place was last recorded
     place: str = ""
@@ -112,6 +119,11 @@ class Event:
     track: Track
 
 
+def within_reach(box, person):
+    w, h = (person[2] - person[0]) * REACH, (person[3] - person[1]) * REACH / 2
+    return overlap(box, (person[0] - w, person[1] - h, person[2] + w, person[3] + h)) > 0.5
+
+
 def _shift(a, b):
     """How far a box moved, in units of its own size."""
     ax, ay, bx, by = (a[0] + a[2]) / 2, (a[1] + a[3]) / 2, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
@@ -132,7 +144,8 @@ class World:
     @property
     def unsettled(self):
         """True while something is part-way to appearing, moving or vanishing."""
-        return any((not t.confirmed and t.score >= APPEAR_SCORE) or t.misses or t.shifted for t in self.tracks)
+        return any((not t.confirmed and t.score >= APPEAR_SCORE) or t.misses or t.shifted
+                   for t in self.tracks if not t.ignored)
 
     def update(self, detections, now, careful, embed=lambda boxes: None):
         """Fold in one look at the room. Returns the events it confirms.
@@ -140,6 +153,7 @@ class World:
         Only a careful look can count against something, because a quick look
         misses small things. `embed` turns boxes into unit vectors.
         """
+        detections = tidy(detections)
         people = [d.box for d in detections if d.name == "person" and d.score >= APPEAR_SCORE]
         things = [d for d in detections if d.name != "person" and d.score >= KEEP_SCORE]
 
@@ -164,12 +178,16 @@ class World:
 
         events = []
         for j, track in track_of.items():
+            track.carried = any(overlap(things[j].box, person) > 0.7 for person in people)
             self._refresh(track, things[j], now, careful, events)
+            if any(within_reach(track.box, person) for person in people):
+                track.reached = now
         for j in fresh:
             if j not in track_of:
                 d = things[j]
                 track = Track(d.box, now, now, embedding=vectors.get(j), score=d.score)
                 track.votes[d.name] = d.score
+                track.carried = any(overlap(track.box, person) > 0.7 for person in people)
                 self.tracks.append(track)
         matched = {id(t) for t in track_of.values()}
         if careful:
@@ -189,14 +207,15 @@ class World:
         options = []
         for j in fresh:
             for i, track in enumerate(lost):
-                if not track.confirmed or not self._could_be(track, things[j]):
+                if not (track.confirmed or track.carried) or not self._could_be(track, things[j]):
                     continue
                 if track.taught and track.taught == things[j].taught:
                     options.append((2.0, j, i))
                     continue
                 if track.embedding is not None and j in vectors:
                     likeness = float(np.dot(track.embedding, vectors[j]))
-                    if likeness >= SAME_THING:
+                    # Something worn or held looks different at every turn, but it stays with its wearer.
+                    if likeness >= SAME_THING or track.carried and track.label == things[j].name and not track.taught:
                         options.append((likeness, j, i))
                 elif track.label == things[j].name:
                     options.append((0.0, j, i))
@@ -213,13 +232,16 @@ class World:
         track.box, track.last, track.score = detection.box, now, max(detection.score, track.score * 0.9)
         track.looks += 1
         track.misses, track.missing_since = 0, 0.0
+        if track.ignored:
+            return
         if not track.confirmed:
             if track.looks >= CONFIRM_LOOKS and track.score >= APPEAR_SCORE:
                 track.anchor = track.box
                 events.append(Event("appeared", track))
             return
         far = _shift(track.anchor, track.box) > 0.8
-        track.shifted = track.shifted + 1 if far else 0
+        # While somebody has it on them it moves all the time. What counts is where they put it down.
+        track.shifted = track.shifted + 1 if far and not track.carried else 0
         if track.shifted >= 2:
             track.anchor, track.shifted = track.box, 0
             events.append(Event("moved", track))
@@ -227,7 +249,9 @@ class World:
     def _miss(self, track, people, now, events):
         # Someone standing in front of it is not the same as it being gone.
         if any(overlap(track.box, person) > 0.3 for person in people):
-            return
+            track.reached = now
+            if track.confirmed:
+                return
         track.misses += 1
         track.missing_since = track.missing_since or now
         if not track.confirmed:
@@ -239,26 +263,81 @@ class World:
             events.append(Event("gone", track))
 
 
-def recognise(vector, taught):
-    """(name, likeness) of the taught object a crop shows, or ("", 0.0) if nothing is a clear winner."""
-    if vector is None or not taught:
-        return "", 0.0
-    scores = sorted(((float((examples @ vector).max()), name) for name, examples in taught.items()), reverse=True)
-    best, name = scores[0]
-    if best < TAUGHT_MATCH or len(scores) > 1 and best - scores[1][0] < TAUGHT_LEAD:
-        return "", 0.0
-    return name, best
+@dataclass
+class Match:
+    name: str = ""
+    likeness: float = 0.0
+    one: bool = False       # one particular object, so only one thing in view can be it
+    ignore: bool = False    # looks like something the user said is not a thing
+
+    def __bool__(self):
+        return bool(self.name)
 
 
-def recognise_all(vectors, taught):
-    """Names for several crops of one picture. A taught thing is one particular
-    object, so if several crops resemble it only the closest gets the name."""
-    found = [recognise(v, taught) for v in vectors]
-    best = {}
-    for i, (name, likeness) in enumerate(found):
-        if name and (name not in best or likeness > found[best[name]][1]):
-            best[name] = i
-    return [name if best.get(name) == i else "" for i, (name, _) in enumerate(found)]
+class Taught:
+    """What things look like that the user has shown or corrected."""
+
+    def __init__(self, examples=None, settings=None):
+        """examples: {name: matrix}; settings: {name: {"category", "one"}}, both optional per name."""
+        self.examples = examples or {}
+        settings = settings or {}
+        self.category = {n: settings[n]["category"] for n in self.examples if n in settings}
+        self.one = {n: bool(settings[n]["one"]) if n in settings else True for n in self.examples}
+
+    @classmethod
+    def load(cls, store):
+        return cls(store.taught(), store.known())
+
+    def __bool__(self):
+        return bool(self.examples)
+
+    def __contains__(self, name):
+        """Is this a name that comes from teaching, either of a thing or of a category?"""
+        return name in self.examples or bool(name) and name in self.category.values()
+
+    def recognise(self, vector):
+        """The Match for one crop. Empty if nothing is a clear winner."""
+        if vector is None or not self.examples:
+            return Match()
+        scores = sorted(((float((e @ vector).max()), name) for name, e in self.examples.items()), reverse=True)
+        best, name = scores[0]
+        if best < TAUGHT_MATCH:
+            return Match()
+        close = [n for score, n in scores if best - score < TAUGHT_LEAD]
+        if len(close) == 1:
+            return Match(name, best, self.one[name], name == NOT_A_THING)
+        # Can't tell which of your vapes it is, but it is certainly one of them.
+        shared = {self.category.get(n) for n in close}
+        if len(shared) == 1 and (category := shared.pop()):
+            return Match(category, best)
+        return Match()
+
+    def recognise_all(self, vectors):
+        """Matches for several crops of one picture. If several resemble one
+        particular object, only the closest of them is it."""
+        found = [self.recognise(v) for v in vectors]
+        best = {}
+        for i, match in enumerate(found):
+            if match.one and (match.name not in best or match.likeness > found[best[match.name]].likeness):
+                best[match.name] = i
+        return [m if not m.one or best[m.name] == i else Match() for i, m in enumerate(found)]
+
+
+def tidy(detections):
+    """Drop second and third boxes on one worn thing, and boxes that are only a part of another."""
+    people = [d for d in detections if d.name == "person" and d.score >= APPEAR_SCORE]
+    kept, worn = [], set()
+    for d in sorted(detections, key=lambda d: (not d.taught, -d.score)):
+        if d.name != "person":
+            wearer = next((i for i, p in enumerate(people) if overlap(d.box, p.box) > 0.7), None)
+            if not d.taught and wearer is not None and d.name in WORN_ONCE:
+                if (wearer, d.name) in worn:
+                    continue
+                worn.add((wearer, d.name))
+            if any(k.name == d.name and max(overlap(d.box, k.box), overlap(k.box, d.box)) > 0.8 for k in kept):
+                continue
+        kept.append(d)
+    return kept
 
 
 class Presence:
