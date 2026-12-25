@@ -362,7 +362,7 @@ def cameras(args):
 def camtest(args):
     """Try each combination and save a picture, for cameras that show green or black."""
     import cv2
-    from .camera import _open_device, _warm, attempts, list_cameras, looks_broken
+    from .camera import FIRST_WARMUP_SECONDS, _open_device, _warm, attempts, list_cameras, looks_broken
     numbers = [int(source) for _, source in args.cameras if source.isdigit()]
     wanted = numbers or [i for i, _ in list_cameras()]
     if not wanted:
@@ -370,7 +370,9 @@ def camtest(args):
     folder = Path("camtest")
     folder.mkdir(exist_ok=True)
     good = None
+    names, seen = dict(list_cameras()), set()
     for number in wanted:
+        print(f"-- {number}: {names.get(number, 'camera')}")
         for (backend, code, index), fourcc, w, h in attempts(number, args.width, args.height, args.format):
             capture = _open_device(index, w, h, fourcc, code)
             size = f"{w}x{h}" if w else "own size"
@@ -378,7 +380,8 @@ def camtest(args):
             if capture is None:
                 print(f"{label}: would not open")
                 continue
-            frame = _warm(capture)
+            frame = _warm(capture, None if (number, code) in seen else FIRST_WARMUP_SECONDS)
+            seen.add((number, code))
             capture.release()
             if frame is None:
                 print(f"{label}: no picture")

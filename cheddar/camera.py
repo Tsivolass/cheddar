@@ -24,7 +24,8 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 
 WARMUP_FRAMES = 8
-WARMUP_SECONDS = 1.5  # an app that pretends to be a camera may start with a black picture
+WARMUP_SECONDS = 1.5
+FIRST_WARMUP_SECONDS = 6.0  # an app that pretends to be a camera may stay black until it notices that somebody is watching
 STALE_AFTER = 5.0  # seconds without a new frame before we stop trusting the picture
 
 # `--camera tapo:user:password@192.168.1.20` is easier than remembering these.
@@ -128,8 +129,9 @@ def _open_device(index, width, height, fourcc, backend):
     return capture
 
 
-def _warm(capture):
-    frame, reads, until = None, 0, time.time() + WARMUP_SECONDS
+def _warm(capture, seconds=None):
+    """The newest picture, once there is a believable one or time is up."""
+    frame, reads, until = None, 0, time.time() + (WARMUP_SECONDS if seconds is None else seconds)
     while reads < WARMUP_FRAMES or frame is not None and looks_broken(frame) and time.time() < until:
         ok, latest = capture.read()
         reads += 1
@@ -156,11 +158,14 @@ def attempts(number, width=None, height=None, fourcc=None):
 
 def open_webcam(number, width=None, height=None, fourcc=None):
     """The first combination that produces a believable picture, or None."""
+    seen = set()
     for (_, backend, index), f, w, h in attempts(number, width, height, fourcc):
         capture = _open_device(index, w, h, f, backend)
         if capture is None:
             continue
-        if not looks_broken(_warm(capture)):
+        patience = WARMUP_SECONDS if backend in seen else FIRST_WARMUP_SECONDS
+        seen.add(backend)
+        if not looks_broken(_warm(capture, patience)):
             return capture
         capture.release()
     return None

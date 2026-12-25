@@ -76,6 +76,7 @@ class FakeDevice:
 
 def test_negotiation_skips_green_formats_and_releases_them(monkeypatch):
     monkeypatch.setattr(camera.cv2, "VideoCapture", FakeDevice)
+    monkeypatch.setattr(camera, "FIRST_WARMUP_SECONDS", 0)
     FakeDevice.opened = FakeDevice.released = 0
     capture = camera.open_webcam(0)
     assert capture.set_to[cv2.CAP_PROP_FRAME_WIDTH] == 1280
@@ -86,6 +87,7 @@ def test_a_format_that_only_gives_green_is_given_up(monkeypatch):
     """The options that suited the last camera."""
     monkeypatch.setattr(camera.cv2, "VideoCapture", FakeDevice)
     monkeypatch.setattr(camera, "WARMUP_SECONDS", 0)
+    monkeypatch.setattr(camera, "FIRST_WARMUP_SECONDS", 0)
     found = camera.open_webcam(0, 1920, 1080, "MJPG").set_to
     assert (found[cv2.CAP_PROP_FOURCC], found[cv2.CAP_PROP_FRAME_WIDTH]) == (cv2.VideoWriter.fourcc(*"YUYV"), 1280)
     assert camera.attempts(0, 1920, 1080, "MJPG")[0][1:] == ("MJPG", 1920, 1080)
@@ -134,3 +136,20 @@ def test_stale_pictures_are_not_trusted():
     assert cam.latest()[0] is not None
     cam.at -= 60
     assert cam.latest()[0] is None
+
+
+def test_camtest_waits_for_an_app_to_wake_up(monkeypatch, tmp_path, capsys):
+    """Camo and the like: black until a few seconds after somebody connects."""
+    from cheddar import cli
+    born = time.time()
+
+    class Waking(FakeDevice):
+        def read(self):
+            time.sleep(0.005)
+            return True, solid(90, 100, 110) if time.time() - born > 2.5 else solid(0, 0, 0)
+    monkeypatch.setattr(camera.cv2, "VideoCapture", Waking)
+    monkeypatch.setattr(camera, "list_cameras", lambda: [(0, "Camo")])
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["camtest", "--camera", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "-- 0: Camo" in out and "--format MJPG --width 1920 --height 1080" in out.splitlines()[-1]
