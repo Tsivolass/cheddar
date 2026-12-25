@@ -325,9 +325,11 @@ class Watcher:
         track.embedding = self._embed([crop(frame, track.box)])[0]
         if event.kind == "appeared":
             self._name(track, now)
+            if not track.ignored:
+                self._outrank(track)
             track.object_id = None if track.ignored else self._seen_before(track)
             settings = self.store.known().get(track.name)
-            if track.object_id is None and settings and settings["one"] and any(
+            if track.object_id is None and not track.taught and settings and settings["one"] and any(
                     t.name == track.name and not t.misses and t is not track for t in self.world.confirmed()):
                 track.ignored, track.double = True, track.name
         else:
@@ -371,8 +373,32 @@ class Watcher:
             match = Match()  # it is in another room right now, so this is a lookalike
         track.taught, track.likeness, track.one = match.name, match.likeness, match.one
 
+    def _outrank(self, track):
+        """There is only one of these and this is the one that was taught, so anything else that the
+        detector gave the same name is a lookalike. What it added to the record goes with it."""
+        if not (track.taught and track.one):
+            return
+        for other in self.world.confirmed():
+            if other is not track and other.name == track.name and not other.taught and not other.misses:
+                self.store.remove_object(self.store.split_object(other.object_id, other.first, other.label))
+                other.object_id, other.ignored, other.double = None, True, track.name
+
+    def _recheck_doubles(self, frame, now):
+        """Something was taken for a second one of a thing there is only one of. If it was the real one after all,
+        it is noticed afresh."""
+        doubles = [t for t in self.world.tracks if t.double and not t.misses and t.last == now and now - t.checked >= RECHECK][:8]
+        if not doubles:
+            return
+        for track, vector in zip(doubles, self._embed([crop(frame, t.box) for t in doubles])):
+            track.checked = now
+            match = self.taught.recognise(vector)
+            if match.one and match.name == track.double and not any(
+                    t.taught == match.name and not t.misses and t.likeness >= match.likeness for t in self.world.confirmed()):
+                self.world.tracks.remove(track)
+
     def _recheck(self, frame, now):
         """Compare things that have no taught name yet again: the first look may have been a bad one."""
+        self._recheck_doubles(frame, now)
         waiting = [t for t in self.world.confirmed() if not t.taught and not t.misses and t.last == now
                    and now - t.checked >= RECHECK and t.name not in FURNITURE]
         waiting = sorted(waiting, key=lambda t: t.checked)[:8]
@@ -394,6 +420,7 @@ class Watcher:
         if track.taught in vague and was[0] in self.taught and not any(t.taught == was[0] for t in self.world.confirmed()):
             track.taught, track.likeness, track.one = was
         if track.taught != was[0]:
+            self._outrank(track)
             self._settle(track)
 
     def _settle(self, track):

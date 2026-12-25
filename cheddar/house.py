@@ -27,7 +27,8 @@ class House:
         for w in self.watchers:
             w.faces = faces
         self.taught = Taught.load(store)
-        self._hiding, self._hide_again = None, False
+        self._hiding, self._hide_again, self._hidden = None, False, True
+        self._hide_lock = threading.Lock()  # guards the three above
 
     # -- all rooms at once -----------------------------------------------------------------
 
@@ -309,7 +310,7 @@ class House:
         if len(known.get(name, ())) < MOST_LOOKS:
             self.store.add_face(name, best.vector)
         self._spread_faces()
-        return len(self.store.faces()[name])
+        return len(self.store.faces().get(name, ()))  # it may have been forgotten this very moment
 
     def remove_face(self, name):
         name = name.strip().lower()
@@ -326,11 +327,13 @@ class House:
 
     def _hide_faces(self):
         """Hide the face of somebody who asked to be forgotten in the pictures that were kept before."""
-        self._hide_again = True
-        if self._hiding and self._hiding.is_alive():
-            return
-        self._hiding = threading.Thread(target=self._hide_all, name="hide faces", daemon=True)
-        self._hiding.start()
+        with self._hide_lock:
+            self._hide_again = True
+            if self._hiding and self._hiding.is_alive() and not self._hidden:
+                return  # it will go round once more
+            self._hidden = False
+            self._hiding = threading.Thread(target=self._hide_all, name="hide faces", daemon=True)
+            self._hiding.start()
 
     def _hide_all(self):
         w = self.watchers[0]
@@ -341,8 +344,9 @@ class House:
             pass  # the memory was closed. "faces_to_hide" is still set, so this goes on next time
 
     def _hide_in_all(self, w):
-        while self._hide_again:
-            self._hide_again = missed = False
+        while True:
+            with self._hide_lock:
+                self._hide_again = missed = False
             for path in sorted(self.store.snapshots.glob("*.jpg")):
                 try:
                     frame = decode_jpeg(path.read_bytes())
@@ -355,8 +359,13 @@ class House:
                         missed |= not self.store.replace_snapshot(path.name, encode_jpeg(hidden, 90))
                 except OSError:
                     missed |= path.exists()
-        if not missed:
-            self.store.set_state("faces_to_hide", False)
+            with self._hide_lock:
+                if self._hide_again:
+                    continue
+                if not missed:
+                    self.store.set_state("faces_to_hide", False)
+                self._hidden = True
+                return
 
     def _spread_faces(self):
         for w in self.watchers:

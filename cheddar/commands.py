@@ -177,10 +177,10 @@ class Assistant:
         answer = self._answer_pending(t, voice)
         if answer:
             return answer
-        listed = inventory.parse(said)
+        listed = inventory.parse(said, [s["name"] for s in self.store.stashes()])
         if listed and not (re.search(r"\bmy\b", t) and NOT_OBJECTS.search(listed[1])):  # "my dad is in the garden"
             self._may_change(voice)
-            return self._remember_stash(*listed)
+            return self._remember_stash(*listed, state=inventory.is_state(said))
         for pattern, function in ROUTES:
             match = pattern.fullmatch(t)
             if match:
@@ -212,9 +212,14 @@ class Assistant:
                              "I still know the voices of people you introduced.")
             self.pending = None
             return Reply("Okay, I haven't deleted anything.") if re.fullmatch(r"(?:no|nope|cancel|stop|never mind)", t) else None
-        if kind == "face" and re.fullmatch(r"(?:no|nope|no thanks|no thank you|never|don't|do not|stop|cancel|never mind)(?: .*)?", t):
-            self.pending = None
-            return Reply(f"Okay, I won't remember {text.capitalize(data[0])}'s face.")
+        if kind == "face" and re.match(r"(?:no|nope|never|don't|do not|stop|cancel)\b", t):
+            self.pending = None  # whatever else is said, it isn't a yes
+            rest = re.sub(r"^(?:no|nope)\b[ ,]*(?:(?:thanks|thank you)\b[ ,]*)?", "", t)
+            if not rest or re.fullmatch(r"(?:please |i )?(?:never|don't|do not|stop|cancel)(?: mind| want .*| (?:do(?:ing)? )?(?:it|that|this)"
+                                        r"| (?:remember|learn|sav)(?:e|ing)?(?: (?:it|that|this|me|her|him|them|.*face.*))?)?", rest):
+                return Reply(f"Okay, I won't remember {text.capitalize(data[0])}'s face.")
+            if rest != t:
+                return self._dispatch(rest, voice)  # "no, where are my keys"
         if kind == "enroll" and voice is not None:
             name, tier, approver = data
             if approver and voice.name == approver:
@@ -485,7 +490,8 @@ class Assistant:
     def _friend_thing(self, voice, thing, name):
         return self._ask_friend(voice, name, {"ask": "thing", "name": text.strip_article(thing)[:60]})
 
-    @route(r"(?:where|when) is (?P<name>[^\W\d]+)", r"when was (?P<name>[^\W\d]+) last (?:here|home|in)", r"is (?P<name>[^\W\d]+) (?:here|home|in|around)",
+    @route(r"(?:where|when) is (?P<name>[^\W\d]+)", r"(?:what|which) room is (?P<name>[^\W\d]+) in",
+           r"(?:do you see|see|find|look for|(?:i'm |i am )?looking for) (?P<name>[^\W\d]+)", r"when was (?P<name>[^\W\d]+) last (?:here|home|in)", r"is (?P<name>[^\W\d]+) (?:here|home|in|around)",
            r"(?:have you seen|did you see) (?P<name>[^\W\d]+)(?: today| lately)?", r"was (?P<name>[^\W\d]+) here(?: today)?")
     def _person(self, voice, name):
         faces = self.store.faces()
@@ -632,9 +638,9 @@ class Assistant:
            r"where (?:can|do|could|would) i (?:find|get|have|keep) (?P<name>.+)",
            r"have you seen (?P<name>.+)", r"(?:do|have) (?:i|we) (?:have|got|own) (?P<name>.+)",
            r"i (?:can't|cannot|can not) find (?P<name>.+)", r"i(?:'ve| have)? lost (?P<name>my .+)",
-           r"is there (?P<name>(?:a|an|any) .+?)(?: here| around)?", r"(?:i'm |i am )?looking for (?P<name>.+)",
+           r"is there (?P<name>(?:a|an|any) .+?)(?: here| around)?", r"(?:i'm |i am )?(?P<vague>looking for) (?P<name>.+)",
            r"(?:what|which) room (?:is|are) (?P<name>.+) in")
-    def _where(self, voice, name):
+    def _where(self, voice, name, vague=None):
         name = re.sub(r" (?:anywhere|around|lately|recently)$", "", name)
         several = re.split(r"(?:,| and|, and) (?=(?:my|the|our) |[^\W\d]+'s )", name)
         if len(several) == 1 and "," in name:  # "my keys, wallet and phone"
@@ -661,6 +667,9 @@ class Assistant:
         looked = self._look_for(name) if self._can_look() else None
         if looked:
             return looked
+        owned = mine and mine[0] in ("my ", "our ", "the ") or re.match(r"[^\W\d]+'s ", name)
+        if vague and (not owned or NOT_OBJECTS.search(name)):
+            return None  # "I'm looking for a new job"
         if answer:
             return answer
         if not mine and self.brain and self.brain.available:
@@ -677,9 +686,13 @@ class Assistant:
     @route(r"how many (?P<name>.+?) (?:do|have) (?:i|we) (?:have|got|own)(?: left)?", r"how many (?P<name>.+?) (?:are there|is there)(?: left)?")
     def _how_many(self, voice, name):
         category = self._category(name)
-        if category:
-            return self._list_category(voice, category)
         told, near = self._search_stashes(name)
+        if category:
+            members = self._members(category)
+            other = [i for i in told if not any(text.same_exact(i["name"], m) for m in members)]
+            seen = [r for r in self.store.in_view() if r["name"] not in members and text.match_strength(name, r["name"]) == STRONG]
+            return " ".join([self._list_category(voice, category)] + ([self._told_sentence(other)] if other else [])
+                            + ([f"I can also see {_counted(seen)} right now."] if seen else []))
         if told:
             total = sum(i["quantity"] for i in told)
             return f"{total}. {self._told_sentence(told)}"
@@ -722,8 +735,10 @@ class Assistant:
         return best.score, Reply(f"I'm not certain, but that might be {your(best.name)} {place}.", snapshot)
 
     @route(r"(?:find|look for|scan for|search for|locate|spot|help me find) (?P<name>.+)", r"can you see (?P<name>.+)",
-           r"(?:do you )?see (?P<name>.+)")
+           r"(?:do you )?see if (?P<name>(?:my|our|the) .+?) (?:is|are) (?:there|here|around)(?: .+)?", r"(?:do you )?see (?P<name>.+)")
     def _find(self, voice, name):
+        if re.match(r"(?:(?:me|us|him|her|them|it|that|this|everyone|everybody)$|(?:you|ya|what|how|if|whether|why|who|where|when|no)\b)", name):
+            return None  # "see you later", "can you see what I'm holding"
         indefinite = re.match(r"(?:a|an|some) ", name)
         if GENERAL.search(name) and not re.match(r"(?:my|our) ", name):
             return None
@@ -891,7 +906,7 @@ class Assistant:
         return "\n".join([" ".join(lines[:2]), *lines[2:]])
 
     @route(r"(?:is )?(?:there )?(?:anyone|anybody|someone|somebody) (?:here|there|home|in(?: the room| here)?)",
-           r"who is (?:here|there|home|in the room)", r"am i (?:here|alone)",
+           r"who is (?:here|there|home|in the room)", r"am i (?:here|alone)", r"(?:do you )?see (?:anyone|anybody|someone|somebody|people)",
            r"(?:is )?(?:there )?(?:anyone|anybody|someone|somebody) in (?:the |my )?(?P<room>.+)", r"who is in (?:the |my )?(?P<room>.+)")
     def _anyone(self, voice, room=None):
         if room == "room":
@@ -1038,9 +1053,10 @@ class Assistant:
     @route(r"(?:put|file|sort|move|add) (?P<name>.+) (?:under|into|in|to) (?:the |my )?(?P<category>.+?) (?P<sure>category|group|folder)",
            r"(?:put|file|sort|move|add) (?P<name>.+) (?:under|into|in|to) (?:the )?(?P<sure>category|group) (?P<category>.+)",
            r"(?:put|file|sort) (?P<name>.+) under (?P<category>(?!the |my |a )[^ ]+(?: [^ ]+)?)",
-           r"(?P<name>.+) is (?:a kind of|a type of|one of my|one of the|a|an) (?P<category>.+)",
+           r"(?P<name>.+) (?P<remark>is) (?:a kind of|a type of|one of my|one of the|a|an) (?P<category>.+)",
            r"(?:add|move) (?P<name>.+) to (?:the |my )?(?P<listed>.+)")
-    def _categorise(self, voice, name, category=None, sure=None, listed=None):
+    def _categorise(self, voice, name, category=None, sure=None, listed=None, remark=None):
+        mine = re.match(r"(?:my|the|our) |[^\W\d]+'s ", name)
         if listed:
             category = sure = self._category(listed)
         if not category or NOT_OBJECTS.search(category) or not sure and not self._category(category) and NOT_A_KIND.search(category):
@@ -1048,7 +1064,7 @@ class Assistant:
         name = self._proper(text.strip_article(name))
         match, strength = text.best_match(name, [n for n in self.store.known() if n])
         if strength != STRONG:
-            if self._category(category) and not NOT_OBJECTS.search(name) and not re.match(r"(?:that|this|it|he|she|there|what|who|which)\b", name):
+            if self._category(category) and (mine or not remark) and not NOT_OBJECTS.search(name) and not re.match(r"(?:that|this|it|he|she|there|what|who|which)\b", name):
                 return f"I don't know {your(name)} yet. Hold it up and say: teach {name}. Then I can put it under {self._category(category)}."
             return None
         self._may_change(voice)
@@ -1241,11 +1257,34 @@ class Assistant:
 
     # -- drawers and boxes ----------------------------------------------------------------------------------
 
-    def _remember_stash(self, place, raw):
+    def _put_there(self, place, name, quantity, about, all_of_them=False):
+        """"My wallet is in the safe": there isn't one more wallet, that is just where it is. Returns a note about what changed."""
+        same = [i for i in self.store.stash_items() if text.same_exact(i["name"], name) and (
+            not about or sorted(text.tokens(i["description"])) == sorted(text.tokens(about)))]
+        here = next((i for i in same if text.same_exact(i["place"], place)), None)
+        if here:
+            count = quantity if quantity > 1 else here["quantity"]
+            self.store.take_stash_item(here["id"], here["quantity"])
+            self.store.add_stash_items(place, [(here["name"], count, here["description"])])
+            return text.pluralize(count, here["name"]), ""
+        moved = same[0] if len(same) == 1 and (all_of_them or same[0]["quantity"] == quantity) else None
+        if moved:
+            quantity = moved["quantity"]
+            self.store.take_stash_item(moved["id"], moved["quantity"])
+            name, about = moved["name"], moved["description"]
+        self.store.add_stash_items(place, [(name, quantity, about)])
+        return (text.pluralize(quantity, name) + (f" ({about})" if about else ""),
+                f" So not {inventory.spot(moved['place'])} any more." if moved else "")
+
+    def _remember_stash(self, place, raw, state=False):
         items = inventory.parse_items(raw)
         if not items:
             return Reply("I heard a place but not what's in it. Try: in the bed drawer I have three HDMI cables.")
         items = [(self.stored_name(n) if "'" in n else n, q, d) for n, q, d in items]  # "Tsiv's mod", as it is spelled already
+        if state:
+            all_of_them = len(items) == 1 and text.is_plural(raw) and inventory.quantity(raw)[0] is None
+            done = [self._put_there(place, *item, all_of_them) for item in items]
+            return Reply(f"Got it. {text.capitalize(inventory.spot(place))}: {text.join(said for said, _ in done)}.{''.join(note for _, note in done)}")
         saved = self.store.add_stash_items(place, items)
         said = [text.pluralize(q, n) + (f" ({d})" if d else "") for n, q, d in items]
         now = {i["id"]: i for i in self.store.stash_items()}
@@ -1367,8 +1406,10 @@ class Assistant:
 
     @route(r"(?:teach(?: you)?|learn|memori[sz]e|remember) (?:this(?: is)? )(?P<name>.+)",
            r"(?:teach(?: you)?|learn|memori[sz]e) (?P<name>.+)", r"this is called (?P<name>.+)",
-           r"(?:that|this) is (?P<name>(?:my|[^\W\d]+'s) (?!.*\b(?:bypass|trusted|face|place|home|car|dog|cat)\b).+)")
-    def _teach(self, voice, name):
+           r"(?P<claim>that|this) is (?P<name>(?:my|[^\W\d]+'s) (?!.*\b(?:bypass|trusted|face|place|home|car|dog|cat)\b).+)")
+    def _teach(self, voice, name, claim=None):
+        if claim and not self._is_a_claim(claim, name):
+            return None
         if NOT_OBJECTS.search(re.sub(r"^my ", "", name)):
             return None
         self._may_change(voice)
@@ -1381,6 +1422,21 @@ class Assistant:
         if learned is None:
             return "I couldn't pick out what you're showing me. Hold it nearer the middle of the picture and say it again."
         return Reply(self.taught_sentence(name, learned[1]), learned[0])
+
+    def _is_a_claim(self, claim, name):
+        """"That's Maria's phone" says whose a thing is; "that's today's news" doesn't."""
+        owner = re.match(r"([^\W\d]+)'s (?=.)", name)
+        if re.search(r"\b(?!ring|string|clothing|\w*(?:ear|key)ring)\w{3,}ing$", name):
+            return False  # "that's Maria's phone ringing"
+        if not owner:
+            return True
+        owner = owner[1]
+        if owner in text.FAMILY or claim == "this":
+            return not re.fullmatch(r"today|yesterday|tomorrow|tonight|god|heaven|life|nature|world|(?:no|any|every|some)(?:body|one)|who|let|it|he|she|"
+                                    r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:week|month|year|morning|evening|night|season)", owner)
+        names = [*self.store.faces(), *(p[0] for p in self.store.people()), *(re.sub(r"'s? .*", "", n) for n in
+                 [*self.store.known(), *(r["name"] for r in self.store.objects()), *(i["name"] for i in self.store.stash_items())] if "'" in n)]
+        return any(text.same_exact(n, owner) for n in names) or bool(self.friends and self.friends.named(owner))
 
     def stored_name(self, name):
         """The name to file something under: the way it is spelled already, if it is known."""

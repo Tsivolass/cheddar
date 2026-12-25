@@ -19,6 +19,16 @@ _ITEMS_FIRST = re.compile(
 # "my passport is in the safe", but not "my phone is in trouble": the place needs an article.
 _IT_IS = re.compile(
     rf"^(?:(?:remember|note)(?:\s+that)?\s+(?:my|the|our)|my)\s+(?P<items>.+?)\s+(?:is|are)\s+{IN}\s+(?P<place>(?:the|my|our)\s+[a-z0-9][\w' -]*)$", re.I)
+# Said without "remember", it has to be a place where things are kept: not "my uncle is in the hospital".
+_STORAGE = re.compile(
+    r"\b(?:drawer|box|safe|shelf|shelve|bookshelf|closet|wardrobe|cupboard|cabinet|bag|backpack|rucksack|handbag|suitcase|purse|wallet|"
+    r"pocket|jacket|coat|desk|table|bed|nightstand|dresser|counter|car|trunk|boot|glovebox|glove compartment|garage|basement|attic|cellar|shed|"
+    r"kitchen|bathroom|bedroom|living room|hall|hallway|office|pantry|laundry|fridge|freezer|basket|bin|jar|tin|locker|container|toolbox|"
+    r"folder|binder|pouch|sofa|couch|chair|floor|windowsill|mattress|pillow|rack|crate|chest of drawers)s?$", re.I)
+_BEINGS = re.compile(
+    r"\b(?:mum|mom|dad|mother|father|parent|brother|sister|sibling|grandma|grandpa|grandmother|grandfather|uncle|aunt|cousin|niece|nephew|"
+    r"son|daughter|kid|child|children|baby|babie|toddler|wife|husband|partner|girlfriend|boyfriend|friend|roommate|flatmate|neighbour|neighbor|"
+    r"boss|colleague|teacher|doctor|family|guest|cat|dog|puppy|kitten|pet|bird|parrot|hamster|rabbit|head|mind|heart|life|hand|leg|foot|feet)s?$", re.I)
 _QUESTION = re.compile(
     r"^(?:where|what|what's|which|who|when|why|how|do|does|did|is|are|am|was|were|can|could|would|should|will|have|has)\b", re.I)
 
@@ -41,8 +51,14 @@ _NUMBER = "|".join(sorted((re.escape(k) for k in text.NUMBERS), key=len, reverse
 _QUANTITY = re.compile(rf"^(?:(?P<n>\d+)(?!\w)|(?P<w>{_NUMBER})\b|(?P<some>some|the|my|our)\b)\s*(?P<rest>.+)$", re.I)
 
 
-def parse(sentence):
-    """(place, raw item text) if this is a statement of inventory, else None."""
+def is_state(sentence):
+    """Does it say where something is ("my wallet is in the safe") rather than that something was added?"""
+    s = text.clean_speech(sentence).strip(" .!")
+    return not _PLACE_FIRST.match(s) and not _ITEMS_FIRST.match(s) and bool(_IT_IS.match(s))
+
+
+def parse(sentence, places=()):
+    """(place, raw item text) if this is a statement of inventory, else None. `places`: those I know already."""
     s = text.clean_speech(sentence).strip(" .!")
     if sentence.strip().endswith("?") or _QUESTION.match(s):
         return None
@@ -50,10 +66,17 @@ def parse(sentence):
     if not match:
         return None
     place = text.strip_article(match["place"]).strip().lower()
+    if match.re is _IT_IS:
+        place = re.sub(r" (?:again|(?:right )?now|today|i think|i guess|i believe|at the moment)$", "", place)
     if not place or place.split()[-1] in _NOT_PLACES or len(place.split()) > 6 or _CLOCK.match(place):
         return None
     if _NOT_THINGS.search(match["items"].strip(" ,")):
         return None
+    if match.re is _IT_IS:
+        said_so = not s.lower().startswith("my ")  # "remember that my ..."
+        if _BEINGS.search(match["items"].strip()) or not (
+                said_so or _STORAGE.search(place) or any(text.same_exact(p, place) for p in places)):
+            return None
     if match["prep"].lower() not in ("in", "inside", "at"):
         place = f"{match['prep'].lower()} the {place}"  # "under the plant" is not "in the plant"
     return place, match["items"].strip(" ,")
