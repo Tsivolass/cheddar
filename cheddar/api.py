@@ -289,7 +289,7 @@ def merge(app, data):
     if not isinstance(others, list) or not others or not all(isinstance(i, int) for i in others):
         raise Refused(400, "Pick at least two things that are really one.")
     keep = _thing(app, {"id": data.get("keep")})
-    (app.house.merge if app.house else app.store.merge_objects)(keep["id"], others)
+    _house(app).merge(keep["id"], others, bool(_switch(data, "one")))
     return {"text": f"Okay, that's one {keep['name']}."}
 
 

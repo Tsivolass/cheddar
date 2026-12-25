@@ -11,6 +11,7 @@ from .world import Taught
 
 SORTS = set(NAMES.values())
 SHOTS = 3          # pictures taken for "remember this"
+SAME_CROP = 0.93   # two pictures of one thing taken moments apart
 BETWEEN = 1.0      # seconds between them, so that there is time to turn the thing round
 
 
@@ -99,7 +100,9 @@ class House:
                 vector = watcher.look_like(frame, track.box)
                 # Something may have moved since the last look. Then the numbers from that look are the right ones.
                 if track.embedding is None or float(vector @ track.embedding) > 0.7:
-                    return vector, self.store.save_snapshot(watcher.picture(frame), track.box, track.name), track.box
+                    file = self.store.save_snapshot(watcher.picture(frame), track.box, track.name)
+                    self.store.attach_picture(file, object_id)
+                    return vector, file, track.box
         if row is None or row["embedding"] is None:
             return None
         picture = row["snapshot"] and self.store.picture(row["snapshot"])
@@ -111,22 +114,37 @@ class House:
         row = self.store.object(object_id)
         if row is None:
             return False
+        live = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == object_id), None)
+        since = live.first if live else 0.0
         example = self._example(object_id)
         if example:
             self._learn(name, *example, one, category)
+            self._refile(object_id, example[0], name, since)
         elif one is not None or category is not None:
             self.store.describe(name, category, one)
+        particular = name in self.store.known() and bool(self.store.known()[name]["one"])
         with self._all_locks():
-            for w in self.watchers:
-                for track in w.world.confirmed():
-                    if track.object_id == object_id:
-                        track.taught, track.likeness = name if example else "", 1.0
-                        track.one = bool(self.store.known()[name]["one"]) if name in self.store.known() else False
-            self.store.rename_object(object_id, name)
-            if name in self.store.known() and self.store.known()[name]["one"]:
+            track = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == object_id), None)
+            was = self.store.known().get(row["name"])
+            if track and row["name"] != name and was and was["one"] and self.store.examples(row["name"]):
+                # A lookalike: the real one is still known, and what happened to it before still happened to it.
+                object_id = track.object_id = self.store.split_object(object_id, track.first, name)
+            else:
+                self.store.rename_object(object_id, name)
+            if track:
+                track.taught, track.likeness, track.one = name if example else "", 1.0, particular
+            if particular:
                 self._only_one(object_id, name)
         self._spread()
         return True
+
+    def _refile(self, object_id, vector, name, since=0.0):
+        """If this very thing was used as an example under another name before, that was the mistake."""
+        own = {p["file"] for p in self.store.pictures(object_id) if p["at"] >= since}
+        for e in self.store.examples():
+            if e["name"] != name and e["picture"] in own:
+                if float(self.store.embedding(self.store.example(e["id"])) @ vector) >= SAME_CROP:
+                    self.store.move_example(e["id"], name)
 
     def _only_one(self, object_id, name):
         """There is one "blue mug", and the user just pointed at it."""
@@ -145,11 +163,12 @@ class House:
         example = self._example(object_id)
         if example:
             self._learn(NOT_A_THING, *example)
+            self._refile(object_id, example[0], NOT_A_THING)
         self.forget_object(object_id)
         self._spread()
 
-    def merge(self, keep, others):
-        """These records are all the same thing."""
+    def merge(self, keep, others, only_one=False):
+        """These records are all the same thing. `only_one`: and there is no other of its name."""
         others = [i for i in others if i != keep]
         with self._all_locks():
             for w in self.watchers:
@@ -160,6 +179,9 @@ class House:
                 if mine:
                     mine[0].object_id = keep
             self.store.merge_objects(keep, others)
+            row = self.store.object(keep)
+            if only_one and row:
+                self.store.describe(row["name"], one=True)
 
     def rename(self, old, new):
         with self._all_locks():

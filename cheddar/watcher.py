@@ -301,14 +301,20 @@ class Watcher:
 
     def _seen_before(self, track):
         """The stored object this most likely is, if it is one we already know."""
+        settings = self.store.known().get(track.name)
+        only_one = settings is not None and bool(settings["one"])  # "I only have one necklace"
+        if only_one:
+            missing = next((t for t in self.world.confirmed() if t.name == track.name and t.misses), None)
+            if missing:  # not where it was, and here it is
+                self.world.tracks.remove(missing)
+                return missing.object_id
         in_use = {t.object_id for t in self.world.confirmed()}
         alike = []
         for row in self.store.objects():
             if row["id"] in in_use or in_view(row) and row["room"] != self.room:
                 continue
-            if track.taught and track.one:
-                if text.same_exact(row["name"], track.taught):
-                    return row["id"]
+            if only_one and text.same_exact(row["name"], track.name):
+                return row["id"]
             if row["source"] == "told" and text.same_exact(row["name"], track.name):
                 return row["id"]  # "remember my keys" and now here they are
             vector = self.store.embedding(row)
@@ -377,6 +383,8 @@ class Watcher:
         `frame` and `box` say where the example came from, if it was in this room just now."""
         with self.lock:
             self.taught = taught
+            for track in self.world.tracks:
+                track.ignored = False  # what was ignored gets another chance; if it still looks like nothing, that lasts one look
             for track in self.world.confirmed():
                 if frame is not None and iou(track.box, box) > 0.3:
                     track.embedding = self.look_like(frame, track.box)

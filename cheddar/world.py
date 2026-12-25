@@ -305,7 +305,7 @@ class Taught:
             return Match()
         close = [n for score, n in scores if best - score < TAUGHT_LEAD]
         if len(close) == 1:
-            return Match(name, best, self.one[name], name == NOT_A_THING)
+            return Match(name, best, self.one[name] and name != NOT_A_THING, name == NOT_A_THING)
         # Can't tell which of your vapes it is, but it is certainly one of them.
         shared = {self.category.get(n) for n in close}
         if len(shared) == 1 and (category := shared.pop()):

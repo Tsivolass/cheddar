@@ -736,11 +736,12 @@ class Assistant:
             return f"I know {text.join(sorted({your(r['name']) for r in rows}))} as different things. You can join them on the Memory page."
         self._may_change(voice)
         if len(rows) == 1:
+            self.store.describe(rows[0]["name"], one=True)
             return f"That's what I have too. {self._seen_sentence(rows[0])}"
         rows.sort(key=lambda r: (not r["visible"], -r["last_seen"]))
         others = [r["id"] for r in rows[1:]]
         if self.house:
-            self.house.merge(rows[0]["id"], others)
+            self.house.merge(rows[0]["id"], others, only_one=True)
         else:
             self.store.merge_objects(rows[0]["id"], others)
         return f"Okay. I had counted {len(rows)}, and I've joined them into one. {self._seen_sentence(self.store.object(rows[0]['id']))}"
