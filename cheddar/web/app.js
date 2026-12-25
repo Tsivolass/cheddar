@@ -1,9 +1,7 @@
 "use strict";
-let after = 0, ghost = false, browserCamera = false;
+let after = 0, ghost = false;
 let state = null;    // the last answer of /api/state
-let room = null;     // the room on show
-let device = null;   // {stream, video, context, timer} while this device's camera and microphone are in use
-let speaking = false;
+let camera = null;   // the name of the camera on show, or null while all of them are
 
 // ---- conversation -----------------------------------------------------------
 
@@ -25,7 +23,8 @@ async function say(text) {
   } catch (error) {
     addLine({ text: error.message });
   }
-  refresh();
+  await refreshing;  // that one may have been asked before this was said
+  await refresh();
 }
 
 $("ask").onsubmit = (event) => {
@@ -35,7 +34,11 @@ $("ask").onsubmit = (event) => {
   $("words").value = "";
   say(words);
 };
-$("ghost").onclick = () => say(ghost ? "ghost mode off" : "ghost mode on");
+$("ghost").onclick = async () => {
+  $("ghost").disabled = true;
+  await say(ghost ? "ghost mode off" : "ghost mode on");
+  $("ghost").disabled = false;
+};
 
 // ---- talking to the PC's microphone ----------------------------------------------
 
@@ -59,10 +62,9 @@ function showVoice(voice) {
 
 // ---- what Cheddar knows ---------------------------------------------------------
 
-let refreshing = false;
-async function refresh() {
-  if (refreshing) return;
-  refreshing = true;
+let refreshing = null;
+const refresh = () => (refreshing ||= fetchState().finally(() => { refreshing = null; }));
+async function fetchState() {
   try {
     const answer = await call("/api/state?after=" + after);
     for (const entry of answer.lines) {
@@ -74,26 +76,30 @@ async function refresh() {
   } catch (error) {
     setText($("status"), error.message);
   }
-  refreshing = false;
 }
 
 function show() {
-  if (ghost && !state.ghost && device) startCamera();
-  if (!ghost && state.ghost && device) stopCamera();
   ghost = state.ghost;
-  browserCamera = state.rooms.some((r) => r.browser);
   $("ghost").setAttribute("aria-pressed", ghost);
-  $("device").hidden = !navigator.mediaDevices;
+  $("device").hidden = !state.can_join;
   setText($("status"), statusWords());
-  if (!state.rooms.some((r) => r.name === room)) showRoom(state.rooms.length ? state.rooms[0].name : null);
-  showRooms();
+  const { cameras } = state, there = cameras.some((c) => c.name === camera);
+  if (cameras.length < 2 && !there) showCamera(cameras.length ? cameras[0].name : null);
+  else if (camera && !there) showCamera(null);
+  showCameras();
   if (ghost && mode) thaw();
-  $("capture").disabled = ghost || !state.rooms.some((r) => r.camera === "working");
+  $("capture").disabled = ghost || !cameras.some(works);
   $("draw").disabled = !canFreeze();
+  $("draw").hidden = !camera;
+  $("angles").hidden = cameras.length < 2;
+  $("angles").disabled = ghost || !cameras.some(works);
   $("later").hidden = !state.captures;
   setText($("later"), `${state.captures} to name`);
+  $("unsure").hidden = !state.doubts;
+  setText($("unsure"), `${state.doubts} I'm not sure about`);
   setText($("hint"), mode === "draw" ? "Drag a box around the thing. Pull the corners to adjust it."
     : ghost ? "Ghost mode is on, so I'm not watching or saving anything."
+    : wall() ? "Choose a camera to see it large, and to teach or change what is in it."
     : canFreeze() ? (matchMedia("(pointer: coarse)").matches ? "Tap something I recognise to change it."
       : "Drag a box around something to teach it to me. Right-click something I recognise to change it.") : "");
   showVoice(state.voice);
@@ -104,31 +110,76 @@ function show() {
 function statusWords() {
   if (ghost) return "Ghost mode: not watching or recording";
   if (state.problem) return "Problem: " + state.problem;
-  if (!state.rooms.length) return "No camera";
-  const several = state.rooms.length > 1;
-  const broken = state.rooms.filter((r) => r.camera !== "working");
-  if (broken.length) return broken.map((r) => (several ? sentence(r.name) + " camera: " : "Camera: ") + r.camera).join(". ");
-  if (state.rooms.every((r) => r.dark)) return "Too dark to see much";
-  const people = state.rooms.reduce((sum, r) => sum + r.people, 0);
-  return "Watching" + (several ? ` ${state.rooms.length} rooms` : "") + (people === 1 ? ", someone is here" : people ? `, ${people} people here` : "");
+  const { cameras, rooms } = state;
+  if (!cameras.length) return "No camera";
+  const broken = cameras.filter((c) => !works(c));
+  if (broken.length > 1) return `${broken.length} of ${cameras.length} cameras have no picture`;
+  if (broken.length) return (cameras.length > 1 ? sentence(broken[0].name) + ": " : "Camera: ") + broken[0].status;
+  if (cameras.every((c) => c.dark)) return "Too dark to see much";
+  const people = rooms.reduce((sum, r) => sum + r.people, 0);
+  return "Watching" + (rooms.length > 1 ? ` ${rooms.length} rooms` : cameras.length > 1 ? ` with ${cameras.length} cameras` : "") + (people === 1 ? ", someone is here" : people ? `, ${people} people here` : "");
 }
 
-function showRooms() {
-  $("rooms").hidden = state.rooms.length < 2;
-  keyed($("rooms"), state.rooms, (r) => r.name, (r) => button("", () => showRoom(r.name)), (node, r) => {
-    node.setAttribute("aria-pressed", r.name === room);
-    setText(node, sentence(r.name) + (ghost || r.camera === "working" ? (r.dark && !ghost ? " (dark)" : "") : " (no picture)"));
+// ---- the cameras ------------------------------------------------------------------
+
+const works = (c) => c.status === "working";
+const wall = () => Boolean(state) && !camera && state.cameras.length > 1;
+/** Every camera, room by room. */
+const inOrder = () => state.rooms.flatMap((r) => state.cameras.filter((c) => c.room === r.name));
+
+function showCameras() {
+  const several = state.cameras.length > 1;
+  $("no-cameras").hidden = state.cameras.length > 0;
+  $("cameras").hidden = !several;
+  $("wall").hidden = !wall();
+  $("frame").hidden = !camera;
+  if (camera && !$("stream").getAttribute("src")) $("stream").src = "/stream" + cameraQuery();
+  keyed($("cameras"), several ? [{ name: null }, ...inOrder()] : [], (c) => c.name ?? "", (c) => button("", () => showCamera(c.name)), (node, c) => {
+    node.setAttribute("aria-pressed", c.name === camera);
+    setText(node, c.name === null ? "All cameras" : sentence(c.name));
+  });
+  keyed($("wall"), wall() ? inOrder() : [], (c) => c.name, (c) => {
+    const node = el("button", { type: "button", className: "tile", onclick: () => showCamera(c.name) },
+      el("img", { alt: "", draggable: false }), el("span", { className: "nothing", hidden: true }), el("span", { className: "caption" }, el("strong"), el("span")));
+    keepFresh(node);
+    return node;
+  }, (node, c) => {
+    const [, nothing, caption] = node.children;
+    nothing.hidden = works(c) && !ghost;
+    setText(nothing, ghost ? "Not watching" : works(c) ? "" : sentence(c.status));
+    setText(caption.firstChild, sentence(c.name));
+    setText(caption.lastChild, (c.name === c.room ? "" : c.room) + (c.dark && !ghost ? " (dark)" : ""));
+    node.setAttribute("aria-label", `Show ${c.name}, in the ${c.room}`);
   });
 }
 
-const roomQuery = () => (room ? "?room=" + encodeURIComponent(room) : "?");
-function showRoom(name) {
-  if (name === room) return;
+/** Ask for a tile's next picture when the last one has come. A browser allows only six streams at once, so these aren't. */
+function keepFresh(node) {
+  const next = async () => {
+    if (!node.isConnected) return;
+    if (document.hidden || ghost || !works(node.item)) return setTimeout(next, 700);
+    // Loaded apart and then swapped, so that the tile never goes blank in between.
+    const image = el("img", { alt: "", draggable: false, src: `/view?camera=${encodeURIComponent(node.item.name)}&${Date.now()}` });
+    try {
+      await image.decode();
+      node.firstChild.replaceWith(image);
+      setTimeout(next, 200);
+    } catch {
+      setTimeout(next, 1500);
+    }
+  };
+  setTimeout(next);
+}
+
+const cameraQuery = () => (camera ? "?camera=" + encodeURIComponent(camera) : "?");
+function showCamera(name) {
+  if (name === camera) return;
   thaw();
-  room = name;
-  $("stream").src = "/stream" + roomQuery();
-  $("stream").alt = room ? `Live picture of the ${room}` : "Live picture from the camera";
-  if (state) showRooms();
+  camera = name;
+  if (camera) $("stream").src = "/stream" + cameraQuery();
+  else $("stream").removeAttribute("src");  // or it would go on arriving
+  $("stream").alt = camera ? `Live picture from the ${camera} camera` : "";
+  if (state) show();
 }
 
 const seen = (thing) => (thing.told ? "Not seen yet" : thing.visible ? (state.rooms.length > 1 ? `${sentence(thing.room)}, ${thing.place}` : thing.place)
@@ -191,20 +242,20 @@ refresh();
 // Leave room below a tall picture for the name form.
 $("stream").onload = () => { $("frame").style.maxWidth = `calc(62vh * ${$("stream").naturalWidth / $("stream").naturalHeight})`; };
 // The picture stops for good if the connection drops, so ask for it again.
-$("stream").onerror = () => setTimeout(() => { $("stream").src = "/stream" + roomQuery() + "&" + Date.now(); }, 2000);
+$("stream").onerror = () => setTimeout(() => { if (camera) $("stream").src = "/stream" + cameraQuery() + "&" + Date.now(); }, 2000);
 
 // ---- pointing at the picture ----------------------------------------------------------
 // While somebody decides, the picture stands still, so that a box means what they saw.
 
 let mode = null;      // null, "menu" or "draw"
-let frozen = null;    // {still, room, boxes}
+let frozen = null;    // {still, camera, others, boxes}
 let freezing = null;  // the promise of it
 let fields = null;    // the name form, while drawing
 
-const canFreeze = () => !ghost && Boolean(state && state.rooms.some((r) => r.name === room && r.camera === "working"));
+const canFreeze = () => !ghost && Boolean(state && state.cameras.some((c) => c.name === camera && works(c)));
 
 async function lookNow() {
-  return call("/api/live" + roomQuery());
+  return call("/api/live" + cameraQuery());
 }
 async function standStill(live) {
   frozen = live;
@@ -261,6 +312,7 @@ async function startDrawing({ name = "", box = null, first = "name" } = {}) {
     if (mode !== "draw" || freezing !== mine) return;
     fields = nameFields(memory, { name });
     $("teach-fields").replaceChildren(fields.element);
+    $("teach-others").hidden = !frozen.others.length;
     show();
     if (!drawing.box || drawing.dragging) return;
     $("teach").hidden = false;
@@ -281,18 +333,33 @@ $("teach").onsubmit = async (event) => {
   if (!drawing.box || !frozen) return;
   const go = event.submitter;
   if (go) go.disabled = true;
-  if (await attempt(() => call("/api/teach", { ...fields.read(), box: drawing.box, still: frozen.still, room: frozen.room }))) thaw();
+  if (await attempt(() => call("/api/teach", { ...fields.read(), box: drawing.box, still: frozen.still }))) thaw();
   if (go) go.disabled = false;
   changed();
+};
+$("teach-others").onclick = async () => {
+  if (!drawing.box || !frozen) return;
+  const from = { still: frozen.still, box: drawing.box, others: frozen.others.map((o) => o.still) };
+  if (await anglesDialog({ ...fields.read(), from })) { thaw(); changed(); }
+};
+$("angles").onclick = async () => {
+  if (await anglesDialog({ camera })) changed();
 };
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && mode === "draw" && !busy()) { thaw(); show(); }
 });
 
 async function addExample(thing) {
-  showRoom(thing.room);
   try {
-    const live = await lookNow(), found = live.boxes.find((b) => b.id === thing.id);
+    let live = null, found = null;
+    for (const c of state.cameras.filter((c) => c.room === thing.room && works(c))) {  // the camera that sees it
+      const look = await call("/api/live?camera=" + encodeURIComponent(c.name));
+      live ||= look;
+      found = look.boxes.find((b) => b.id === thing.id);
+      if (found) { live = look; break; }
+    }
+    if (!live) throw new Error("I need a working camera for that.");
+    showCamera(live.camera);
     await standStill(live);
     await startDrawing({ name: thing.name, box: found ? found.box : [0.4, 0.35, 0.6, 0.65] });
     $("frame").scrollIntoView({ block: "nearest" });
@@ -324,6 +391,10 @@ async function pointAt(event, offer) {
       const picture = cutOut(hit.box);
       title = hit.name;
       items = [...thingItems(thing, { changed: () => changed(), image: () => picture, example: () => startDrawing({ name: hit.name, box: hit.box }) }), draw]
+        .concat(hit.cameras > 1 ? [{ text: "This is another one than the other cameras see", run: async () => {
+          if (await attempt(() => call("/api/separate", { id: hit.id, camera: live.camera }))) changed();
+          thaw();
+        } }] : [])
         .map((item) => item && item !== draw && item.text !== "Add another example" ? { ...item, run: async () => { await item.run(); thaw(); } } : item);
     } else if (hit && hit.name === "person") {
       title = "Somebody";
@@ -356,103 +427,4 @@ $("capture").onclick = async () => {
   $("capture").disabled = true;
   await attempt(() => call("/api/capture", {}));
   setTimeout(refresh, 300);
-};
-
-// ---- this device's camera and microphone ------------------------------------------------
-
-async function startCamera() {
-  if (!browserCamera || device.camera) return;
-  try {
-    device.camera = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: "environment" } });
-  } catch (error) {
-    return addLine({ text: "I can't use this device's camera: " + error.message });
-  }
-  const video = document.createElement("video"), canvas = document.createElement("canvas");
-  video.muted = video.playsInline = true;
-  video.srcObject = device.camera;
-  await video.play();
-  const mine = device.camera;
-  const send = async () => {
-    if (!device || device.camera !== mine) return;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    const picture = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
-    try {
-      if (picture) await post("/api/frame", picture);
-    } catch { /* Cheddar is restarting; keep trying */ }
-    setTimeout(send, 200);
-  };
-  send();
-}
-
-function stopCamera() {
-  device.camera?.getTracks().forEach((track) => track.stop());
-  device.camera = null;
-}
-
-async function startMicrophone() {
-  const microphone = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const context = new AudioContext();
-  await context.audioWorklet.addModule("/recorder.js");
-  const recorder = new AudioWorkletNode(context, "recorder", { numberOfOutputs: 0 });
-  recorder.port.onmessage = ({ data }) => sendSound(speaking ? new Int16Array(0) : data, context.sampleRate);
-  context.createMediaStreamSource(microphone).connect(recorder);
-  Object.assign(device, { microphone, context });
-}
-
-let sending = Promise.resolve();
-function sendSound(samples, rate) {
-  // One at a time, so blocks arrive in the order they were spoken.
-  sending = sending.then(async () => {
-    try {
-      const response = await post("/api/audio", samples, { "X-Rate": String(rate) });
-      if (response.ok) (await response.json()).say.forEach(play);
-    } catch { /* Cheddar is restarting; keep trying */ }
-  });
-}
-
-let playing = Promise.resolve();
-function play(id) {
-  speaking = true;
-  playing = playing.then(async () => {
-    try {
-      const response = await fetch("/api/speech/" + id);
-      const sound = await device.context.decodeAudioData(await response.arrayBuffer());
-      const source = device.context.createBufferSource();
-      source.buffer = sound;
-      source.connect(device.context.destination);
-      source.start();
-      await new Promise((done) => {
-        source.onended = done;
-        setTimeout(done, sound.duration * 1000 + 1500); // never stay deaf if the browser forgets to say so
-      });
-    } catch { /* the device was switched off, or the sound has expired */ }
-  });
-  const mine = playing;
-  mine.then(() => setTimeout(() => { if (mine === playing) speaking = false; }, 250));
-}
-
-$("device").onclick = async () => {
-  if (device) {
-    stopCamera();
-    device.microphone?.getTracks().forEach((track) => track.stop());
-    device.context?.close();
-    device = null;
-    $("device").textContent = "Use this device";
-    $("device").setAttribute("aria-pressed", "false");
-    return;
-  }
-  device = {};
-  $("device").textContent = "Stop using this device";
-  $("device").setAttribute("aria-pressed", "true");
-  if (!ghost) startCamera();
-  try {
-    await startMicrophone();
-    addLine({ text: "I'm listening. Say: hey Cheddar, then your question." });
-  } catch (error) {
-    addLine({ text: "I can't use this device's microphone: " + error.message });
-  }
 };

@@ -2,9 +2,10 @@
 let memory = null;     // the last answer of /api/memory
 let thing = null;      // the thing in the detail view, from /api/thing
 let ghost = false;
+let doubts = [];       // things whose name I'm not sure of
 let picked = null;     // a Set of ids while selecting several
 
-const TABS = ["things", "taught", "later", "drawers", "ignored"];
+const TABS = ["things", "unsure", "taught", "later", "drawers", "ignored"];
 const where = () => {
   const [, tab, value] = location.hash.match(/^#(\w+)(?:=(.*))?$/) || [];
   return { tab: tab || "things", value: decodeURIComponent(value || "") };
@@ -13,8 +14,9 @@ const where = () => {
 // ---- loading and moving around -------------------------------------------------------
 
 async function load() {
-  const [state, answer] = await Promise.all([call("/api/state?after=999999999"), call("/api/memory")]);
+  const [state, answer, unsure] = await Promise.all([call("/api/state?after=999999999"), call("/api/memory"), call("/api/doubts")]);
   ghost = state.ghost;
+  doubts = unsure.doubts;
   memory = answer;
 }
 
@@ -36,12 +38,13 @@ async function show() {
     const name = link.hash.slice(1), here = name === tab || name === "things" && !TABS.includes(tab);
     if (here) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
+    if (name === "unsure") setText(link, "Not sure" + (doubts.length ? ` (${doubts.length})` : ""));
     if (name === "later") setText(link, "To name later" + (memory.captures.length ? ` (${memory.captures.length})` : ""));
   });
   if (tab === "thing") thing = await call("/api/thing?id=" + encodeURIComponent(value));
   const view = tab === "thing" ? "thing" : TABS.includes(tab) ? tab : "things";
   for (const name of [...TABS, "thing"]) $(name + "-view").hidden = name !== view;
-  ({ things: showThings, thing: showThing, taught: showTaught, later: showLater, drawers: showDrawers, ignored: showIgnored })[view]();
+  ({ things: showThings, unsure: showUnsure, thing: showThing, taught: showTaught, later: showLater, drawers: showDrawers, ignored: showIgnored })[view]();
 }
 
 async function go() {
@@ -262,11 +265,11 @@ async function deletePicture(p) {
 
 /** Choose from every picture of things with this name, or take one now. */
 async function moreExamples({ name, category }) {
-  const rooms = memory.rooms.map((room) => ({ label: `${sentence(room)}, now`, room }));
+  const cameras = memory.cameras.map((camera) => ({ label: `${sentence(camera)}, now`, camera }));
   try {
     const known = await Promise.all(memory.things.filter((t) => t.name === name).slice(0, 5).map((t) => call("/api/thing?id=" + t.id)));
     const pictures = known.flatMap((t) => t.pictures.map((p) => ({ label: p.when, file: p.file, box: p.box })));
-    if (await teachDialog(memory, { title: `Teach another example of ${name}`, sources: [...pictures, ...rooms], name, category })) reload();
+    if (await teachDialog(memory, { title: `Teach another example of ${name}`, sources: [...pictures, ...cameras], name, category })) reload();
   } catch (error) {
     notice(error.message);
   }
@@ -332,6 +335,65 @@ function showTaught() {
       setText(entry.lastChild, t.examples.length < 3 ? advice(t.examples.length) : "");
     }));
   $("no-names").hidden = memory.taught.length > 0;
+  $("borrowed-box").hidden = !memory.borrowed.length;
+  keyed($("borrowed"), memory.borrowed, (t) => t.name, (t) => {
+    const node = el("article", { className: "taught" }, el("div", { className: "row" }, el("h3", {}, t.name), el("span", { className: "hint" }),
+      button("Edit", () => editName({ ...node.item, private: false, examples: [] })), button("Forget", () => forgetName({ ...node.item, examples: [] }), { className: "danger" })),
+    el("ul", { className: "examples" }));
+    return node;
+  }, (node, t) => {
+    setText(node.firstChild.children[1], `from ${t.from}, ${count(t.looks, "picture")}`);
+    keyed(node.lastChild, t.pictures.slice(0, 12), (file) => file, (file) => el("li", {}, thumbnail(file, null, `Picture of ${t.name}`)));
+  });
+}
+
+// ---- what gets mixed up --------------------------------------------------------------------------
+
+$("check").onclick = async () => {
+  $("check").disabled = true;
+  try {
+    const { names } = await call("/api/mixups");
+    const face = (name, file) => el("span", { className: "face" }, file ? el("img", { src: picturePath(file, "clean"), alt: "" }) : null, el("span", {}, name));
+    const pairs = [], done = new Set();
+    for (const n of names) {
+      for (const other of n.mixed) {
+        const pair = [n.name, other.name].sort().join("\n");
+        if (!done.has(pair)) pairs.push([n, other]);
+        done.add(pair);
+      }
+    }
+    const weak = names.filter((n) => n.looks > 1 && n.missed), few = names.filter((n) => n.looks < 3);
+    $("mixups").replaceChildren(
+      el("p", {}, !names.length ? "Nothing taught yet." : pairs.length ? "These look alike to me. More pictures of each, from more sides, help me tell them apart."
+        : "No two names look alike to me."),
+      el("ul", { className: "pairs" }, pairs.map(([a, b]) => el("li", {}, face(a.name, a.picture), el("span", { className: "hint" }, "and"), face(b.name, b.picture),
+        [a.name, b.name].map((name) => memory.taught.some((t) => t.name === name) && button(`Teach ${name}`, () => moreExamples(memory.taught.find((t) => t.name === name)), { className: "small" }))))),
+      ...weak.map((n) => el("p", { className: "hint" }, `${sentence(n.name)}: I would miss ${n.missed} of its ${n.looks} pictures if I hadn't learned that exact one. Pictures from more sides help.`)),
+      few.length ? el("p", { className: "hint" }, `Fewer than 3 pictures: ${few.map((n) => n.name).join(", ")}.`) : "");
+  } catch (error) {
+    notice(error.message);
+  }
+  $("check").disabled = false;
+};
+
+// ---- not sure --------------------------------------------------------------------------------------
+
+function showUnsure() {
+  $("no-unsure").hidden = doubts.length > 0;
+  keyed($("unsure"), doubts, (d) => d.id + d.guess + d.other, (d) => {
+    const settle = (name) => async () => {
+      if (await attempt(() => call("/api/doubt", name ? { id: d.id, name } : { id: d.id }))) reload();
+    };
+    const names = [...new Set([d.guess, d.other, d.name].filter(Boolean))];
+    return el("li", { className: "card" }, el("span", { className: "thumb" }, el("img", { src: picturePath(d.snapshot, "crop"), alt: "", loading: "lazy" })),
+      el("strong", {}, `Is this ${/^\S+('s|s')\s/.test(d.guess) ? "" : "the "}${d.guess}?`), el("span", { className: "hint" }, sentence(lastPlace(d))),
+      el("div", { className: "row" }, names.map((name) => button(name === d.guess ? `Yes, ${name}` : `No, ${name}`, settle(name))),
+        button("Something else", async () => {
+          try {
+            if (await editThing(d, { image: cropImage(d) })) reload();
+          } catch (error) { notice(error.message); }
+        }), button("Skip", settle(null))));
+  });
 }
 
 async function editName(t) {

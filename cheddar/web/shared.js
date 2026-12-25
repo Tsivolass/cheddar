@@ -352,7 +352,7 @@ const forgetThing = (thing) => confirmFirst(`Forget ${the(thing.name)}?`,
   "Its history and every picture of it are deleted. What you taught me about the name stays.", "Forget it",
   async () => { notice((await call("/api/forget", { id: thing.id })).text); });
 
-/** Teach from a kept picture or from a camera. sources: [{label, file, box}] or [{label, room}]. */
+/** Teach from a kept picture or from a camera. sources: [{label, file, box}] or [{label, camera}]. */
 async function teachDialog(memory, { title, sources, name = "", category = "", one = null }) {
   let source = null, still = null, saved = 0;
   const image = el("img", { alt: "The picture to draw on", draggable: false });
@@ -365,12 +365,12 @@ async function teachDialog(memory, { title, sources, name = "", category = "", o
     still = null;
     draw.set(null);
     [...strip.children].forEach((node, i) => node.setAttribute("aria-pressed", sources[i] === next));
-    if (!next.room) {
+    if (!next.camera) {
       image.src = picturePath(next.file, "clean");
       return draw.set(next.box);
     }
     try {
-      const live = await call("/api/live?room=" + encodeURIComponent(next.room));
+      const live = await call("/api/live?camera=" + encodeURIComponent(next.camera));
       if (source !== next) return;
       still = live.still;
       image.src = "/api/still/" + live.still;
@@ -387,12 +387,66 @@ async function teachDialog(memory, { title, sources, name = "", category = "", o
     body: [strip, frame, progress, fields.element],
     run: async () => {
       if (!draw.box) throw new Error("Drag a box around the thing first.");
-      const answer = await call("/api/teach", { box: draw.box, ...fields.read(), ...(source.file ? { file: source.file } : { still, room: source.room }) });
+      const answer = await call("/api/teach", { box: draw.box, ...fields.read(), ...(source.file ? { file: source.file } : { still }) });
       saved += 1;
       notice(answer.text);
       if (sources.length < 2) return;
       progress.textContent = `Saved. That makes ${count(answer.examples, "picture")} of ${answer.name}. Pick another picture, or press Done.`;
       draw.set(null);
+      return "stay";
+    } });
+  return saved > 0;
+}
+
+/** Teach one thing from all cameras of a room at the same moment. `from`: {still, box, others}, if it was marked in one of them. */
+async function anglesDialog({ name = "", category = "", one = null, from = null, camera = null }) {
+  let memory;
+  try {
+    memory = await call("/api/memory");
+  } catch (error) {
+    notice(error.message);
+    return false;
+  }
+  let saved = 0, looking = false;
+  const fields = nameFields(memory, { name, category, one }), list = el("ul", { className: "angles" });
+  const progress = el("p", { className: "hint", role: "status" });
+  const again = button("New pictures", () => look({ camera }));
+  const make = (view) => {
+    const tick = el("input", { type: "checkbox", checked: view.sure });
+    const words = el("span", {}, view.sure ? "" : view.box ? "Is this it? Tick it if so." : "Drag a box around it if you can see it.");
+    const frame = el("div", { className: "drawing" }, el("img", { src: "/api/still/" + view.still, alt: `Picture from the ${view.camera} camera`, draggable: false }));
+    const draw = drawable(frame, { ondone: (box) => { tick.checked = Boolean(box); setText(words, ""); } });
+    draw.set(view.box);
+    return Object.assign(el("li", {}, el("label", { className: "switch" }, tick, el("strong", {}, sentence(view.camera)), words), frame),
+      { read: () => tick.checked && { still: view.still, box: draw.box, camera: view.camera } });
+  };
+  const look = async (request) => {
+    if (looking) return;
+    looking = again.disabled = true;
+    setText(progress, "Looking");
+    try {
+      const { views } = await call("/api/angles", request);
+      list.replaceChildren(...views.map(make));
+      setText(progress, "Check the boxes. Only the ticked pictures are learned.");
+    } catch (error) {
+      setText(progress, error.message);
+    }
+    looking = again.disabled = false;
+  };
+  look(from || { camera });
+  await openDialog({ title: "Teach from all angles", wide: true, submit: "Teach", cancel: "Done",
+    body: [el("p", { className: "hint" }, "Hold the thing where all cameras can see it. Turn it a little, take new pictures, and teach it again: every side helps."),
+      list, el("div", { className: "row" }, again, progress), fields.element],
+    run: async () => {
+      const views = [...list.children].map((node) => node.read()).filter(Boolean);
+      if (looking || !views.length) throw new Error("Tick at least one picture.");
+      const empty = views.find((v) => !v.box);
+      if (empty) throw new Error(`Drag a box around the thing in the picture from ${empty.camera}, or untick it.`);
+      const answer = await call("/api/teach", { ...fields.read(), views });
+      saved += 1;
+      list.replaceChildren();
+      setText(progress, `Saved. That makes ${count(answer.examples, "picture")} of ${answer.name}. Turn it and press New pictures, or press Done.`);
+      again.focus();
       return "stay";
     } });
   return saved > 0;

@@ -15,7 +15,7 @@
 <div class="page">
   <p id="ghost-note" class="note" hidden>Ghost mode is on. You can look through everything here, but nothing can be saved or changed until it's off.</p>
   <nav id="tabs" class="tabs" aria-label="Memory">
-    <a href="#things">Things</a><a href="#taught">Taught names</a><a href="#later">To name later</a><a href="#drawers">Drawers and boxes</a><a href="#ignored">Ignored</a>
+    <a href="#things">Things</a><a href="#unsure">Not sure</a><a href="#taught">Taught names</a><a href="#later">To name later</a><a href="#drawers">Drawers and boxes</a><a href="#ignored">Ignored</a>
   </nav>
   <p id="loading" class="hint">Getting everything I remember</p>
 
@@ -60,10 +60,19 @@
     <ol id="history"></ol>
   </section>
 
+  <section id="unsure-view" hidden>
+    <p class="hint">Things that look like something you taught me, but not clearly enough to say so. Your answer also teaches me.</p>
+    <ul id="unsure" class="cards"></ul>
+    <p id="no-unsure" class="hint" hidden>Nothing to ask you.</p>
+  </section>
+
   <section id="taught-view" hidden>
     <p class="hint">The names you taught me, with the pictures I recognise them by. Remove a bad picture, or move it to the right name.</p>
+    <div class="row"><button type="button" id="check">Check for mix-ups</button></div>
+    <div id="mixups" role="status"></div>
     <div id="names"></div>
     <p id="no-names" class="hint" hidden>Nothing taught yet. On the Home page, drag a box around something and give it a name.</p>
+    <div id="borrowed-box" hidden><h2>Learned from other Cheddars</h2><div id="borrowed"></div></div>
   </section>
 
   <section id="later-view" hidden>

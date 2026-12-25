@@ -8,7 +8,7 @@ import pytest
 from cheddar import api, server
 
 WEB = resources.files("cheddar").joinpath("web")
-PAGES = {"index": "app", "memory": "memory", "settings": "settings"}
+PAGES = {"index": "app", "memory": "memory", "settings": "settings", "camera": "camera"}
 SERVED = {*api.READS, *api.WRITES, "/api/state", "/api/say", "/api/frame", "/api/audio", "/api/still/", "/api/speech/"}
 
 
@@ -32,12 +32,12 @@ def test_scripts_only_look_for_what_is_on_their_page(page, script):
 
 
 def test_names_from_elsewhere_never_become_markup():
-    for name in ("app.js", "shared.js", "memory.js", "settings.js"):
+    for name in ("app.js", "shared.js", "memory.js", "settings.js", "camera.js"):
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", source(name)), name
 
 
 def test_everything_the_pages_ask_for_exists():
     used = set()
-    for name in ("app.js", "shared.js", "memory.js", "settings.js"):
+    for name in ("app.js", "shared.js", "memory.js", "settings.js", "camera.js"):
         used |= set(re.findall(r'"(/api/[a-z/]+)', source(name)))
     assert used <= SERVED

@@ -158,8 +158,8 @@ def angles(app, data):
         views = house.views(found[0][0], {w: frame for w, frame in found}, _box(data))
         numbers = {w: s for (w, _), s in zip(found, stills)}
     else:
-        first = house.in_front_of()
-        if first is None:
+        first = house.camera(data.get("camera")) or house.in_front_of()
+        if first is None or first.current() is None:
             raise Refused(409, "I need a working camera for that.")
         numbers = _freeze(app, first)
         views = house.views(first, {_still(app, s)[0]: _still(app, s)[1] for s in numbers.values()})
@@ -272,6 +272,7 @@ def memory(app, query):
         "borrowed": _borrowed(app, known),
         "ignored": examples.get(NOT_A_THING, []),
         "sorts": sorted(set(NAMES.values())),
+        "cameras": [w.name for w in (app.house.watchers if app.house else ())],
         "rooms": sorted({r["room"] for r in store.objects()} | {w.room for w in (app.house.watchers if app.house else ())}),
     }
 
@@ -473,7 +474,7 @@ def stash_take(app, data):
 
 def summary(app):
     """Small counts for the main page."""
-    return {"captures": len({c["batch"] for c in app.store.captures()}),
+    return {"captures": len({c["batch"] for c in app.store.captures()}), "doubts": len(app.store.doubts()),
             "twins": [n for n, c in Counter(r["name"] for r in app.store.objects() if r["name"] not in FURNITURE).items() if c > 1]}
 
 

@@ -4,6 +4,11 @@ let settings = null;
 const SHARES = [
   ["home", "Who is home", (name) => `${name} can ask how many people are in view, the names of the people I know, and when someone was last seen.`],
   ["things", "Where things are", (name) => `${name} can ask where a thing is by naming it. Things you marked as private are never told.`],
+  ["training", "What things look like", (name) => `${name}'s Cheddar gets the names you taught yours, and for each picture only the part inside the box you drew, never the room. Faces in it are hidden, and private things are left out.`],
+];
+const TAKES = [
+  ["learn", "Learn from it what things look like", (name) => `Yours then recognises what ${name} taught theirs, if they share it. Their wallet is called "${name}'s wallet". Switch it off and all of it is deleted here.`],
+  ["own", "This is another computer of mine", () => "The same names then mean the same things: a wallet there is this wallet."],
 ];
 
 async function reload() {
@@ -29,7 +34,22 @@ const change = async (path, data) => {
 };
 
 function show() {
-  const { faces, friends, rooms } = settings;
+  const { faces, friends, rooms, cameras } = settings;
+  $("no-cameras").hidden = cameras.length > 0;
+  $("camera-add").hidden = $("camera-this").hidden = !settings.can_add;
+  keyed($("camera-list"), cameras, (c) => c.name, (c) => {
+    const node = el("li", {}, el("div", {}, el("strong"), el("span", { className: "hint" })), button("Edit", () => editCamera(node.item)),
+      button("Remove", async () => {
+        if (await confirmFirst(`Remove ${c.name}?`, "I stop watching through it. What I remember stays.", "Remove", () => call("/api/camera/remove", { camera: c.name }))) reload();
+      }, { className: "danger", "aria-label": `Remove ${c.name}` }));
+    return node;
+  }, (node, c) => {
+    setText(node.firstChild.firstChild, sentence(c.name));
+    setText(node.firstChild.lastChild, `In the ${c.room}. ${sentence(c.status)}${/[.!?]$/.test(c.status) ? "" : "."}${c.source ? ` Camera: ${c.source}` : ""}`);
+  });
+  $("phones-off").hidden = Boolean(settings.url);
+  $("phones-on").hidden = !settings.url;
+  if (settings.url) setSource($("phones-code"), "/phones.png?" + encodeURIComponent(settings.address));
   $("faces-wait").hidden = settings.faces_ready;
   $("face-go").disabled = !settings.faces_ready;
   $("no-faces").hidden = faces.length > 0;
@@ -60,9 +80,113 @@ function show() {
 
   $("about").replaceChildren(...[["Version", settings.version], ["Everything is kept in", settings.folder],
     ["Rooms", names.map(sentence).join(", ") || "None"],
-    ...(settings.voice === undefined ? [] : [["This computer's microphone", settings.voice ? "Listening for \"hey Cheddar\"" : "Not in use"]])]
+  ]
     .flatMap(([term, words]) => [el("dt", {}, term), el("dd", {}, words)]));
 }
+
+// ---- cameras ---------------------------------------------------------------------------
+
+const placeFields = (name, room) => {
+  const names = el("input", { id: "camera-name", maxLength: 60, autocomplete: "off", value: name, placeholder: "desk camera" });
+  const places = el("input", { id: "camera-room", maxLength: 60, required: true, autocomplete: "off", list: "camera-rooms", value: room });
+  return { read: () => ({ name: names.value.trim(), room: places.value.trim() }),
+    nodes: [el("label", { htmlFor: "camera-name" }, "Call it"), names, el("label", { htmlFor: "camera-room" }, "Room"), places,
+      el("datalist", { id: "camera-rooms" }, settings.rooms.map((value) => el("option", { value })))] };
+};
+
+async function editCamera(c) {
+  const place = placeFields(c.name, c.room);
+  if (await openDialog({ title: `Edit ${c.name}`, body: [el("div", { className: "fields" }, place.nodes)],
+    run: () => call("/api/camera/change", { camera: c.name, ...place.read() }) })) reload();
+}
+
+$("camera-add").onclick = async () => {
+  const list = el("select", { id: "camera-source" }, el("option", { value: "" }, "Looking for cameras"));
+  const address = el("input", { id: "camera-address", maxLength: 300, autocomplete: "off", placeholder: "rtsp://192.168.1.20/stream" });
+  const place = placeFields("", settings.rooms[0] || "bedroom");
+  const only = () => { address.hidden = other.hidden = list.value !== "address"; };
+  const other = el("label", { htmlFor: "camera-address" }, "Its address");
+  list.onchange = only;
+  only();
+  call("/api/devices").then(({ cameras }) => {
+    list.replaceChildren(...cameras.map((c) => el("option", { value: "is:" + c.source, disabled: c.used }, c.name + (c.used ? " (in use)" : ""))),
+      el("option", { value: "address" }, cameras.length ? "Another one, by its address" : "None on this computer. One with an address"));
+    const free = [...list.options].find((o) => !o.disabled);
+    list.value = free.value;
+    only();
+  }, (error) => notice(error.message));
+  if (await openDialog({ title: "Add a camera", submit: "Add", body: [el("div", { className: "fields" },
+    el("label", { htmlFor: "camera-source" }, "Camera"), list, other, address, place.nodes),
+    el("p", { className: "hint" }, "For a phone, use Phones on this page instead.")],
+    run: async () => {
+      const source = list.value === "address" ? address.value.trim() : list.value.slice(3);
+      if (!source) throw new Error("Choose a camera first.");
+      await call("/api/camera/add", { source, ...place.read() });
+    } })) { reload(); setTimeout(reload, 3000); }
+};
+
+// ---- phones -------------------------------------------------------------------------------
+
+const openPhones = async (event) => {
+  event.target.disabled = true;
+  setText($("phones-result"), "Asking Tailscale. This can take half a minute.");
+  try {
+    await call("/api/phones", {});
+    setText($("phones-result"), "Ready.");
+  } catch (error) {
+    // It may name a page of Tailscale's to open. Only an address there becomes a link.
+    const [, before, link, rest] = error.message.match(/^(.*?)(https:\/\/(?:login\.)?tailscale\.com\/[\w\/?=&.-]*\w)(.*)$/) || [null, error.message, "", ""];
+    $("phones-result").replaceChildren(before, ...(link ? [el("a", { href: link, target: "_blank", rel: "noreferrer" }, link)] : []), rest);
+  }
+  event.target.disabled = false;
+  reload();
+};
+$("phones-go").onclick = $("phones-again").onclick = openPhones;
+$("phones-copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(settings.url);
+    setText($("phones-result"), "Copied. Send it only to yourself.");
+  } catch {
+    setText($("phones-result"), settings.url);
+  }
+};
+
+// ---- this computer's microphone ----------------------------------------------------------------
+
+async function showMicrophones() {
+  let found;
+  try {
+    found = await call("/api/devices");
+  } catch (error) {
+    return setText($("hearing-now"), error.message);
+  }
+  const { microphones, microphone } = found;
+  setText($("hearing-now"), microphone ? `I'm listening on ${microphone}.` : microphones.length ? "I'm not listening on this computer." : "This computer has no microphone I can use.");
+  $("mics").replaceChildren(...[...new Set(microphones.map((m) => m.name))].map((name) =>
+    el("option", { value: name }, name + (microphones.some((m) => m.name === name && m.usual) ? " (the usual one)" : ""))), el("option", { value: "off" }, "None: don't listen here"));
+  if (microphone && microphones.some((m) => m.name === microphone)) $("mics").value = microphone;
+  $("level-row").hidden = !microphone;
+}
+$("mics-go").onclick = async () => {
+  $("mics-go").disabled = true;
+  setText($("hearing-result"), "Trying it");
+  try {
+    setText($("hearing-result"), (await call("/api/microphone", $("mics").value === "off" ? { off: true } : { name: $("mics").value })).text);
+  } catch (error) {
+    setText($("hearing-result"), error.message);
+  }
+  $("mics-go").disabled = false;
+  showMicrophones();
+};
+setInterval(async () => {
+  if (document.hidden || $("level-row").hidden) return;
+  try {
+    const { voice } = await call("/api/state?after=999999999");
+    $("level").firstElementChild.style.transform = `scaleX(${voice ? Math.max(0, Math.min(1, voice.level || 0)) : 0})`;
+    if (voice && voice.heard) setText($("heard"), `I heard "${voice.heard}".`);
+  } catch { /* the next try may work */ }
+}, 500);
+showMicrophones();
 
 // ---- faces ---------------------------------------------------------------------------
 
@@ -119,17 +243,21 @@ function makeFriend(f) {
   const form = el("form", { className: "row" }, button("Who is home?", () => ask({ ask: "home" })),
     el("label", { className: "grow" }, el("span", {}, "Where is"), thing), el("button", { type: "submit" }, "Ask"));
   form.onsubmit = (event) => { event.preventDefault(); ask({ ask: "thing", name: thing.value.trim() }); };
+  const toggle = ([key, title]) => el("div", {}, el("label", { className: "switch" }, el("input", { type: "checkbox",
+    onchange: async (event) => {
+      await change("/api/friends/share", { friend: f.id, [key]: event.target.checked });
+      if (key === "learn" || key === "own") setTimeout(reload, 4000);
+    } }), el("span", {}, title)), el("p", { className: "hint under" }));
   const node = el("li", { className: "friend" }, el("div", { className: "row" }, el("h3"), el("span", { className: "hint" }),
     button("Remove", async () => {
-      if (await confirmFirst(`Remove ${f.name}?`, "Your Cheddars stop answering each other at once. You need a new code to connect again.", "Remove",
+      if (await confirmFirst(`Remove ${f.name}?`, "Your Cheddars stop answering each other at once, and what yours learned from theirs is deleted. You need a new code to connect again.", "Remove",
         () => call("/api/friends/remove", { friend: f.id }))) reload();
     }, { className: "danger", "aria-label": `Remove ${f.name}` })),
-  el("p", { className: "legend" }), ...SHARES.map(([key, title]) => el("div", {}, el("label", { className: "switch" },
-    el("input", { type: "checkbox", onchange: () => change("/api/friends/share", { friend: f.id, ...node.shares() }) }), el("span", {}, title)),
-    el("p", { className: "hint under" }))),
-  el("p", { className: "legend" }), form, result);
-  const boxes = () => [...node.querySelectorAll("input[type=checkbox]")];
-  node.shares = () => Object.fromEntries(SHARES.map(([key], i) => [key, boxes()[i].checked]));
+  el("p", { className: "legend" }), ...SHARES.map(toggle), el("p", { className: "legend" }), ...TAKES.map(toggle),
+  el("div", { className: "row under", hidden: true }, el("span", { className: "lesson", role: "status" }), button("Learn now", async () => {
+    await change("/api/friends/learn", { friend: f.id });
+    setTimeout(reload, 4000);
+  }, { className: "small" })), form, result);
   return node;
 }
 
@@ -138,11 +266,14 @@ function fillFriend(node, f) {
   setText(node.querySelector(".hint"), `connected ${f.since}`);
   const [mine, theirs] = node.querySelectorAll(".legend");
   setText(mine, `What ${f.name} may ask you`);
-  setText(theirs, `Ask ${f.name}'s Cheddar`);
-  SHARES.forEach(([key, , words], i) => {
-    node.querySelectorAll("input[type=checkbox]")[i].checked = f.share[key];
-    setText(node.querySelectorAll(".under")[i], words(f.name));
+  setText(theirs, `What yours does with ${f.name}'s`);
+  [...SHARES, ...TAKES].forEach(([key, , words], i) => {
+    node.querySelectorAll("input[type=checkbox]")[i].checked = key in f.share ? f.share[key] : f[key];
+    setText(node.querySelectorAll("p.under")[i], words(f.name));
   });
+  const lesson = node.querySelector(".lesson");
+  lesson.parentElement.hidden = !f.learn;
+  setText(lesson, f.lesson || "I'll look for news every ten minutes.");
 }
 
 const yourName = () => el("input", { id: "your-name", maxLength: 30, required: true, autocomplete: "off", value: localStorage.getItem("name") || "" });

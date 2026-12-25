@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera - Cheddar</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/settings">Settings</a></nav>
+</header>
+<div class="page narrow-page">
+  <h2>Use this device as a camera</h2>
+  <p id="cannot" class="note" hidden></p>
+  <form id="setup" class="panel" hidden>
+    <div class="fields">
+      <label for="name">Call it</label>
+      <input id="name" maxlength="60" required autocomplete="off">
+      <label for="room">Room</label>
+      <input id="room" maxlength="60" required autocomplete="off" list="rooms">
+      <datalist id="rooms"></datalist>
+    </div>
+    <p class="hint">Cameras with the same room look at the same place, so a mug that two of them see is one mug.</p>
+    <div class="row"><button type="submit" id="start">Start</button></div>
+  </form>
+  <section id="running" hidden>
+    <video id="preview" autoplay muted playsinline></video>
+    <p id="status" role="status"></p>
+    <div class="fields">
+      <label for="lens">Camera</label>
+      <select id="lens"></select>
+      <label for="microphone">Microphone</label>
+      <select id="microphone"></select>
+    </div>
+    <div class="row"><button type="button" id="hear" aria-pressed="false">Talk to Cheddar with this device</button><button type="button" id="stop">Stop</button></div>
+    <p class="hint">Keep this page open and the screen on. A phone stops its camera when you switch to another app, and starts again when you come back.</p>
+    <ol id="log" aria-live="polite" hidden></ol>
+  </section>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/camera.js"></script>
+</body>
+</html>

@@ -37,6 +37,7 @@ MOST_STILLS = 24
 LIMITS = {"/api/frame": 8 << 20, "/api/audio": 1 << 20}
 # Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
 PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html"), "/settings": ("settings.html", "text/html"),
+         "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
          "/shared.js": ("shared.js", "text/javascript"), "/memory.js": ("memory.js", "text/javascript"),
          "/settings.js": ("settings.js", "text/javascript"), "/app.js": ("app.js", "text/javascript"),
          "/recorder.js": ("recorder.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
@@ -203,6 +204,7 @@ class App:
         self.voice = None               # listens to the browser's microphone
         self.local_voice = None         # listens to this computer's
         self.browser_seen = 0.0
+        self.listening_device = None   # which browser that microphone belongs to
         self.key = self.also = None
         if host not in LOOPBACK:
             self._need_key()
@@ -353,7 +355,8 @@ class App:
         ears = self.listener
         problems = [w.problem for w in self.house.watchers] if self.house else []
         return {
-            "ghost": ghost, "cameras": cameras, "rooms": rooms, "can_join": bool(self.house and self.house.make), "things": things, "furniture": sorted(set(furniture)), "lines": lines,
+            "ghost": ghost, "cameras": cameras, "rooms": rooms, "can_join": bool(self.house and self.house.make),
+            "things": things, "furniture": sorted(set(furniture)), "lines": lines,
             "problem": next(filter(None, [*problems, self.voice.problem if self.voice else None]), None), **api.summary(self),
             "voice": ears and {"level": round(float(ears.level), 2), "heard": ears.last_heard, "addressed": False},
         }
@@ -536,6 +539,10 @@ class _Handler(BaseHTTPRequestHandler):
         if not rate.isdecimal() or not 8000 <= int(rate) <= 192000 or len(body) % 2:
             return self._error(400, "That isn't sound I can read.")
         with app.lock:
+            device = self.headers.get("X-Device", "")
+            if app.browser_listening and device != app.listening_device:  # two microphones in one stream are noise
+                return self._send({"say": [], "taken": True})
+            app.listening_device = device
             if app.voice is None:
                 app.voice = BrowserVoice(app)
                 app.voice.start()

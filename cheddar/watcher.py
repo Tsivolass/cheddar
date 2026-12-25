@@ -663,7 +663,7 @@ class Watcher:
         """"working", or what is wrong in words."""
         status = self.camera.status()
         if status == "working" and self.broken:
-            return "sending only a green or black picture. Check the lens cover, or run cheddar camtest"
+            return "sending only a green or black picture. Check the lens cover" + ("" if self.camera.is_browser else ", or run cheddar camtest")
         return status
 
     def careful_look(self):

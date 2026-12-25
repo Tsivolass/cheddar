@@ -15,6 +15,41 @@
 <div class="page narrow-page">
   <p id="loading" class="hint">Getting your settings</p>
   <div id="settings" hidden>
+    <section id="cameras" class="panel">
+      <h2>Cameras</h2>
+      <p>Cameras with the same room look at the same place from different sides, so a mug that two of them see is one mug.</p>
+      <ul id="camera-list" class="lines"></ul>
+      <p id="no-cameras" class="hint">None yet.</p>
+      <div class="row"><button type="button" id="camera-add">Add a camera</button><a id="camera-this" class="button" href="/camera">Use this device</a></div>
+    </section>
+
+    <section id="phones" class="panel">
+      <h2>Phones</h2>
+      <p>A phone or another computer becomes a camera by opening my page. No app needed, only Tailscale, signed in to your account on both sides. It works at home and away.</p>
+      <div id="phones-off">
+        <ol>
+          <li>Install Tailscale on this computer and on the phone, and sign in to the same account on both.</li>
+          <li>Press the button. The first time, Tailscale may ask you to allow https.</li>
+        </ol>
+        <div class="row"><button type="button" id="phones-go">Let my phones open this page</button></div>
+      </div>
+      <div id="phones-on" hidden>
+        <img id="phones-code" class="code" alt="Code to scan with the phone's camera app">
+        <p>Point the phone's own camera app at this code, open the link, and press <strong>Use this device</strong>.</p>
+        <p class="hint">Don't share this code: whoever has it, and is in your Tailscale network, can open everything here.</p>
+        <div class="row"><button type="button" id="phones-copy">Copy the link instead</button><button type="button" id="phones-again">It doesn't open</button></div>
+      </div>
+      <p id="phones-result" class="hint" role="status"></p>
+    </section>
+
+    <section id="hearing" class="panel">
+      <h2>Microphone of this computer</h2>
+      <p id="hearing-now"></p>
+      <div class="row"><label for="mics" class="hidden">Microphone</label><select id="mics"><option value="">Looking for microphones</option></select><button type="button" id="mics-go">Use this one</button></div>
+      <div id="level-row" class="row" hidden><span id="level" aria-hidden="true"><i></i></span><span id="heard" class="hint">Say something. The bar should move.</span></div>
+      <p id="hearing-result" class="hint" role="status"></p>
+    </section>
+
     <section id="faces" class="panel">
       <h2>People I know</h2>
       <p>Teach me a face, and I can say who is in a room and who was here last. Faces stay on this computer. Anyone else is "someone I don't know", and nothing about how they look is saved: their face is hidden in the pictures I keep.</p>
@@ -43,7 +78,7 @@
 
     <section id="friends" class="panel">
       <h2>Friends</h2>
-      <p>Your Cheddar and a friend's can answer each other's questions, in words only, never pictures. You choose what each friend may ask, and everything starts switched off.</p>
+      <p>Your Cheddar and a friend's can answer each other's questions, and learn from each other what things look like. You choose what each friend may ask, and everything starts switched off.</p>
       <label class="switch"><input type="checkbox" id="friends-on"><span>Connect to friends' Cheddars</span></label>
       <p id="friends-text" class="hint"></p>
       <div id="friends-body">
