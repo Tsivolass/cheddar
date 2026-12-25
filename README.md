@@ -71,6 +71,13 @@ supplies the camera and microphone, with nothing to pass through.
 A high corner, looking down at the desk or bed, works best. Small things need pixels: at 1080p, keys 3 metres away are only about 35
 pixels wide, which is near the limit, so put the camera closer or use a sharper one if small things get missed.
 
+### If it doesn't hear you well
+
+1. `cheddar mics` lists the microphones. The default is often the wrong one. Choose with `--mic` and a number or part of a name.
+2. `cheddar mictest` listens for 15 seconds and tells you what it understood and whether the microphone is too quiet or the room too
+   noisy. `--keep` saves the recording so you can listen to it yourself. Delete it afterwards.
+3. On the web page, the talk button takes your next sentence without "hey Cheddar". Typing always works.
+
 ## Teaching it your things
 
 Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a lighter may be called a bottle. You fix that by showing it.
@@ -178,12 +185,15 @@ The taught-object limit was chosen on those same scenes, so expect a little wors
 There was no hardware where this was built. It was tested with photos, generated video, synthetic speech, and a real Chromium
 browser with a pretend camera and microphone. The automatic tests also run on Windows. **Not** tested:
 
-* a real webcam, microphone or speaker, or real human voices
+* a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
+* faces of people who move about in a real room: the face numbers come from published photos
+* Tailscale, or two real homes: the link was tested between two copies on one computer
+* `cheddar autostart` on real Windows and macOS
 * any network camera (the addresses follow the makers' documentation)
 * a live Claude account (a pretend server stood in for it)
-* the whole program on Windows, macOS or WSL
+* the whole program on macOS or WSL
 
-Start with `cheddar camtest` and `cheddar mictest`.
+Start with `cheddar doctor`, `cheddar camtest` and `cheddar mictest`.
 
 ## Changing it
 
@@ -215,4 +225,5 @@ ruff check .
 ## Licences
 
 Cheddar is Apache-2.0. The models it downloads have their own: D-FINE is Apache-2.0 in its original repository (the converted copy
-doesn't state one), SigLIP 2 Apache-2.0, Moonshine (English) MIT, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0.
+doesn't state one), SigLIP 2 Apache-2.0, Moonshine (English) MIT, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0,
+YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0.
