@@ -3,13 +3,16 @@
 import argparse
 import logging
 import os
+import re
 import signal
 import sys
 import threading
 import time
 from pathlib import Path
 
-from . import CheddarError, __version__
+from . import CheddarError, __version__, text
+
+ACTIONS = ("cameras", "camtest", "mictest", "teach", "look", "download", "doctor", "autostart", "backup", "restore")
 
 
 def parser():
@@ -18,6 +21,10 @@ def parser():
 commands:
   cheddar                 watch, listen, and serve the web page
   cheddar --text          typing only: no camera, microphone or downloads
+  cheddar --save ...      the same, and use these options from now on (alone: forget them)
+  cheddar doctor          check that everything I need is there
+  cheddar autostart on    start by myself when you sign in (or: off)
+  cheddar backup          put everything I remember into one file (or: restore FILE)
   cheddar cameras         list the cameras I can find
   cheddar camtest         try every camera setting and save a picture from each
   cheddar mictest         check that the microphone hears you
@@ -25,22 +32,25 @@ commands:
   cheddar look photo.jpg  show what I recognise in a photo
   cheddar download        fetch all the models now""")
     p.add_argument("action", nargs="?", default="run",
-                   choices=["run", "cameras", "camtest", "mictest", "teach", "look", "download"], metavar="command")
-    p.add_argument("file", nargs="?", help="for look: the photo")
+                   choices=["run", *ACTIONS], metavar="command")
+    p.add_argument("file", nargs="?", help="for look, backup and restore: the file; for autostart: on or off")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--text", action="store_true", help="typing only")
-    p.add_argument("--camera", default="auto", metavar="SOURCE",
+    p.add_argument("--camera", action="append", metavar="[ROOM=]SOURCE",
                    help="number, part of a name, web address, video file, browser, none, or for example "
-                        "tapo:user:password@192.168.1.20 (default: auto)")
+                        "tapo:user:password@192.168.1.20 (default: auto). For more rooms, repeat it: "
+                        "--camera bedroom=0 --camera kitchen=1")
     p.add_argument("--width", type=int)
     p.add_argument("--height", type=int)
     p.add_argument("--format", metavar="FOURCC", help="force a camera format such as MJPG or YUYV")
     p.add_argument("--small", action="store_true", help="use the smaller, faster, less accurate detector")
     p.add_argument("--no-voice", action="store_true", help="do not use this computer's microphone")
     p.add_argument("--quiet", action="store_true", help="print replies instead of speaking them")
-    p.add_argument("--room", default="bedroom", help="what to call the room (default: bedroom)")
+    p.add_argument("--room", default="bedroom", help="what to call the room of a camera without a name (default: bedroom)")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to allow other devices; they will need a key")
+    p.add_argument("--address", metavar="NAME", help="another name my page is opened by, such as the one tailscale serve gives")
+    p.add_argument("--save", action="store_true", help="remember the options given now, and use them from now on")
     p.add_argument("--budget", type=float, default=5.0, help="most to spend on Claude per month, in dollars (default: 5)")
     p.add_argument("--no-cloud-pictures", action="store_true", help="never send a picture to Claude, even when you ask")
     p.add_argument("--data", type=Path, default=None, help="where to keep memory (default: ~/.cheddar)")
@@ -52,6 +62,8 @@ commands:
 
 def main(argv=None):
     args = parser().parse_args(argv)
+    if args.action == "run" or args.save:
+        args = with_saved(args, argv)
     if args.format and len(args.format) != 4:
         parser().error("--format takes a four-letter code such as MJPG")
     if bool(args.width) != bool(args.height):
@@ -61,14 +73,53 @@ def main(argv=None):
         sys.stdout.reconfigure(line_buffering=True, errors="replace")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     try:
-        return {"run": run, "cameras": cameras, "camtest": camtest, "mictest": mictest, "teach": teach, "look": look,
-                "download": download}[args.action](args) or 0
+        args.cameras = rooms(args)
+        return globals()[args.action](args) or 0
     except CheddarError as error:
         print(error, file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print()
         return 130
+
+
+# Options that make sense to keep. The others are about one run.
+KEPT = ("camera", "width", "height", "format", "small", "no_voice", "quiet", "room", "port", "host", "address", "budget",
+        "no_cloud_pictures", "mic")
+
+
+def with_saved(args, argv):
+    """Fill in what was saved, or save what was given."""
+    from . import computer
+    folder = data_folder(args)
+    usual = vars(parser().parse_args([]))
+    if args.save:
+        chosen = {k: v for k, v in vars(args).items() if k in KEPT and v != usual[k]}
+        computer.save_settings(folder, chosen)
+        print("From now on I'll use: " + " ".join(f"--{k.replace('_', '-')}" for k in chosen) + "." if chosen else
+              "I'm back to my usual options.")
+        return args
+    saved = {k: v for k, v in computer.load_settings(folder).items() if k in KEPT and type(v) in (str, int, float, bool, list)}
+    p = parser()
+    p.set_defaults(**{k: v for k, v in saved.items() if k != "camera"})
+    args = p.parse_args(argv)
+    args.camera = args.camera or saved.get("camera")
+    return args
+
+
+def rooms(args):
+    """[(room, source)] from the --camera options."""
+    out = []
+    for given in args.camera or ["auto"]:
+        room, named, source = given.partition("=")
+        if not named or not re.fullmatch(r"\w[\w ]*", room):  # an address can have = in it too
+            room, source = args.room, given
+        if any(room == r for r, _ in out):
+            raise CheddarError(f"Two cameras can't both be the {room}. Give each its room: --camera bedroom=0 --camera kitchen=1")
+        out.append((room.strip().lower(), source))
+    if sum(source == "browser" for _, source in out) > 1:
+        raise CheddarError("Only one camera can be the browser.")
+    return [] if out[0][1] == "none" else out
 
 
 def data_folder(args):
@@ -92,9 +143,16 @@ def load_models(names):
         models.fetch(name)
 
 
-def make_camera(args):
+def make_camera(args, source):
     from .camera import Camera
-    return Camera(args.camera, args.width, args.height, args.format)
+    return Camera(source, args.width, args.height, args.format)
+
+
+def the_camera(args):
+    """The first camera, for the tools that use one."""
+    if not args.cameras:
+        raise CheddarError("I need a camera for that.")
+    return args.cameras[0]
 
 
 # -- the assistant itself --------------------------------------------------------------------
@@ -114,6 +172,7 @@ def run(args):
 
     from . import models
     from .detect import Detector, Embedder
+    from .house import House
     from .server import App
     from .watcher import Watcher
 
@@ -128,28 +187,32 @@ def run(args):
         if app.browser_listening:
             threading.Thread(target=app.speak_in_browser, args=(message,), daemon=True).start()
 
-    watcher = None
-    if args.camera != "none":
+    house = None
+    if args.cameras:
         load_models(["detector-small" if args.small else "detector", "embedder"])
         detector = Detector(small=args.small)
         if args.debug:
             detector = Chatty(detector)
-        watcher = Watcher(store, make_camera(args), detector, Embedder(), room=args.room, announce=announce)
-    assistant = Assistant(store, watcher, brain, args.room)
+        embedder, one_at_a_time = Embedder(), threading.Lock()
+        house = House(store, [Watcher(store, make_camera(args, source), detector, embedder, room=room, announce=announce,
+                                      model_lock=one_at_a_time) for room, source in args.cameras])
+    assistant = Assistant(store, house, brain, args.cameras[0][0] if args.cameras else args.room)
     if args.debug:
         from .voice import Conversation
         Conversation.debug = True
-    app = App(assistant, args.host, args.port, args.quiet, done.set)
+    app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address)
     try:
         app.start()
     except OSError as error:
         raise CheddarError(f"I can't use port {args.port} ({error.strerror}). Is Cheddar already running? "
                            "Try --port 8001.") from None
     print(f"Open {app.url} to see what I see.")
+    if app.other_url:
+        print(f"From elsewhere: {app.other_url} (keep that address to yourself)")
     if store.ghost:
         print("Ghost mode is still on from last time, so I'm not watching. Say ghost mode off to change that.")
-    elif watcher:
-        watcher.start()
+    elif house:
+        house.start()
 
     if not args.no_voice:
         try:
@@ -175,8 +238,8 @@ def run(args):
     except KeyboardInterrupt:
         print()
     finally:
-        if watcher:
-            watcher.stop()
+        if house:
+            house.stop()
         app.stop()
         store.close()
     return 0
@@ -225,6 +288,39 @@ def download(args):
     print(f"Everything is in {models.folder()}.")
 
 
+def doctor(args):
+    from . import computer
+    bad = 0
+    for fine, sentence in computer.checkup(data_folder(args), args.port, [s for _, s in args.cameras] or ["none"]):
+        print(("ok       " if fine else "optional " if fine is None else "PROBLEM  ") + sentence)
+        bad += fine is False
+    print("Everything I need is here." if not bad else f"{text.pluralize(bad, 'problem')} to fix.")
+    return 1 if bad else 0
+
+
+def autostart(args):
+    from . import computer
+    if args.file not in (None, "on", "off"):
+        raise CheddarError("Say: cheddar autostart on, or: cheddar autostart off")
+    print(computer.autostart(data_folder(args), args.file))
+
+
+def backup(args):
+    from . import computer
+    print(f"Everything I remember is in {computer.backup(data_folder(args), args.file)}. "
+          "Anyone who has that file can read it, so keep it somewhere private.")
+
+
+def restore(args):
+    from . import computer
+    if not args.file:
+        raise CheddarError("Which backup? For example: cheddar restore cheddar-backup.zip")
+    if computer.running(args.port):
+        raise CheddarError("Stop Cheddar first, then restore.")
+    old = computer.restore(data_folder(args), args.file)
+    print("The backup is back in place." + (f" What was here before is in {old}." if old else ""))
+
+
 def cameras(args):
     from .camera import BRANDS, list_cameras
     found = list_cameras()
@@ -241,7 +337,8 @@ def camtest(args):
     """Try each combination and save a picture, for cameras that show green or black."""
     import cv2
     from .camera import _open_device, _warm, attempts, list_cameras, looks_broken
-    wanted = [int(args.camera)] if args.camera.isdigit() else [i for i, _ in list_cameras()]
+    numbers = [int(source) for _, source in args.cameras if source.isdigit()]
+    wanted = numbers or [i for i, _ in list_cameras()]
     if not wanted:
         raise CheddarError("I can't find a camera on this computer.")
     folder = Path("camtest")
@@ -303,13 +400,15 @@ def mictest(args):
 
 def teach(args):
     from .detect import Detector, Embedder
+    from .house import House
     from .store import GhostModeError
     from .watcher import Watcher
     if not args.name and not args.guess:
         raise CheddarError("Give it a name: cheddar teach --name \"blue mug\". Or use --guess to see what I think it is.")
     store = open_store(args)
     load_models(["detector", "embedder"])
-    watcher = Watcher(store, make_camera(args), Detector(small=args.small), Embedder(), room=args.room)
+    room, source = the_camera(args)
+    watcher = Watcher(store, make_camera(args, source), Detector(small=args.small), Embedder(), room=room)
     watcher.camera.start()
     try:
         until = time.time() + 20
@@ -326,12 +425,11 @@ def teach(args):
             found = max((d for d in watcher.detector.quick(frame, 0.05) if d.box == box), key=lambda d: d.score, default=None)
             print(f"I'd call that {found.name if found else 'nothing I know'}" + (f" ({found.score:.0%} sure)." if found else "."))
             return 0
-        learned = watcher.teach(args.name.strip().lower())
+        learned = House(store, [watcher]).teach(text.tidy_name(args.name))
         if learned is None:
             print("I couldn't pick out what you're showing me. Hold it nearer the middle of the picture.")
             return 1
-        picture = store.save_snapshot(learned[0])
-        count = learned[1]
+        picture, count = learned
         print(f"Learned {args.name} from {count} picture{'s' if count > 1 else ''}. Check I got the right thing: {store.snapshot_path(picture)}")
         if count < 3:
             print("Turn it a little and run this again; two or three angles work much better than one.")
