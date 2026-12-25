@@ -60,6 +60,7 @@ def test_plain_answer(brain, store):
     assert not {"temperature", "tool_choice", "fallbacks"} & set(sent)
     search = next(t for t in sent["tools"] if t["name"] == "web_search")
     assert "user_location" not in search and "thread" not in sent
+    assert search["allowed_callers"] == ["direct"]
     assert {t["name"] for t in sent["tools"]} == {"memory", "look_at_room", "web_search"}
     assert store.spend() == pytest.approx(0.00015)
 

@@ -179,7 +179,8 @@ class Brain:
 
         pictured = []
         # No user_location: the API rejects countries its search provider lacks. The prompt says Greece instead.
-        search = {"type": "web_search_20260318", "name": "web_search", "max_uses": 3}
+        # "direct" because models without programmatic tool calling reject the tool otherwise.
+        search = {"type": "web_search_20260318", "name": "web_search", "max_uses": 3, "allowed_callers": ["direct"]}
         tools = [memory]
         if self.send_pictures:
             tools.append(look_at_room)
