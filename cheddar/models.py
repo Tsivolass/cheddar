@@ -65,7 +65,7 @@ MODELS = {
     }),
 }
 
-VISION = ("detector", "embedder")
+VISION = ("detector", "embedder", "faces")
 VOICE = ("ears", "vad", "speaker-id", "mouth")
 
 
