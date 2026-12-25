@@ -48,8 +48,9 @@ Cheddar.
 
 Only one of you creates the code. Start Cheddar on both computers first.
 
-1. **You:** on Cheddar's web page, open **Settings**, then **Friends**, and press **Invite a friend**. Send the code to your friend.
-2. **Your friend:** open **Settings**, **Friends**, press **Enter a code**, and paste it.
+1. **Both of you:** on Cheddar's web page, open **Settings** and switch on **Connect to friends' Cheddars**.
+2. **You:** on Cheddar's web page, open **Settings**, then **Friends**, and press **Invite a friend**. Send the code to your friend.
+3. **Your friend:** open **Settings**, **Friends**, press **Enter a code**, and paste it.
 
 You now see each other's names. The code works once and only for 15 minutes. An old code left in your chat is useless.
 

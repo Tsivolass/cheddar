@@ -444,7 +444,7 @@ def settings(app, query):
     return {
         "faces": [{"name": text.capitalize(n), "looks": len(v)} for n, v in faces.items()],
         "faces_ready": bool(app.house and app.house.faces), "guard": bool(app.store.get_state("guard", False)),
-        "friends": link, "voice": app.local_voice is not None, "version": __version__, "folder": str(app.store.folder),
+        "friends": link, "voice": app.local_voice is not None, "version": __version__, "folder": str(app.store.folder.resolve()),
         "rooms": [w.room for w in app.house.watchers] if app.house else []}
 
 
