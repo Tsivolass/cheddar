@@ -200,6 +200,8 @@ def run(args):
     if args.debug:
         from .voice import Conversation
         Conversation.debug = True
+    from .friends import Friends
+    assistant.friends = Friends(store, house)
     app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address)
     try:
         app.start()
@@ -213,6 +215,8 @@ def run(args):
         print("Ghost mode is still on from last time, so I'm not watching. Say ghost mode off to change that.")
     elif house:
         house.start()
+
+    assistant.friends.start()
 
     if not args.no_voice:
         try:
@@ -238,6 +242,7 @@ def run(args):
     except KeyboardInterrupt:
         print()
     finally:
+        assistant.friends.stop()
         if house:
             house.stop()
         app.stop()
