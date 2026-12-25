@@ -88,7 +88,8 @@ Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a li
 * **Draw a box** around something on the live picture and name it.
 * **"Hey Cheddar, remember this item"**: hold the thing up in any room. It takes three pictures, a second apart, so turn the thing slowly.
   Later, at the computer, open **Memory**, then **To name later**, draw a box around it on each picture and give it a name.
-* Teach the same thing **several times**, from different sides. Three is much better than one, and there is no limit.
+* Teach the same thing **several times**, from different sides. Each picture helps (87% found with one, 97% with three, in a test), and
+  there is no limit.
 * **Categories** group things: *vape* can hold *father's blu pod*, *Tsiv's mod* and *Tsiv's Veev pod*. "Where are my vapes" answers for
   all of them. If Cheddar sees one but can't tell which, it says so instead of guessing.
 * If it thinks one necklace is four, say "I only have one necklace", or select them on the Memory page and join them.
@@ -166,7 +167,7 @@ Measured on a 4-core cloud machine without a graphics card. These are photos and
 |---|---|
 | Household objects in 213 photos (LVIS) | Average precision 0.59 (IoU 0.5) with one look. On half of them, looking closely raised it from 0.58 to 0.61, and from 0.66 to 0.70 for small things |
 | The usual 80-class kind of detector, same 213 photos | 0.36 (RF-DETR Medium). It has no word for keys, wallet or glasses |
-| Finding 17 taught objects in 64 new scenes, 3 example photos each | 63 found, and no other object given a taught name |
+| Finding 20 taught objects in 76 new scenes | 87% found after one example picture, 94% after two, 97% after three. With three, nothing was given a wrong taught name; with fewer, 0.4% of scenes had one |
 | Hearing "hey Cheddar" (synthetic voices) | 19 of 20 in quiet; no false alarms in 34 similar sentences |
 | Speed | 0.4 s for a glance, 2 s for a close look, about half a core while the room is still |
 

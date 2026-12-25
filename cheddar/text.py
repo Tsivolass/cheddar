@@ -255,6 +255,11 @@ def a(name):
     return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"
 
 
+def the(name):
+    """'the blue mug', but "Tsiv's mug" stays as it is."""
+    return name if re.match(r"\w+'s?\s", name) else f"the {name}"
+
+
 def capitalize(sentence):
     return sentence[:1].upper() + sentence[1:]
 

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import text
 from .detect import FURNITURE, WORN_ONCE, confusable, iou, overlap
 from .store import NOT_A_THING
 
@@ -73,7 +74,7 @@ def describe_place(name, box, others):
         if gap < best:
             near, best = n, gap
     if near:
-        return f"{where}, next to the {near}" if where else f"next to the {near}"
+        return f"{where}, next to {text.the(near)}" if where else f"next to {text.the(near)}"
     return where or position_words(box)
 
 

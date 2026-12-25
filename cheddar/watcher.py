@@ -54,6 +54,34 @@ class MotionGate:
         return float((diff > 14).mean()) > MOTION
 
 
+class Turns:
+    """A lock for the models: one inference at a time, however many rooms.
+
+    Watching can wait. A person who asked something goes before all of it, or on a
+    slow computer with several cameras they might wait for one look after another.
+    """
+
+    def __init__(self):
+        self.free = threading.Condition()
+        self.busy, self.asked = False, 0
+        self.patient = threading.local()    # .yes is set in threads that only watch
+
+    def __enter__(self):
+        patient = getattr(self.patient, "yes", False)
+        with self.free:
+            self.asked += not patient
+            try:
+                self.free.wait_for(lambda: not self.busy and not (patient and self.asked))
+                self.busy = True
+            finally:
+                self.asked -= not patient
+
+    def __exit__(self, *_):
+        with self.free:
+            self.busy = False
+            self.free.notify_all()
+
+
 class Watcher:
     """Watches one room."""
 
@@ -64,7 +92,7 @@ class Watcher:
         self.room, self.announce = room, announce
         self.world, self.presence, self.gate = World(), Presence(), MotionGate()
         self.lock = threading.RLock()        # guards world
-        self.model_lock = model_lock or threading.Lock()   # one inference at a time, however many rooms
+        self.model_lock = model_lock or Turns()
         self.people = []
         self.dark = self.broken = False
         self.last_look = 0.0
@@ -111,6 +139,7 @@ class Watcher:
         return bool(self._thread and self._thread.is_alive())
 
     def _run(self):
+        self.model_lock.patient.yes = True
         sequence = 0
         glance = careful = still_since = 0.0
         started, last_motion = time.time(), 0.0

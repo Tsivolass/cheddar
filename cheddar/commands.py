@@ -121,6 +121,9 @@ def split_place(name):
 
 def your(name):
     """'keys' -> 'your keys', but "Tsiv's mod" stays as it is."""
+    owner = re.match(r"(\w+)'s?\s", name)
+    if owner and owner[1].lower() not in text.FAMILY:
+        return text.capitalize(name)
     return name if re.match(r"(?:my|your|the)\s|[A-Z]\w*'s?\s", name) else f"your {name}"
 
 

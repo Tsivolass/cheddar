@@ -1,3 +1,4 @@
+import threading
 import time
 
 import numpy as np
@@ -252,3 +253,36 @@ def test_changing_ones_mind_leaves_no_wrong_example(one, store):
 def test_embeddings_of_the_fake_are_what_the_tests_think():
     e = FakeEmbedder()([np.full((9, 9, 3), c, np.uint8) for c in (RED, BLUE, GREEN)])
     assert abs(e[0] @ e[1]) < 0.7 and abs(e[0] @ e[2]) < 0.7
+
+
+def test_a_question_goes_before_the_watching():
+    from cheddar.watcher import Turns
+    turns, order, ready = Turns(), [], threading.Event()
+
+    def wait_for_turn(who, patient):
+        turns.patient.yes = patient
+        ready.set()
+        with turns:
+            order.append(who)
+
+    turns.__enter__()
+    threads = []
+    for who, patient in (("bedroom", True), ("kitchen", True), ("question", False)):
+        ready.clear()
+        threads.append(threading.Thread(target=wait_for_turn, args=(who, patient)))
+        threads[-1].start()
+        ready.wait()
+        time.sleep(0.05)
+    turns.__exit__()
+    for t in threads:
+        t.join(5)
+    assert order[0] == "question" and len(order) == 3 and not turns.busy and not turns.asked
+
+
+def test_places_and_replies_say_names_properly(one):
+    paint(one.watchers["bedroom"], MUG, RED)
+    one.see("bedroom", ("cup", 0.7, MUG), ("remote", 0.7, (0.41, 0.5, 0.47, 0.6)))
+    one.say("that's not a cup, it's tsiv's mod")
+    one.see("bedroom", ("cup", 0.7, MUG), ("remote", 0.7, (0.41, 0.5, 0.47, 0.6)), looks=8)
+    assert "next to Tsiv's mod" in one.say("where is my remote")
+    assert one.say("where is tsiv's veev pod").startswith("I haven't seen Tsiv's veev pod")

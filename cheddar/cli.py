@@ -179,7 +179,7 @@ def run(args):
     from .faces import Faces
     from .house import House
     from .server import App
-    from .watcher import Watcher
+    from .watcher import Turns, Watcher
 
     done = threading.Event()
     speakers = []
@@ -198,7 +198,7 @@ def run(args):
         detector = Detector(small=args.small)
         if args.debug:
             detector = Chatty(detector)
-        embedder, one_at_a_time = Embedder(), threading.Lock()
+        embedder, one_at_a_time = Embedder(), Turns()
         house = House(store, [Watcher(store, make_camera(args, source), detector, embedder, room=room, announce=announce,
                                       model_lock=one_at_a_time) for room, source in args.cameras], Faces())
     assistant = Assistant(store, house, brain, args.cameras[0][0] if args.cameras else args.room)
