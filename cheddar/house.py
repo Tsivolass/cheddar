@@ -1,11 +1,12 @@
 """Everything that is about more than one room: teaching, correcting, forgetting, and pictures to name later."""
 
+import sqlite3
 import threading
 import time
 import uuid
 
 from . import CheddarError, text
-from .camera import decode_jpeg
+from .camera import decode_jpeg, encode_jpeg
 from .detect import NAMES
 from .faces import Sightings, who
 from .store import NOT_A_THING, box_of
@@ -26,12 +27,15 @@ class House:
         for w in self.watchers:
             w.faces = faces
         self.taught = Taught.load(store)
+        self._hiding, self._hide_again = None, False
 
     # -- all rooms at once -----------------------------------------------------------------
 
     def start(self):
         for w in self.watchers:
             w.start()
+        if self.store.get_state("faces_to_hide", False):
+            self._hide_faces()  # we were stopped in the middle of it
 
     def stop(self):
         for w in self.watchers:
@@ -68,7 +72,7 @@ class House:
         file = self.store.save_snapshot(watcher.picture(frame), box, name)
         self._learn(name, watcher.look_like(frame, box), file, box, one, category)
         self._spread(watcher, frame, box)
-        return file, len(self.taught.examples[name])
+        return file, len(self.taught.examples.get(name, ()))
 
     def teach_from(self, file, box, name, one=None, category=None):
         """Learn from a picture that was kept earlier. Returns examples so far, or None if the picture is gone."""
@@ -78,7 +82,7 @@ class House:
             return None
         self._learn(name, self.watchers[0].look_like(frame, box), file, box, one, category)
         self._spread()
-        return len(self.taught.examples[name])
+        return len(self.taught.examples.get(name, ()))
 
     def _learn(self, name, vector, file, box, one=None, category=None):
         one = self._one_or_sort(name) if one is None else one
@@ -161,20 +165,33 @@ class House:
         for row in self.store.objects():
             if row["name"] != name or row["id"] == object_id:
                 continue
-            live = [t for w in self.watchers for t in w.world.confirmed() if t.object_id == row["id"]]
+            live = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == row["id"]), None)
             if live:  # something else in view had the name by mistake
-                live[0].taught, live[0].likeness = "", 0.0
-                self.store.rename_object(row["id"], live[0].label)
-            else:
+                live.taught, live.likeness = "", 0.0
+                live.object_id = self.store.split_object(row["id"], live.first, live.label)
+            if row["important"]:
+                self.store.set_important(object_id)
+            if self.store.object(row["id"]):
                 self.store.merge_objects(object_id, [row["id"]])
 
-    def dismiss(self, object_id):
-        """The user says it is nothing: forget it, and don't report things that look like it again."""
+    def dismiss(self, object_id, forget=True):
+        """The user says it is nothing: don't report things that look like it again. `forget`: and delete it from memory."""
+        row, since = self.store.object(object_id), 0.0
+        if row is None:
+            return
         example = self._example(object_id)
+        with self._all_locks():
+            track = next((t for w in self.watchers for t in w.world.confirmed() if t.object_id == object_id), None)
+            was = self.store.known().get(row["name"])
+            if track and was and was["one"] and self.store.examples(row["name"]):
+                # Only this lookalike is nothing. The real one keeps its history.
+                since = track.first
+                object_id = track.object_id = self.store.split_object(object_id, since, track.label)
         if example:
             self._learn(NOT_A_THING, *example)
-            self._refile(object_id, example[0], NOT_A_THING)
-        self.forget_object(object_id)
+            self._refile(object_id, example[0], NOT_A_THING, since)
+        if forget:
+            self.forget_object(object_id)
         self._spread()
 
     def merge(self, keep, others, only_one=False):
@@ -192,8 +209,19 @@ class House:
             row = self.store.object(keep)
             if only_one and row:
                 self.store.describe(row["name"], one=True)
+        if row and row["source"] == "seen" and row["name"] != row["label"] and not self.store.examples(row["name"]):
+            self.correct(keep, row["name"])  # the detector would go back to its own word for it
 
     def rename(self, old, new):
+        seen = [r for r in self.store.objects() if r["name"] == old and r["source"] == "seen"]
+        if seen and old != new and not self.store.examples(old):
+            # The name comes from the detector, which would use it again. So this one has to be learned.
+            if len(seen) > 1:
+                raise CheddarError(f"I know {text.pluralize(len(seen), old)}, so I can't tell which one is {new}. "
+                                   "Right-click the right one on my web page and choose Edit.")
+            self.store.rename(old, new)
+            self.correct(seen[0]["id"], new)
+            return
         with self._all_locks():
             self.store.rename(old, new)
             for w in self.watchers:
@@ -290,13 +318,53 @@ class House:
             for w in self.watchers:
                 w.visits.open.pop(name, None)
                 w.identities = [(box, "" if n == name else n) for box, n in w.identities]
-        self._spread_faces()
+            self._spread_faces()
+        if count and self.faces and self.watchers:
+            self.store.set_state("faces_to_hide", True)
+            self._hide_faces()
         return count
+
+    def _hide_faces(self):
+        """Hide the face of somebody who asked to be forgotten in the pictures that were kept before."""
+        self._hide_again = True
+        if self._hiding and self._hiding.is_alive():
+            return
+        self._hiding = threading.Thread(target=self._hide_all, name="hide faces", daemon=True)
+        self._hiding.start()
+
+    def _hide_all(self):
+        w = self.watchers[0]
+        w.model_lock.patient.yes = True
+        try:
+            self._hide_in_all(w)
+        except sqlite3.ProgrammingError:
+            pass  # the memory was closed. "faces_to_hide" is still set, so this goes on next time
+
+    def _hide_in_all(self, w):
+        while self._hide_again:
+            self._hide_again = missed = False
+            for path in sorted(self.store.snapshots.glob("*.jpg")):
+                try:
+                    frame = decode_jpeg(path.read_bytes())
+                    if frame is None:
+                        continue
+                    with w.model_lock:
+                        people = [d.box for d in w.detector.quick(frame, 0.5) if d.name == "person"]
+                    hidden = w.hide_strangers(frame, people)
+                    if hidden is not frame:
+                        missed |= not self.store.replace_snapshot(path.name, encode_jpeg(hidden, 90))
+                except OSError:
+                    missed |= path.exists()
+        if not missed:
+            self.store.set_state("faces_to_hide", False)
 
     def _spread_faces(self):
         for w in self.watchers:
             w.known_faces = self.store.faces()
             w.sightings = Sightings()
+            if not w.known_faces:  # nobody is recognised any more, so nobody can be said to come or go
+                w.visits.close()
+                w.identities = []
 
     # -- forgetting. The locks stop a look in progress from writing back what was just deleted. ---------------
 
@@ -320,6 +388,7 @@ class House:
             self.taught = Taught.load(self.store)
             for w in self.watchers:
                 w.forget(self.taught)
+            self._spread_faces()
 
 
 class _Locks:

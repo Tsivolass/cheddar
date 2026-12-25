@@ -16,6 +16,9 @@ _PLACE_FIRST = re.compile(
     rf"^(?:and\s+)?{IN}\s+{PLACE}\s*,?\s+(?:{HAVE}|there\s+(?:is|are)|there's)\s+(?P<items>.+)$", re.I)
 _ITEMS_FIRST = re.compile(
     rf"^(?:{HAVE}|there\s+(?:is|are)|there's)\s+(?P<items>.+?)\s+{IN}\s+{PLACE}$", re.I)
+# "my passport is in the safe", but not "my phone is in trouble": the place needs an article.
+_IT_IS = re.compile(
+    rf"^(?:(?:remember|note)(?:\s+that)?\s+(?:my|the|our)|my)\s+(?P<items>.+?)\s+(?:is|are)\s+{IN}\s+(?P<place>(?:the|my|our)\s+[a-z0-9][\w' -]*)$", re.I)
 _QUESTION = re.compile(
     r"^(?:where|what|what's|which|who|when|why|how|do|does|did|is|are|am|was|were|can|could|would|should|will|have|has)\b", re.I)
 
@@ -43,7 +46,7 @@ def parse(sentence):
     s = text.clean_speech(sentence).strip(" .!")
     if sentence.strip().endswith("?") or _QUESTION.match(s):
         return None
-    match = _PLACE_FIRST.match(s) or _ITEMS_FIRST.match(s)
+    match = _PLACE_FIRST.match(s) or _ITEMS_FIRST.match(s) or _IT_IS.match(s)
     if not match:
         return None
     place = text.strip_article(match["place"]).strip().lower()
@@ -58,7 +61,7 @@ def parse(sentence):
 
 def spot(place):
     """'bed drawer' -> 'in the bed drawer'; 'under the plant' stays as it is."""
-    return place if re.match(r"(?:on|under|underneath|behind)\b", place) else f"in the {place}"
+    return place if re.match(r"(?:on|under|underneath|behind)\b", place) else f"in {text.the(place)}"
 
 
 def _split(items):
@@ -106,7 +109,7 @@ def parse_items(raw):
                 continue
             joins_colours = plain == "and" and about and i + 1 < len(words) and words[i + 1].lower() in _COLOURS
             (about if plain in _COLOURS or _CAPACITY.match(plain) or joins_colours else keep).append(plain)
-        name = text.singular_phrase(" ".join(keep))
+        name = text.singular_phrase(re.sub(r" back$", "", " ".join(keep)))  # "I put one cable back in the drawer"
         if tail:
             about.append(re.sub(r"^(?:a|an|the)\s+", "", tail.strip().lower()))
         if name:

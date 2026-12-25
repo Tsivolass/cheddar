@@ -152,16 +152,27 @@ def restore(folder, source):
         if not good:
             shutil.rmtree(fresh, ignore_errors=True)
             raise CheddarError("That backup is damaged. I haven't changed anything.")
-    old = None
+    old, moved = None, []
     try:
         if folder.exists():
             old = folder.with_name(f"{folder.name}-before-{time.strftime('%Y%m%d-%H%M%S')}")
-            folder.rename(old)
-            if (old / "models").is_dir():
-                (old / "models").rename(fresh / "models")  # large, and not part of a backup
-        fresh.rename(folder)
+            steps = [(folder, old), (old / "models", fresh / "models"), (fresh, folder)]  # the models aren't in a backup
+        else:
+            steps = [(fresh, folder)]
+        for here, there in steps:
+            if here.name == "models" and not here.is_dir():
+                continue
+            here.rename(there)
+            moved.append((here, there))
     except OSError:
-        raise CheddarError("Something is still using Cheddar's folder. Stop Cheddar and try again.") from None
+        try:
+            for here, there in reversed(moved):
+                there.rename(here)
+        except OSError:
+            raise CheddarError(f"I couldn't finish, and I couldn't undo it either. Your memory is safe in {old}: "
+                               f"rename that folder back to {folder.name}.") from None
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise CheddarError("Something is still using Cheddar's folder, so I haven't changed anything. Stop Cheddar and try again.") from None
     return old
 
 

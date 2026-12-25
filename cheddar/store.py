@@ -6,6 +6,7 @@
 Snapshots are ordinary JPEGs in a folder beside the database.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -153,6 +154,13 @@ def _vector(blob):
     return None if blob is None else np.frombuffer(blob, np.float32)
 
 
+def _delete(path):
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass  # on Windows, while something is reading it. The next sweep gets it
+
+
 class Store:
     """Thread-safe: vision, voice and web threads share one instance."""
 
@@ -163,6 +171,7 @@ class Store:
         if os.name == "posix":
             os.chmod(self.folder, 0o700)  # pictures of someone's bedroom
         self.lock = threading.RLock()
+        self._joined = False
         self.db = sqlite3.connect(self.folder / "cheddar.db", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode = WAL")
@@ -178,6 +187,7 @@ class Store:
             self.db.execute("UPDATE visits SET gone = 1")  # whoever was here when we stopped may have left since
         self.room = room
         self.room_id = self.room_number(room)
+        self._sweep()
 
     def _upgrade(self, room):
         """Bring a database from an earlier version up to date, keeping everything in it."""
@@ -214,8 +224,24 @@ class Store:
         with self.lock:
             if self.ghost:
                 raise GhostModeError
+            if self._joined:
+                return self.db.execute(sql, args)
             with self.db:
                 return self.db.execute(sql, args)
+
+    @contextlib.contextmanager
+    def _together(self):
+        """Several writes that only make sense as a whole: all of them happen, or none."""
+        with self.lock:
+            if self._joined:
+                yield
+                return
+            self._joined = True
+            try:
+                with self.db:
+                    yield
+            finally:
+                self._joined = False
 
     # -- small persistent settings ------------------------------------------
 
@@ -325,7 +351,7 @@ class Store:
         self._write("UPDATE objects SET important = ? WHERE id = ?", int(flag), object_id)
 
     def rename_object(self, object_id, name):
-        with self.lock:
+        with self._together():
             self._write("UPDATE objects SET name = ? WHERE id = ?", name, object_id)
             self._write("UPDATE events SET name = ? WHERE object_id = ?", name, object_id)
             self._write("UPDATE pictures SET name = ? WHERE object_id = ?", name, object_id)
@@ -350,7 +376,7 @@ class Store:
     def split_object(self, object_id, since, name):
         """What has gone by this record since a certain time was something else. The new thing gets
         that part of the history, and the old one goes back to where it really was last seen."""
-        with self.lock:
+        with self._together():
             row = self.object(object_id)
             new = self._write("INSERT INTO objects (room_id, name, label, source, place, box, visible, first_seen, last_seen,"
                               " snapshot, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", row["room_id"], name, row["label"],
@@ -362,6 +388,9 @@ class Store:
             if before:
                 self._write("UPDATE objects SET visible = 0, place = ?, last_seen = ?, snapshot = ?, box = ? WHERE id = ?",
                             before[0]["place"], before[0]["at"], before[0]["file"], before[0]["box"], object_id)
+            elif last := self._one("SELECT * FROM events WHERE object_id = ? ORDER BY at DESC, id DESC LIMIT 1", object_id):
+                self._write("UPDATE objects SET visible = 0, source = ?, place = ?, last_seen = ?, snapshot = NULL, box = NULL WHERE id = ?",
+                            "told" if last["kind"] == "added" else "seen", last["place"], last["at"], object_id)
             else:
                 self._write("DELETE FROM objects WHERE id = ?", object_id)
             return new
@@ -372,22 +401,24 @@ class Store:
 
     def merge_objects(self, keep, others):
         """Several records turned out to be one thing: keep one, with everybody's history and pictures."""
-        with self.lock:
+        with self._together():
             rows = [r for r in map(self.object, {keep, *others}) if r]
             kept = self.object(keep)
             if kept is None:
                 return
-            newest = max(rows, key=lambda r: (r["visible"], r["last_seen"]))
+            # Having been told about it later says nothing about where it was seen.
+            newest = max(rows, key=lambda r: (r["source"] == "seen", r["visible"], r["last_seen"]))
             self._write("UPDATE objects SET first_seen = ?, last_seen = ?, visible = ?, place = ?, box = ?, room_id = ?,"
-                        " snapshot = ?, important = ?, source = ? WHERE id = ?",
+                        " snapshot = ?, important = ?, source = ?, label = ?, embedding = ? WHERE id = ?",
                         min(r["first_seen"] for r in rows), newest["last_seen"], newest["visible"], newest["place"], newest["box"],
-                        newest["room_id"], newest["snapshot"], max(r["important"] for r in rows), newest["source"], keep)
+                        newest["room_id"], newest["snapshot"], max(r["important"] for r in rows), newest["source"],
+                        newest["label"], newest["embedding"], keep)
             for r in rows:
                 if r["id"] != keep:
                     self._write("UPDATE events SET object_id = ?, name = ? WHERE object_id = ?", keep, kept["name"], r["id"])
                     self._write("UPDATE pictures SET object_id = ?, name = ? WHERE object_id = ?", keep, kept["name"], r["id"])
                     self._write("DELETE FROM objects WHERE id = ?", r["id"])
-            self._prune()
+        self._prune()
 
     def _flush(self):
         """Deleted text otherwise lingers in SQLite's write-ahead log."""
@@ -429,6 +460,11 @@ class Store:
 
     def update_visit(self, visit_id, seen, gone=False):
         self._write("UPDATE visits SET seen = ?, gone = ? WHERE id = ?", seen, int(gone), visit_id)
+
+    def end_visits(self, numbers):
+        """Nobody is watching any more. This holds in ghost mode too: it records nothing new."""
+        with self.lock, self.db:
+            self.db.executemany("UPDATE visits SET gone = 1 WHERE id = ?", [(n,) for n in numbers])
 
     def visits(self, name=None, since=0.0, limit=50):
         """Newest first."""
@@ -545,7 +581,7 @@ class Store:
         """Use another name for something everywhere it appears."""
         if old == new:
             return
-        with self.lock:
+        with self._together():
             settings = self.known().get(old)
             if settings:
                 self._write("INSERT OR IGNORE INTO known (name, category, one, private) VALUES (?, ?, ?, ?)",
@@ -655,7 +691,22 @@ class Store:
                                         " UNION SELECT picture FROM taught UNION SELECT snapshot FROM objects")}
         for path in (self.snapshots.glob("*.jpg") if files is None else [self.snapshots / f for f in files]):
             if path.name not in used:
-                path.unlink(missing_ok=True)
+                _delete(path)
+
+    def replace_snapshot(self, file, jpeg):
+        """Put a changed picture in the place of a kept one. False if it can't be done just now."""
+        path = self.snapshot_path(file)
+        with self.lock:
+            if path is None:
+                return True
+            new = path.with_suffix(".new")
+            try:
+                new.write_bytes(jpeg)
+                os.replace(new, path)
+            except OSError:  # on Windows, while something is reading it
+                _delete(new)
+                return False
+            return True
 
     def snapshot_path(self, name):
         """The file for a snapshot name, or None. The strict pattern is what stops '../'."""
@@ -668,10 +719,10 @@ class Store:
         with self.lock:
             with self.db:
                 for table in ("objects", "events", "presence", "visits", "stash_items", "stashes", "taught", "known",
-                              "pictures", "captures"):
+                              "pictures", "captures", "faces"):
                     self.db.execute(f"DELETE FROM {table}")
             for path in self.snapshots.glob("*.jpg"):
-                path.unlink(missing_ok=True)
+                _delete(path)
             self.db.execute("VACUUM")
             self._flush()
 

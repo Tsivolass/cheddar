@@ -51,7 +51,7 @@ class Friends:
         looking = [w for w in self.house.working if not w.dark] if self.house else []
         people = sum(len(w.people) for w in looking)
         if people:
-            return {"people": people, "names": text.join(sorted({text.capitalize(n) for w in looking for n in w.names})) or None}
+            return {"people": people, "names": text.join(sorted({text.capitalize(n) for w in looking for n in w.recognised})) or None}
         last = next(iter(self.store.visits(limit=1)), None)
         out = {"people": 0} if looking else {}
         if last:
@@ -64,6 +64,7 @@ class Friends:
         if any(text.match_strength(name, n) == STRONG for n in private) and not any(text.same_exact(name, n) for n in known
                                                                                       if n not in private):
             return {}
+        hidden = lambda place: any(n and n.lower() in place.lower() for n in private)  # "next to the" something private
         in_category = {n for n, k in known.items() if k["category"] and text.same_exact(k["category"], name)}
         rows = [r for r in self.store.objects() if r["name"] not in private
                 and (r["name"] in in_category or text.match_strength(name, r["name"]) == STRONG)]
@@ -72,12 +73,14 @@ class Friends:
             if row["source"] == "told":
                 return {}
             place = row["place"]
-            if any(n.lower() in place.lower() for n in private):  # "next to the" something private
+            if hidden(place) or place.startswith("on ") and (  # who is home is a question of its own
+                    "someone" in place or any(place[3:].lower() == n for n in self.store.faces())):
                 place = ""
-            return {"name": row["name"], "place": f"{place} in the {row['room']}".strip(), "source": "seen", "visible": in_view(row) or None,
+            where = f"in the {row['room']}"
+            return {"name": row["name"], "place": f"{place} {where}".strip(), "source": "seen", "visible": in_view(row) or None,
                     "seconds_ago": max(0.0, time.time() - row["last_seen"])}
         for item in self.store.stash_items():
-            if item["name"] not in private and text.match_strength(name, item["name"]) == STRONG:
+            if item["name"] not in private and not hidden(item["place"]) and text.match_strength(name, item["name"]) == STRONG:
                 return {"name": item["name"], "source": "told",
                         "place": item["place"] if re.match(r"(?:on|under|behind)\b", item["place"]) else f"in the {item['place']}"}
         return {}

@@ -129,7 +129,7 @@ def test_ghost_mode_stops_every_new_kind_of_record(store):
             write()
 
 
-def test_forget_everything_leaves_only_who_people_are(store):
+def test_forget_everything_takes_faces_too(store):
     sight(store)
     store.add_capture("b", store.save_snapshot(b"jpeg"))
     store.teach("cup", VECTOR)
@@ -137,7 +137,7 @@ def test_forget_everything_leaves_only_who_people_are(store):
     store.add_face("Maria", VECTOR)
     store.forget_everything()
     assert not store.objects() and not store.captures() and not store.taught() and not store.known() and not store.visits()
-    assert list(store.faces()) == ["maria"] and not list(store.snapshots.iterdir())
+    assert not store.faces() and not list(store.snapshots.iterdir())
 
 
 def test_forgetting_a_face_takes_the_name_off_the_visits(store):

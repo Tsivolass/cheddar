@@ -770,8 +770,9 @@ def describe(friend, question, answer, now=None):
             return f"{friend}'s Cheddar doesn't see anyone at home." + (f" It last saw {names or 'someone'} {ago}." if ago else "")
         who = names or ("someone" if people in (None, 1) else f"{people} people")
         return f"{friend}'s Cheddar saw {who} at home {ago}." if ago else f"{friend}'s Cheddar sees {who} at home."
-    thing = "the " + text.strip_article(answer.get("name") or question["name"])
-    be, place = text.be(thing), answer.get("place", "")
+    name = text.strip_article(answer.get("name") or question["name"])
+    thing = text.the(name)
+    be, place = text.be(name), answer.get("place", "")
     if not answer:
         return f"{friend}'s Cheddar doesn't know where {thing} {be}."
     if answer.get("visible"):

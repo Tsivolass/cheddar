@@ -52,7 +52,5 @@ class Visits:
 
     def close(self):
         """Stop watching. Nobody can be said to be here any more."""
-        for number, seen, _ in self.open.values():
-            if not self.store.ghost:
-                self.store.update_visit(number, seen, gone=True)
+        self.store.end_visits([number for number, _, _ in self.open.values()])
         self.open = {}

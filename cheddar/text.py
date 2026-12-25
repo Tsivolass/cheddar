@@ -232,7 +232,7 @@ def be(name):
 def pluralize(n, name):
     """'1 hdmi cable', '3 hdmi cables', '2 boxes'."""
     if n == 1:
-        return f"1 {name}"
+        return name if re.match(r"\w+'s?\s", name) else f"1 {name}"
     if is_plural(name):
         return f"{n} {name}"
     if re.search(r"(s|sh|ch|x|z)$", name):
@@ -250,6 +250,9 @@ def join(parts):
 
 
 def a(name):
+    """'a cup', 'some keys', and "Tsiv's mug" as it is."""
+    if re.match(r"\w+'s?\s", name):
+        return name
     if is_plural(name):
         return f"some {name}"
     return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"

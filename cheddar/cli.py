@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import signal
+import sqlite3
 import sys
 import threading
 import time
@@ -66,8 +67,12 @@ commands:
 def main(argv=None):
     os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")  # its warnings mean nothing to anybody but its authors
     args = parser().parse_args(argv)
-    if args.action in ("run", "mictest", "teach", "doctor"):
-        args = with_saved(args, argv)
+    try:
+        if args.action in ("run", "mictest", "teach", "doctor", "restore"):
+            args = with_saved(args, argv)
+    except OSError as error:
+        print(f"I can't use the folder {data_folder(args)} ({error.strerror}).", file=sys.stderr)
+        return 1
     if args.format and len(args.format) != 4:
         parser().error("--format takes a four-letter code such as MJPG")
     if bool(args.width) != bool(args.height):
@@ -81,6 +86,16 @@ def main(argv=None):
         return globals()[args.action](args) or 0
     except CheddarError as error:
         print(error, file=sys.stderr)
+        return 1
+    except sqlite3.OperationalError as error:
+        print(f"I can't use my memory in {data_folder(args)} ({error}). Another program may be using it, or the disk may be full.",
+              file=sys.stderr)
+        return 1
+    except sqlite3.DatabaseError as error:
+        print(f"My memory in {data_folder(args)} is damaged ({error}). If you have a backup: cheddar restore FILE", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"That didn't work: {error.strerror or error}{f' ({error.filename})' if error.filename else ''}.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print()
@@ -127,7 +142,7 @@ def rooms(args):
 
 
 def data_folder(args):
-    return args.data or Path(os.environ.get("CHEDDAR_HOME") or Path.home() / ".cheddar")
+    return Path(args.data or os.environ.get("CHEDDAR_HOME") or Path.home() / ".cheddar").expanduser().resolve()
 
 
 def open_store(args):
@@ -433,13 +448,14 @@ def mictest(args):
 
 def teach(args):
     from .detect import Detector, Embedder
+    from .faces import Faces
     from .house import House
     from .store import GhostModeError
     from .watcher import Watcher
     if not args.name and not args.guess:
         raise CheddarError("Give it a name: cheddar teach --name \"blue mug\". Or use --guess to see what I think it is.")
     store = open_store(args)
-    load_models(["detector", "embedder"])
+    load_models(["detector", "embedder", "faces"])  # faces, to hide them in the picture that is kept
     room, source = the_camera(args)
     watcher = Watcher(store, make_camera(args, source), Detector(small=args.small), Embedder(), room=room)
     watcher.camera.start()
@@ -458,7 +474,7 @@ def teach(args):
             found = max((d for d in watcher.detector.quick(frame, 0.05) if d.box == box), key=lambda d: d.score, default=None)
             print(f"I'd call that {found.name if found else 'nothing I know'}" + (f" ({found.score:.0%} sure)." if found else "."))
             return 0
-        learned = House(store, [watcher]).teach(text.tidy_name(args.name))
+        learned = House(store, [watcher], Faces()).teach(text.tidy_name(args.name))
         if learned is None:
             print("I couldn't pick out what you're showing me. Hold it nearer the middle of the picture.")
             return 1

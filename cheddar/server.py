@@ -8,6 +8,7 @@ and every POST must carry a custom header, which browsers refuse to send across 
 import hmac
 import io
 import json
+import logging
 import queue
 import secrets
 import socket
@@ -16,7 +17,6 @@ import threading
 import time
 import wave
 from collections import deque
-from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, urlsplit
@@ -324,20 +324,25 @@ class _Handler(BaseHTTPRequestHandler):
     # -- who is asking --------------------------------------------------------------------
 
     def _allowed(self, query):
-        host = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
+        try:
+            host = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
+        except ValueError:
+            return False
         if self.app.host in LOOPBACK:
-            passed_on = any(self.headers.get(h) for h in ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded"))
+            passed_on = any(h.lower().startswith(("x-forwarded", "x-real-ip", "forwarded", "via", "cf-")) for h in self.headers)
             if host in LOOPBACK and not passed_on:
                 return True  # somebody at this computer
             if self.app.also is None or host != self.app.also:
                 return False
-        jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
-        given = query.get("key", [jar["key"].value if "key" in jar else ""])[0]
+        # Not http.cookies: that gives up on all of them if another program on this computer has set an odd one.
+        jar = dict(c.strip().partition("=")[::2] for c in self.headers.get("Cookie", "").split(";"))
+        given = query.get("key", [jar.get("key", "")])[0]
         return hmac.compare_digest(given.encode(), self.app.key.encode())
 
     # -- replies ------------------------------------------------------------------------------
 
     def _headers(self, status, kind, length=None, extra=()):
+        self.answered = True
         self.send_response(status)
         self.send_header("Content-Type", kind)
         if length is not None:
@@ -371,6 +376,24 @@ class _Handler(BaseHTTPRequestHandler):
     # -- GET -------------------------------------------------------------------------------------
 
     def do_GET(self):
+        self._answer(self._get)
+
+    def do_POST(self):
+        self._answer(self._post)
+
+    def _answer(self, work):
+        self.answered = False
+        try:
+            work()
+        except (ConnectionError, TimeoutError):
+            raise
+        except Exception as error:  # the page needs a sentence, not silence
+            logging.getLogger("cheddar").error("web page: %s: %s", type(error).__name__, error)
+            self.close_connection = True
+            if not self.answered:
+                self._error(500, "Something went wrong inside me. Try again.")
+
+    def _get(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
         if not self._allowed(query):
@@ -388,7 +411,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._stream(self.app.feeds.get(first.get("room")) or next(iter(self.app.feeds.values()), self.app.no_feed))
         if path == "/api/state":
             after = query.get("after", ["0"])[0]
-            return self._send(self.app.state(int(after) if after.isdigit() else 0))
+            return self._send(self.app.state(int(after) if after.isdecimal() else 0))
         if path in api.READS:
             status, answer = api.run(api.READS, path, self.app, first)
             return self._send(answer, status=status)
@@ -415,12 +438,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     # -- POST --------------------------------------------------------------------------------------
 
-    def do_POST(self):
+    def _post(self):
         url = urlsplit(self.path)
         if not self._allowed(parse_qs(url.query)) or self.headers.get("X-Cheddar") != "1":
             return self._error(403, "Not allowed.")
         length = self.headers.get("Content-Length", "")
-        if not length.isdigit() or int(length) > LIMITS.get(url.path, 64 << 10):
+        if not length.isdecimal() or int(length) > LIMITS.get(url.path, 64 << 10):
             return self._error(413, "That is too big.")
         body = self.rfile.read(int(length))
         if url.path in api.WRITES:
@@ -435,7 +458,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             data = json.loads(body)
             return data if isinstance(data, dict) else {}
-        except ValueError:
+        except (ValueError, RecursionError):
             return {}
 
     def _frame(self, body):
@@ -454,7 +477,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _audio(self, body):
         app = self.app
         rate = self.headers.get("X-Rate", "")
-        if not rate.isdigit() or not 8000 <= int(rate) <= 192000 or len(body) % 2:
+        if not rate.isdecimal() or not 8000 <= int(rate) <= 192000 or len(body) % 2:
             return self._error(400, "That isn't sound I can read.")
         with app.lock:
             if app.voice is None:

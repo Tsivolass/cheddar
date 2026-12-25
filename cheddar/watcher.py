@@ -220,13 +220,18 @@ class Watcher:
 
     @property
     def names(self):
-        """People in the room whose faces are known."""
-        return self.visits.names
+        """People whose faces are known and who are most likely here, even with their back turned."""
+        return [] if self.dark or self.current() is None else self.visits.names
+
+    @property
+    def recognised(self):
+        """Those of them who can be told by their face right now."""
+        return sorted({name for _, name in self.identities if name} & set(self.names))
 
     @property
     def stranger(self):
         """Is somebody here whose face was seen well and is not known?"""
-        return self.visits.stranger
+        return self.visits.stranger and not self.dark and self.current() is not None
 
     def _recognise_people(self, frame, now):
         if not self.faces or not self.known_faces:
@@ -242,7 +247,8 @@ class Watcher:
             if self._stop.is_set() and self._thread:
                 return
             self.identities = [(box, name if name in self.known_faces else "") for box, name in zip(people, found)]
-            certain = ["" if name == UNKNOWN else name for name in found if name]
+            # Somebody may have asked to be forgotten while this look was going on.
+            certain = ["" if name == UNKNOWN else name for name in found if name == UNKNOWN or name in self.known_faces]
             arrived = self.visits.update(certain, len(people), now)
             for track in self.world.confirmed():
                 if track.reached == self.last_look:
@@ -297,7 +303,12 @@ class Watcher:
     def _record(self, event, frame, now):
         track = event.track
         if event.kind == "gone":
+            row = self.store.object(track.object_id) if track.object_id else None
+            if row is None or row["room"] != self.room or any(t.object_id == row["id"] for t in self.world.confirmed()):
+                return  # it isn't gone, it has been found somewhere else
             self.store.mark_gone(track.object_id)
+            # What looked like a second one gets another chance: it may be this one.
+            self.world.tracks = [t for t in self.world.tracks if t.double != track.name]
             if track.name not in FURNITURE:
                 taken = track.reached and (track.missing_since or now) - track.reached <= TAKEN_WITHIN
                 self.store.log(track.object_id, track.name, "gone", track.place, now, self.room,
@@ -308,6 +319,10 @@ class Watcher:
         if event.kind == "appeared":
             self._name(track, now)
             track.object_id = None if track.ignored else self._seen_before(track)
+            settings = self.store.known().get(track.name)
+            if track.object_id is None and settings and settings["one"] and any(
+                    t.name == track.name and not t.misses and t is not track for t in self.world.confirmed()):
+                track.ignored, track.double = True, track.name
         else:
             self._reconsider(track, now)
         if track.ignored:
@@ -342,7 +357,8 @@ class Watcher:
                         match = Match()
                     else:
                         other.taught, other.likeness = "", 0.0
-                        self.store.rename_object(other.object_id, other.label)
+                        if other.object_id:  # what is on record from before it came belongs to the real one
+                            other.object_id = self.store.split_object(other.object_id, other.first, other.label)
                     break
         if match.one and any(r["name"] == match.name and r["room"] != self.room and in_view(r) for r in self.store.objects()):
             match = Match()  # it is in another room right now, so this is a lookalike
@@ -367,7 +383,8 @@ class Watcher:
         self._name(track, now)
         if track.ignored:
             return self.drop(track)
-        if not track.taught and was[0] in self.taught and not any(t.taught == was[0] for t in self.world.confirmed()):
+        vague = "", self.taught.category.get(was[0])  # knowing only the category is no reason to forget which one it is
+        if track.taught in vague and was[0] in self.taught and not any(t.taught == was[0] for t in self.world.confirmed()):
             track.taught, track.likeness, track.one = was
         if track.taught != was[0]:
             self._settle(track)
@@ -382,10 +399,11 @@ class Watcher:
             track.object_id = row["id"]
 
     def drop(self, track):
-        """Stop believing in something that turned out to be nothing."""
+        """Stop reporting something that looks like nothing. It might still be a real thing that
+        merely looks like it, so what is on record about it stays."""
         track.ignored = True
-        if track.confirmed:
-            self.store.remove_object(track.object_id)
+        if track.confirmed and track.object_id:
+            self.store.mark_gone(track.object_id)
             track.object_id = None
 
     def _seen_before(self, track):
@@ -477,8 +495,7 @@ class Watcher:
         `frame` and `box` say where the example came from, if it was in this room just now."""
         with self.lock:
             self.taught = taught
-            for track in self.world.tracks:
-                track.ignored = False  # what was ignored gets another chance; if it still looks like nothing, that lasts one look
+            self.world.tracks = [t for t in self.world.tracks if not t.ignored]  # what was ignored gets another chance
             for track in self.world.confirmed():
                 if frame is not None and iou(track.box, box) > 0.3:
                     track.embedding = self.look_like(frame, track.box)
@@ -513,14 +530,19 @@ class Watcher:
 
     def picture(self, frame, quality=85):
         """The whole scene as a JPEG, to keep. Faces are hidden, except those of people who agreed to be remembered."""
-        if self.faces:
-            with self.model_lock:
-                strangers = [f.box for f in self.faces(frame, self.people) if who(f.vector, self.known_faces) == ""]
-            if strangers:
-                frame = frame.copy()
-                for box in strangers:
-                    blur(frame, box)
-        return encode_jpeg(frame, quality)
+        return encode_jpeg(self.hide_strangers(frame, self.people), quality)
+
+    def hide_strangers(self, frame, people):
+        """The picture itself, or a copy if there is a face to hide."""
+        if not self.faces:
+            return frame
+        with self.model_lock:
+            strangers = [f.box for f in self.faces(frame, people) if who(f.vector, self.known_faces) == ""]
+        if strangers:
+            frame = frame.copy()
+            for box in strangers:
+                blur(frame, box)
+        return frame
 
 
 def draw_box(image, box, label, colour):

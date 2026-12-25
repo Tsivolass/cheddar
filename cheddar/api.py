@@ -4,6 +4,8 @@ Every action takes the App and a dict from the page, and returns a dict. Whoever
 can open the page is trusted, like whoever is at the keyboard.
 """
 
+import errno
+import logging
 import secrets
 from collections import Counter
 
@@ -42,6 +44,10 @@ def run(table, path, app, data):
         return 409, {"error": "Ghost mode is on."}
     except CheddarError as error:
         return 409, {"error": str(error)}
+    except Exception as error:  # a full disk, for example
+        logging.getLogger("cheddar").error("%s failed: %s: %s", path, type(error).__name__, error)
+        why = "The disk is full." if getattr(error, "errno", None) == errno.ENOSPC or "disk is full" in str(error) else "Try again."
+        return 500, {"error": f"Something went wrong inside me, so that may not have worked. {why}"}
 
 
 # -- checking what the page sent ------------------------------------------------------------------
@@ -49,15 +55,23 @@ def run(table, path, app, data):
 
 def _text(data, key, longest=60, required=True):
     value = data.get(key)
-    value = value.strip() if isinstance(value, str) else ""
+    value = value.encode("utf-8", "ignore").decode().strip() if isinstance(value, str) else ""
     if required and not value:
         raise Refused(400, "That needs a name." if key == "name" else f"Something is missing: {key}.")
     return value[:longest]
 
 
+def _name(app, data):
+    """The name to file something under."""
+    name = app.assistant.stored_name(_text(data, "name"))
+    if not name:  # nothing but punctuation; the empty name means "not a thing"
+        raise Refused(400, "That needs a name.")
+    return name
+
+
 def _number(data, key):
     value = data.get(key)
-    if isinstance(value, bool) or not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 2 ** 63:
         raise Refused(400, f"Something is missing: {key}.")
     return value
 
@@ -213,7 +227,7 @@ def memory(app, query):
 @read("/api/thing")
 def thing(app, query):
     """One thing with all its pictures and its history."""
-    row = _thing(app, {"id": int(query["id"]) if query.get("id", "").isdigit() else None})
+    row = _thing(app, {"id": int(query["id"]) if query.get("id", "").isdecimal() else None})
     store = app.store
     words = {"appeared": "Turned up", "moved": "Moved", "gone": "Disappeared", "added": "You asked me to track it", "removed": "Forgotten"}
     return {
@@ -233,9 +247,7 @@ def thing(app, query):
 def teach(app, data):
     """Learn what is in a box, drawn on the live picture (`still`), or on any kept picture (`file`)."""
     box = _box(data)
-    name = app.assistant.stored_name(_text(data, "name"))
-    if not name:
-        raise Refused(400, "That needs a name.")
+    name = _name(app, data)
     one, category = _switch(data, "one"), _category(app, data)
     house = _house(app)
     if app.store.ghost:
@@ -263,8 +275,7 @@ def teach(app, data):
 @write("/api/correct")
 def correct(app, data):
     """Say what a detection really is. Cheddar learns from it."""
-    row = _thing(app, data)
-    name = app.assistant.stored_name(_text(data, "name"))
+    row, name = _thing(app, data), _name(app, data)
     if app.store.ghost:
         raise GhostModeError
     one, category = _switch(data, "one"), _category(app, data)
@@ -323,6 +334,7 @@ def describe(app, data):
 @write("/api/rename")
 def rename(app, data):
     old = _text(data, "old")
+    _name(app, data)
     new = app.assistant.new_name(old, _text(data, "name"))
     (app.house or app.store).rename(old, new)
     return {"name": new}
@@ -352,7 +364,7 @@ def remove_example(app, data):
 @write("/api/example/move")
 def move_example(app, data):
     """This picture was filed under the wrong name."""
-    (app.house or app.store).move_example(_known_example(app, data), app.assistant.stored_name(_text(data, "name")))
+    (app.house or app.store).move_example(_known_example(app, data), _name(app, data))
     return {}
 
 

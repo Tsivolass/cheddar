@@ -95,6 +95,7 @@ class Track:
     reached: float = 0.0    # when a person was last within reach of it
     near: str = ""          # who that was, if their face is known and nobody else was
     ignored: bool = False   # the user said this is not a thing
+    double: str = ""        # ignored because there is only one thing of this name, and it is in view already
     checked: float = 0.0    # when it was last compared with what was taught
     object_id: int = None   # set once it is confirmed and stored
     anchor: tuple = None    # box at the time its place was last recorded

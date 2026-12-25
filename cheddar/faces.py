@@ -21,9 +21,23 @@ from .detect import _session, cpu_threads, iou
 UNKNOWN = "unknown"  # seen well, several times, and matches nobody
 UNSURE = ""          # can't tell yet
 
-MATCH = 0.50         # likeness needed to give a face a name
+# Measured on Labeled Faces in the Wild, shrunk, blurred, dimmed and saved as JPEG like a
+# webcam would, with five clear examples of each of 256 people. "Usable" is how many looks were good
+# enough to try; "named" is how many of those then got the right name in one look:
+#   face width in pixels   100    60    40    30
+#   usable                 97%   95%   86%   61%
+#   named                  99%   98%   94%   76%   (three examples, 423 people: 97, 95, 89, 67)
+# A stranger was taken for one given person about twice in a million looks. On photos of 31
+# people who are not celebrities it was 3 in 10,000, all from one lookalike pair; at 0.50 it
+# was 17 in 10,000, hence the stricter limit. Faces learned from one angle are often not
+# recognised from another, so examples should include both sides. Relatives were not tested,
+# and in a tiny set of 24 people from African countries, with one or two examples each, it
+# named only about half of the good looks.
+# AuraFace, seven times larger, was worse: at one false match in 10,000 it knew 89% of 40
+# pixel faces and 56% of 30 pixel ones, against 98% and 89%.
+MATCH = 0.55         # likeness needed to give a face a name
 LEAD = 0.10          # and this far ahead of the runner-up, since relatives look alike
-STRANGER = 0.30      # below this for everybody known, it is somebody else
+STRANGER = 0.25      # below this for everybody known, it is somebody else
 
 # Where the eyes, nose and corners of the mouth must be in the 112 pixel square SFace was trained on.
 LANDMARKS = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]])
@@ -41,7 +55,8 @@ class Faces:
     CLOSE = (320, 320)
     MIN_SCORE = 0.7
     # The length of SFace's vector before scaling it to 1 turns out to say how good a
-    # look it got, better than the size or sharpness of the face does.
+    # look it got, better than the size or sharpness of the face does. It also weeds out
+    # things that are not faces: of 43 found in 1122 photos of objects, it trusted one.
     WORST, BEST = 6.0, 14.0
     GOOD_ENOUGH = 0.5
 
@@ -231,7 +246,7 @@ def _owners(faces, people):
 
 
 def blur(bgr, box):
-    """Hide a face for good, in place: what is left is a few flat squares with nothing to recover."""
+    """Hide a face for good, in place: what is left is sixteen flat squares, too little to tell who it was."""
     height, width = bgr.shape[:2]
     mx, my = (box[2] - box[0]) * 0.3, (box[3] - box[1]) * 0.3
     x1, x2 = int(max(0, box[0] - mx) * width), int(np.ceil(min(1, box[2] + mx) * width))
