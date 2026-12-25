@@ -148,7 +148,9 @@ class BrowserVoice(threading.Thread):
 class App:
     """State shared by all requests."""
 
-    def __init__(self, assistant, host="127.0.0.1", port=8000, quiet=False, on_quit=lambda: None, mouth=None):
+    def __init__(self, assistant, host="127.0.0.1", port=8000, quiet=False, on_quit=lambda: None, mouth=None,
+                 also=None):
+        """`also` is another name this page is reached by, such as the one `tailscale serve` gives. It needs the key."""
         self.assistant, self.store, self.house = assistant, assistant.store, assistant.house
         self.host, self.port, self.quiet, self.on_quit = host, port, quiet, on_quit
         self.feeds = {w.room: Feed(self.store, w) for w in self.house.watchers} if self.house else {}
@@ -165,7 +167,8 @@ class App:
         self.voice = None
         self.browser_seen = 0.0
         self.key = None
-        if host not in LOOPBACK:
+        self.also = also.lower() if also else None
+        if host not in LOOPBACK or also:
             self.key = self.store.get_state("web_key")
             if not self.key:
                 self.key = secrets.token_urlsafe(16)
@@ -209,7 +212,12 @@ class App:
             host = own_address()
         else:
             host = "localhost" if self.host in ("127.0.0.1", "localhost") else f"[{self.host}]" if ":" in self.host else self.host
-        return f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key else "")
+        return f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key and self.host not in LOOPBACK else "")
+
+    @property
+    def other_url(self):
+        """The address for elsewhere, if there is one."""
+        return f"https://{self.also}/?key={self.key}" if self.also else None
 
     # -- conversation -------------------------------------------------------------------
 
@@ -289,8 +297,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _allowed(self, query):
         host = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
-        if self.app.key is None:
-            return host in LOOPBACK
+        if self.app.host in LOOPBACK:
+            passed_on = any(self.headers.get(h) for h in ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded"))
+            if host in LOOPBACK and not passed_on:
+                return True  # somebody at this computer
+            if self.app.also is None or host != self.app.also:
+                return False
         jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
         given = query.get("key", [jar["key"].value if "key" in jar else ""])[0]
         return hmac.compare_digest(given.encode(), self.app.key.encode())

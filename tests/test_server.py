@@ -82,6 +82,19 @@ def test_key_needed_when_open_to_the_network(make_app):
     assert web("GET", "/api/state", Cookie=f"key={key}")[0] == 200
 
 
+def test_the_other_name_needs_the_key_but_this_computer_does_not(make_app):
+    web = make_app(also="mypc.tail1234.ts.net")
+    key = web.app.key
+    assert "key" not in web.app.url and web.app.other_url == f"https://mypc.tail1234.ts.net/?key={key}"
+    assert web("GET", "/api/state")[0] == 200
+    there = {"Host": "mypc.tail1234.ts.net", "X-Forwarded-For": "100.64.0.9"}
+    assert web("GET", "/api/state", **there)[0] == 403
+    assert web("GET", "/api/state", Cookie=f"key={key}", **there)[0] == 200
+    # Somebody elsewhere who pretends to be at this computer
+    assert web("GET", "/api/state", Host="localhost", X_Forwarded_For="100.64.0.9")[0] == 403
+    assert web("GET", "/api/state", Host="evil.example", Cookie=f"key={key}")[0] == 403
+
+
 def test_bad_requests_are_sentences(make_app):
     web = make_app()
     for path, body in (("/api/say", "nonsense"), ("/api/say", {"text": 5}), ("/api/say", {}), ("/api/teach", {"name": "x"}),

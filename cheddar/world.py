@@ -92,6 +92,7 @@ class Track:
     one: bool = True        # the taught name means one particular object, not a sort of thing
     carried: bool = False   # on or in the hands of a person at the last look
     reached: float = 0.0    # when a person was last within reach of it
+    near: str = ""          # who that was, if their face is known and nobody else was
     ignored: bool = False   # the user said this is not a thing
     checked: float = 0.0    # when it was last compared with what was taught
     object_id: int = None   # set once it is confirmed and stored
@@ -305,7 +306,7 @@ class Taught:
             return Match()
         close = [n for score, n in scores if best - score < TAUGHT_LEAD]
         if len(close) == 1:
-            return Match(name, best, self.one[name], name == NOT_A_THING)
+            return Match(name, best, self.one[name] and name != NOT_A_THING, name == NOT_A_THING)
         # Can't tell which of your vapes it is, but it is certainly one of them.
         shared = {self.category.get(n) for n in close}
         if len(shared) == 1 and (category := shared.pop()):

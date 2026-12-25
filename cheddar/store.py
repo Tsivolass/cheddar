@@ -297,7 +297,8 @@ class Store:
                 " last_seen = ?, snapshot = COALESCE(?, snapshot), embedding = COALESCE(?, embedding) WHERE id = ?",
                 room_id, name, label, place, _box(box), at, snapshot, _blob(embedding), object_id)
         if snapshot:
-            self._write("UPDATE pictures SET object_id = ?, name = ?, place = ? WHERE file = ?", object_id, name, place, snapshot)
+            self._write("UPDATE pictures SET object_id = ?, name = ?, place = ?, at = ? WHERE file = ?",
+                        object_id, name, place, at, snapshot)
             self._prune()
         return object_id
 
@@ -346,6 +347,29 @@ class Store:
             self._flush()
             return row
 
+    def split_object(self, object_id, since, name):
+        """What has gone by this record since a certain time was something else. The new thing gets
+        that part of the history, and the old one goes back to where it really was last seen."""
+        with self.lock:
+            row = self.object(object_id)
+            new = self._write("INSERT INTO objects (room_id, name, label, source, place, box, visible, first_seen, last_seen,"
+                              " snapshot, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", row["room_id"], name, row["label"],
+                              row["source"], row["place"], row["box"], row["visible"], since, row["last_seen"], row["snapshot"],
+                              row["embedding"]).lastrowid
+            for table in ("events", "pictures"):
+                self._write(f"UPDATE {table} SET object_id = ?, name = ? WHERE object_id = ? AND at >= ?", new, name, object_id, since)
+            before = self.pictures(object_id)
+            if before:
+                self._write("UPDATE objects SET visible = 0, place = ?, last_seen = ?, snapshot = ?, box = ? WHERE id = ?",
+                            before[0]["place"], before[0]["at"], before[0]["file"], before[0]["box"], object_id)
+            else:
+                self._write("DELETE FROM objects WHERE id = ?", object_id)
+            return new
+
+    def attach_picture(self, file, object_id):
+        self._write("UPDATE pictures SET object_id = o.id, place = o.place, at = o.last_seen"
+                    " FROM (SELECT id, place, last_seen FROM objects WHERE id = ?) AS o WHERE file = ?", object_id, file)
+
     def merge_objects(self, keep, others):
         """Several records turned out to be one thing: keep one, with everybody's history and pictures."""
         with self.lock:
@@ -391,6 +415,12 @@ class Store:
 
     def last_presence(self, room=None):
         return self._one("SELECT * FROM presence WHERE room = COALESCE(?, room) ORDER BY at DESC, id DESC LIMIT 1", room)
+
+    def emptied(self, room, since, within):
+        """When a room emptied, if it did so soon after a certain time."""
+        row = self._one("SELECT at FROM presence WHERE room = ? AND state = 'left' AND at BETWEEN ? AND ? ORDER BY at LIMIT 1",
+                        room, since, since + within)
+        return row and row["at"]
 
     # -- who was here. The name "" is somebody whose face is not known; nothing else is kept about them.
 
@@ -480,7 +510,8 @@ class Store:
 
     def move_example(self, example_id, name):
         with self.lock:
-            self._write("INSERT OR IGNORE INTO known (name) VALUES (?)", name)
+            if name != NOT_A_THING:
+                self._write("INSERT OR IGNORE INTO known (name) VALUES (?)", name)
             self._write("UPDATE taught SET name = ? WHERE id = ?", name, example_id)
 
     def remove_example(self, example_id):
@@ -598,6 +629,8 @@ class Store:
     def remove_picture(self, file):
         with self.lock:
             self._write("DELETE FROM pictures WHERE file = ?", file)
+            self._write("DELETE FROM captures WHERE file = ?", file)
+            self._write("UPDATE taught SET picture = NULL, box = NULL WHERE picture = ?", file)  # what was learned stays
             self._write("UPDATE objects SET snapshot = (SELECT file FROM pictures WHERE object_id = objects.id"
                         " ORDER BY at DESC LIMIT 1) WHERE snapshot = ?", file)
             self._sweep()

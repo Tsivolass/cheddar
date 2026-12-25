@@ -9,7 +9,7 @@ from collections import Counter
 
 import cv2
 
-from . import CheddarError, text
+from . import CheddarError, __version__, text
 from .camera import decode_jpeg, encode_jpeg
 from .detect import FURNITURE, NAMES, crop
 from .store import NOT_A_THING, GhostModeError, box_of, in_view
@@ -289,7 +289,7 @@ def merge(app, data):
     if not isinstance(others, list) or not others or not all(isinstance(i, int) for i in others):
         raise Refused(400, "Pick at least two things that are really one.")
     keep = _thing(app, {"id": data.get("keep")})
-    (app.house.merge if app.house else app.store.merge_objects)(keep["id"], others)
+    _house(app).merge(keep["id"], others, bool(_switch(data, "one")))
     return {"text": f"Okay, that's one {keep['name']}."}
 
 
@@ -325,16 +325,23 @@ def unlearn(app, data):
     return {}
 
 
+def _known_example(app, data):
+    number = _number(data, "id")
+    if app.store.example(number) is None:
+        raise Refused(404, "I don't have that example any more.")
+    return number
+
+
 @write("/api/example/remove")
 def remove_example(app, data):
-    (app.house or app.store).remove_example(_number(data, "id"))
+    (app.house or app.store).remove_example(_known_example(app, data))
     return {}
 
 
 @write("/api/example/move")
 def move_example(app, data):
     """This picture was filed under the wrong name."""
-    (app.house or app.store).move_example(_number(data, "id"), app.assistant.stored_name(_text(data, "name")))
+    (app.house or app.store).move_example(_known_example(app, data), app.assistant.stored_name(_text(data, "name")))
     return {}
 
 
@@ -396,3 +403,95 @@ def expire_stills(app):
     """Frozen pictures are not kept when ghost mode comes on."""
     with app.lock:
         app.stills.clear()
+
+
+# -- settings ------------------------------------------------------------------------------------------------------------
+
+
+@read("/api/settings")
+def settings(app, query):
+    faces, friends = app.store.faces(), app.assistant.friends
+    link = {"on": False, "text": "", "listening": False, "friends": [], "asked": []}
+    if friends:
+        status = friends.link.status()
+        link = {
+            "on": friends.on, "text": status["text"], "listening": status["listening"],
+            "friends": [{"id": f["id"], "name": f["name"], "share": f["share"], "since": text.humanize(f["since"])}
+                        for f in friends.link.friends()],
+            "asked": [{"friend": a["friend"], "what": a["what"], "when": text.humanize(a["at"]), "answered": a["answered"]}
+                      for a in friends.link.asked()]}
+    return {
+        "faces": [{"name": text.capitalize(n), "looks": len(v)} for n, v in faces.items()],
+        "faces_ready": bool(app.house and app.house.faces), "guard": bool(app.store.get_state("guard", False)),
+        "friends": link, "version": __version__, "folder": str(app.store.folder),
+        "rooms": [w.room for w in app.house.watchers] if app.house else []}
+
+
+@write("/api/guard")
+def guard(app, data):
+    return {"text": app.assistant._guard(None, "on" if _switch(data, "on") else "off")}
+
+
+@write("/api/face/learn")
+def learn_face(app, data):
+    """Only for somebody who agreed; the page asks for that."""
+    name = _text(data, "name").lower()
+    if data.get("agreed") is not True:
+        raise Refused(400, "I only learn the face of somebody who agreed to it.")
+    if app.store.ghost:
+        raise GhostModeError
+    return {"text": app.assistant.learn_face(name, data.get("room") or None)}
+
+
+@write("/api/face/forget")
+def forget_face(app, data):
+    return {"text": app.assistant.forget_face(_text(data, "name"))}
+
+
+def _friends(app):
+    if app.assistant.friends is None:
+        raise Refused(409, "Friends aren't available in this mode.")
+    return app.assistant.friends
+
+
+@write("/api/friends/on")
+def friends_on(app, data):
+    _friends(app).switch(bool(_switch(data, "on")))
+    return {}
+
+
+@write("/api/friends/invite")
+def friends_invite(app, data):
+    made = _friends(app).link.invite(_text(data, "name", 40))
+    return {"code": made["code"], "minutes": 15}
+
+
+@write("/api/friends/accept")
+def friends_accept(app, data):
+    friend = _friends(app).link.accept(_text(data, "code", 400), _text(data, "name", 40))
+    return {"friend": friend["name"]}
+
+
+@write("/api/friends/share")
+def friends_share(app, data):
+    _friends(app).link.set_sharing(_text(data, "friend"), _switch(data, "home"), _switch(data, "things"))
+    return {}
+
+
+@write("/api/friends/remove")
+def friends_remove(app, data):
+    _friends(app).link.remove(_text(data, "friend"))
+    return {}
+
+
+@write("/api/friends/ask")
+def friends_ask(app, data):
+    question = {"ask": "home"} if data.get("ask") == "home" else {"ask": "thing", "name": _text(data, "name")}
+    return {"text": _friends(app).link.ask(_text(data, "friend"), question)["text"]}
+
+
+@write("/api/backup")
+def backup(app, data):
+    from . import computer
+    file = computer.backup(app.store.folder)
+    return {"text": f"Everything I remember is in {file}. Anyone who has that file can read it, so keep it somewhere private."}

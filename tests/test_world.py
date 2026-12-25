@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from cheddar.detect import Detection, suppress
-from cheddar.world import Presence, Taught, World, describe_place, position_words
+from cheddar.world import Presence, Taught, World, describe_place, position_words, tidy
 
 CUP = (0.50, 0.50, 0.56, 0.60)
 CUP2 = (0.10, 0.70, 0.16, 0.80)
@@ -160,6 +160,7 @@ def test_things_that_are_nothing():
     taught = Taught({"": near(0)[None], "blue mug": near(60)[None]})
     assert taught.recognise(near(5)).ignore and not taught.recognise(near(5))
     assert taught.recognise(near(60)).name == "blue mug"
+    assert all(m.ignore for m in taught.recognise_all([near(0), near(3), near(5)]))
 
 
 def test_a_taught_thing_is_only_in_one_place():
@@ -183,3 +184,36 @@ def test_presence_debounce():
 def test_isolated_false_people_never_add_up():
     p = Presence()
     assert [p.update(True, t) for t in range(0, 600, 60)] == [None] * 10
+
+
+PERSON = (0.3, 0.1, 0.7, 1.0)
+
+
+def test_one_necklace_per_neck():
+    seen = [d("person", PERSON), d("necklace", (0.45, 0.4, 0.55, 0.5), 0.6), d("necklace", (0.42, 0.5, 0.5, 0.6), 0.5),
+            d("necklace", (0.1, 0.8, 0.15, 0.85), 0.5)]  # and one lying on the desk
+    assert [k.box[0] for k in tidy(seen) if k.name == "necklace"] == [0.45, 0.1]
+    both = [d("cup", (0.1, 0.1, 0.3, 0.3)), d("cup", (0.12, 0.12, 0.2, 0.2), 0.5), d("cup", (0.6, 0.1, 0.7, 0.2))]
+    assert len(tidy(both)) == 2  # a box inside another of the same name is a part of it
+
+
+def test_worn_things_stay_one_thing_while_the_wearer_moves():
+    world, now, events = World(), 0.0, []
+    for step in range(12):
+        x = 0.1 * (step % 4)
+        turn = np.eye(12)[step]  # looks different every time
+        now += 3
+        found = [d("person", (x, 0.1, x + 0.4, 1.0)), d("necklace", (x + 0.15, 0.4, x + 0.2, 0.45))]
+        for e in world.update(found, now, True, lambda boxes, turn=turn: [turn] * len(boxes)):
+            e.track.object_id = e.track.object_id or len(events) + 1
+            events.append(e)
+    assert [(e.kind, e.track.label) for e in events] == [("appeared", "necklace")]
+
+
+def test_ignored_things_raise_no_events():
+    world = World()
+    for i in range(3):
+        world.update([d("cup", CUP)], i, True)
+    world.tracks[0].ignored = True
+    assert [e for i in range(3, 12) for e in world.update([d("cup", CUP)], i, True)] == []
+    assert not world.unsettled
