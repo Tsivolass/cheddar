@@ -1,5 +1,6 @@
 """Several cameras in one room, and cameras that come and go."""
 
+import json
 import time
 
 import numpy as np
@@ -369,3 +370,28 @@ def test_separating_on_the_page(page, store):
     assert box["cameras"] == 2
     good(page.post("/api/separate", {"id": box["id"], "camera": "phone"}))
     assert desk.names() == ["cup", "cup"]
+
+
+def test_one_microphone_at_a_time(page):
+    quiet = np.zeros(4000, "<i2").tobytes()
+    page.app.voice = type("Voice", (), {"push": lambda self, *a: None, "level": 0.0, "last_heard": "", "problem": None})()
+    assert good(page.post("/api/audio", quiet, X_Rate="16000", X_Device="one")) == {"say": []}
+    assert good(page.post("/api/audio", quiet, X_Rate="16000", X_Device="two"))["taken"]
+    page.app.browser_seen -= 10
+    assert good(page.post("/api/audio", quiet, X_Rate="16000", X_Device="two")) == {"say": []}
+
+
+def test_alerts_on_the_page(page, store):
+    from test_alerts import ENDPOINT, Phone, b64
+    sent, phone = [], Phone("Fame's phone")
+    page.app.alerts.post = lambda *a: sent.append(a) or 201
+    number = good(page.post("/api/alerts/add", {"name": phone.name, "endpoint": ENDPOINT, "key": b64(phone.public), "secret": b64(phone.secret)}))["id"]
+    good(page.post("/api/alerts/test", {"id": number}))
+    assert "test" in phone.read(sent[0][1])
+    good(page.post("/api/alerts/choose", {"id": number, "guard": False}))
+    (row,) = good(page("GET", "/api/settings"))["alerts"]["phones"]
+    assert (row["name"], row["guard"], row["left"]) == ("fame's phone", False, True)
+    assert page.post("/api/alerts/add", {"name": "x", "endpoint": "https://evil.example/", "key": "a", "secret": "b"})[0] >= 400
+    good(page.post("/api/alerts/remove", {"id": number}))
+    assert page.post("/api/alerts/test", {"id": number})[0] == 409
+    assert json.loads(good(page("GET", "/manifest.json")))["start_url"] == "/"

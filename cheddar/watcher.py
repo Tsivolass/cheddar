@@ -152,10 +152,10 @@ class Watcher:
     """Watches through one camera."""
 
     def __init__(self, store, camera, detector, embedder, room="bedroom", announce=lambda message: None,
-                 taught=None, model_lock=None, faces=None, name=None):
+                 taught=None, model_lock=None, faces=None, name=None, alert=lambda kind, message: None):
         self.store, self.camera = store, camera
         self.detector, self.embedder = detector, embedder
-        self.name, self.announce = name or room, announce
+        self.name, self.announce, self.alert = name or room, announce, alert
         self.world, self.gate = World(), MotionGate()
         self.model_lock = model_lock or Turns()
         self.people = []
@@ -338,7 +338,9 @@ class Watcher:
     def _guard(self, message, now):
         self.shared.arrived_at = 0.0
         if self.store.get_state("guard", False):
-            self.announce("Heads up. " + message.format(room=self.room))
+            message = message.format(room=self.room)
+            self.announce("Heads up. " + message)
+            self.alert("guard", message)
 
     def _spot_taught(self, frame, detections):
         """The detector is unsure about things it has no word for, like a passport.
@@ -651,6 +653,7 @@ class Watcher:
                 names = text.join(left)
                 verb = "are" if len(left) > 1 or text.is_plural(left[0]) else "is"
                 self.announce(f"Heads up - your {names} {verb} still in the {self.room}.")
+            self.alert("left", self.room)
 
     # -- things other parts ask for ------------------------------------------------------
 

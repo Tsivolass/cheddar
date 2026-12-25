@@ -26,6 +26,7 @@ import numpy as np
 
 from . import api
 from .camera import decode_jpeg, encode_jpeg
+from .alerts import Alerts
 from .detect import FURNITURE
 from .phones import qr
 from .store import in_view
@@ -40,7 +41,9 @@ PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html
          "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
          "/shared.js": ("shared.js", "text/javascript"), "/memory.js": ("memory.js", "text/javascript"),
          "/settings.js": ("settings.js", "text/javascript"), "/app.js": ("app.js", "text/javascript"),
-         "/recorder.js": ("recorder.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+         "/recorder.js": ("recorder.js", "text/javascript"), "/sw.js": ("sw.js", "text/javascript"),
+         "/icon-192.png": ("icon-192.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png"),
+         "/style.css": ("style.css", "text/css")}
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
@@ -184,11 +187,12 @@ class App:
     """State shared by all requests."""
 
     def __init__(self, assistant, host="127.0.0.1", port=8000, quiet=False, on_quit=lambda: None, mouth=None,
-                 also=None, remember=lambda **changes: None):
+                 also=None, remember=lambda **changes: None, alerts=None):
         """`also` is another name this page is reached by, such as the one `tailscale serve` gives. It needs the key."""
         self.assistant, self.store, self.house = assistant, assistant.store, assistant.house
         self.host, self.port, self.quiet, self.on_quit = host, port, quiet, on_quit
         self.remember = remember        # keeps an option for the next start
+        self.alerts = alerts or Alerts(self.store, self.house)
         self.listen_with = None         # changes this computer's microphone
         self.feeds = {}                 # Watcher: Feed
         self.no_feed = Feed(self.store, None)
@@ -455,7 +459,13 @@ class _Handler(BaseHTTPRequestHandler):
                 extra.append(("Set-Cookie", f"key={self.app.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"))
             file, kind = PAGES[path]
             body = resources.files("cheddar").joinpath("web", file).read_bytes()
-            return self._send(body, kind + "; charset=utf-8", extra=extra)
+            return self._send(body, kind + ("; charset=utf-8" if kind.startswith("text") else ""), extra=extra)
+        if path == "/manifest.json":
+            # An iPhone keeps the page on its Home Screen apart from Safari, so that one needs the key again.
+            icons = [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]
+            return self._send({"name": "Cheddar", "short_name": "Cheddar", "display": "standalone", "icons": icons, "id": "/",
+                               "start_url": "/" + (f"?key={self.app.key}" if self.app.key else ""), "scope": "/",
+                               "background_color": "#f6f4ef", "theme_color": "#f6f4ef"}, "application/manifest+json")
         first = {k: v[0] for k, v in query.items()}
         if path == "/stream":
             return self._stream(self.app.feed(first.get("camera"), first.get("room")))

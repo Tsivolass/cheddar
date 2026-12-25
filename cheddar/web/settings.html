@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Settings - Cheddar</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -74,6 +76,16 @@
       <h2>Guard</h2>
       <label class="switch"><input type="checkbox" id="guard"><span>Tell me when someone I don't know comes in</span></label>
       <p class="hint">I say so out loud and write it down, but keep no pictures of them. Until I know at least one face, I speak up for anyone.</p>
+    </section>
+
+    <section id="alerts" class="panel">
+      <h2>Alerts on your phone</h2>
+      <p>Get a message on your phone when you are out: someone I don't know came in, or you left without something you asked me to remind you about.</p>
+      <p class="hint">Messages go through your browser's own message service (Google's, Apple's, Mozilla's or Microsoft's). They are encrypted first, so the service can't read them.</p>
+      <p id="alerts-cannot" class="note" hidden></p>
+      <div class="row"><button type="button" id="alerts-here">Send alerts to this device</button></div>
+      <ul id="alert-list"></ul>
+      <p id="alerts-result" class="hint" role="status"></p>
     </section>
 
     <section id="friends" class="panel">

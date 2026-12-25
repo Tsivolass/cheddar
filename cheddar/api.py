@@ -614,6 +614,33 @@ def phones(app, data):
     return {"address": app.also}
 
 
+@write("/api/alerts/add")
+def alerts_add(app, data):
+    """A phone wants messages. `endpoint`, `key` and `secret` are what its browser gave it."""
+    number = app.alerts.add(_text(data, "name"), _text(data, "endpoint", 1000), _text(data, "key", 100), _text(data, "secret", 40))
+    return {"id": number}
+
+
+@write("/api/alerts/choose")
+def alerts_choose(app, data):
+    app.alerts.choose(_text(data, "id"), guard=_switch(data, "guard"), left=_switch(data, "left"))
+    return {}
+
+
+@write("/api/alerts/remove")
+def alerts_remove(app, data):
+    app.alerts.remove(_text(data, "id"))
+    return {}
+
+
+@write("/api/alerts/test")
+def alerts_test(app, data):
+    problem = app.alerts.send(_text(data, "id"), "This is a test. Your messages will look like this.")
+    if problem:
+        raise Refused(409, problem)
+    return {"text": "Sent. It should be there in a few seconds."}
+
+
 # -- settings ------------------------------------------------------------------------------------------------------------
 
 
@@ -637,6 +664,7 @@ def settings(app, query):
         "rooms": [r.name for r in app.house.rooms] if app.house else [],
         "cameras": [{"name": w.name, "room": w.room, "device": w.camera.is_browser, "status": "off" if app.store.ghost else w.camera_status(),
                      "source": "" if w.camera.is_browser else redact(w.camera.given)} for w in (app.house.watchers if app.house else ())],
+        "alerts": {"key": app.alerts.public_key, "phones": [{**p, "since": text.humanize(p["since"])} for p in app.alerts.phones()]},
         "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url}
 
 

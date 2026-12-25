@@ -67,6 +67,7 @@ function show() {
   $("face-room").hidden = $("face-room-label").hidden = names.length < 2;
 
   $("guard").checked = settings.guard;
+  showAlerts();
 
   $("friends-on").checked = friends.on;
   $("friends-body").hidden = !friends.on;
@@ -83,6 +84,61 @@ function show() {
   ]
     .flatMap(([term, words]) => [el("dt", {}, term), el("dd", {}, words)]));
 }
+
+// ---- alerts ------------------------------------------------------------------------------
+
+const ALERTS = [["guard", "Someone I don't know comes in"], ["left", "You left without a thing you want to be reminded of"]];
+const bytes = (words) => Uint8Array.from(atob(words.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const letters = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const iphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+
+function showAlerts() {
+  const cannot = !window.isSecureContext ? "To get alerts on a phone, open this page on the phone first. See Phones above."
+    : "PushManager" in window && "serviceWorker" in navigator ? ""
+    : iphone ? "On an iPhone, press Share, then Add to Home Screen, and open Cheddar from there. Then come back to this page." : "This browser can't receive alerts. Try Chrome, Edge or Firefox.";
+  $("alerts-cannot").hidden = !cannot;
+  setText($("alerts-cannot"), cannot);
+  $("alerts-here").disabled = Boolean(cannot);
+  keyed($("alert-list"), settings.alerts.phones, (p) => p.id, (p) => {
+    const switches = ALERTS.map(([key, title]) => el("label", { className: "switch" },
+      el("input", { type: "checkbox", onchange: (event) => change("/api/alerts/choose", { id: p.id, [key]: event.target.checked }) }), el("span", {}, title)));
+    return el("li", { className: "friend" }, el("div", { className: "row" }, el("h3"), el("span", { className: "hint" }),
+      button("Send a test", async () => {
+        try {
+          setText($("alerts-result"), (await call("/api/alerts/test", { id: p.id })).text);
+        } catch (error) {
+          setText($("alerts-result"), error.message);
+        }
+        reload();
+      }), button("Remove", () => change("/api/alerts/remove", { id: p.id }), { className: "danger", "aria-label": `Remove ${p.name}` })), ...switches);
+  }, (node, p) => {
+    setText(node.querySelector("h3"), sentence(p.name));
+    setText(node.querySelector(".hint"), `since ${p.since}`);
+    ALERTS.forEach(([key], i) => { node.querySelectorAll("input")[i].checked = p[key]; });
+  });
+}
+
+$("alerts-here").onclick = async () => {
+  $("alerts-here").disabled = true;
+  setText($("alerts-result"), "Asking this browser");
+  try {
+    if (await Notification.requestPermission() !== "granted") throw new Error("This browser isn't allowed to show messages. Allow notifications for this page, then try again.");
+    await navigator.serviceWorker.register("/sw.js");
+    const worker = await navigator.serviceWorker.ready, key = bytes(settings.alerts.key);
+    let place = await worker.pushManager.getSubscription();
+    if (place && letters(place.options.applicationServerKey) !== settings.alerts.key) {  // from another Cheddar, or from before a restore
+      await place.unsubscribe();
+      place = null;
+    }
+    place ||= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const { id } = await call("/api/alerts/add", { endpoint: place.endpoint, key: letters(place.getKey("p256dh")), secret: letters(place.getKey("auth")),
+      name: (JSON.parse(localStorage.getItem("camera") || "{}").name) || (iphone ? "iphone" : /Android/.test(navigator.userAgent) ? "android phone" : "computer") });
+    setText($("alerts-result"), (await call("/api/alerts/test", { id })).text);
+  } catch (error) {
+    setText($("alerts-result"), error.name === "AbortError" ? "This browser couldn't reach its message service. Is it online?" : error.message);
+  }
+  reload();
+};
 
 // ---- cameras ---------------------------------------------------------------------------
 

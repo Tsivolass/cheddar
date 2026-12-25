@@ -23,22 +23,23 @@ Other ways to start:
 | Command | What it does |
 |---|---|
 | `cheddar --text` | Typing only. No camera, microphone or downloads |
-| `cheddar --camera browser` | Uses the camera of whatever browser opens the page |
+| `cheddar --camera browser` | Uses no camera of this computer, only phones and other devices that join on the page |
 | `cheddar --camera 1` or `--camera logitech` | Picks a camera by number or by part of its name |
 | `cheddar --small` | A lighter detector for a slow computer, about 1.8 times as fast but worse at small things |
-| `cheddar --camera bedroom=0 --camera kitchen=tapo:user:password@192.168.1.20` | Watches several rooms. Each extra camera costs more processor time |
+| `cheddar --camera bedroom/desk=0 --camera bedroom/door=1 --camera kitchen=2` | Several cameras, as `ROOM/NAME=CAMERA`. Easier on the Settings page. Each extra one costs more processor time |
 | `cheddar --quiet`, `--no-voice` | Prints replies instead of speaking them; leaves the microphone alone |
 
 ### Setting it up to stay
 
 | Command | What it does |
 |---|---|
-| `cheddar --save` and your other options | Uses those options from now on, so next time `cheddar` alone is enough. `cheddar --save` by itself forgets them |
+| `cheddar --save` and your other options | Uses those options from now on, so next time `cheddar` alone is enough. The ones saved before stay. `cheddar --save` by itself forgets them all, cameras too |
+| `cheddar phones` | Lets your phones open the page, through Tailscale. The Settings page has a button for it |
 | `cheddar doctor` | Checks models, camera, microphone, Claude login and the rest, and says what to fix |
 | `cheddar autostart on` | Starts Cheddar when you sign in to the computer. `off` undoes it |
 | `cheddar backup` | Puts everything it remembers into one file, also while it runs. `cheddar restore FILE` brings it back, and keeps what was there |
 
-A camera password given with `--save` is kept in `~/.cheddar/settings.json`, readable only by you.
+Cameras and the microphone chosen on the Settings page are kept too. A camera password is kept in `~/.cheddar/settings.json`, readable only by you.
 
 ### Claude (optional)
 
@@ -69,14 +70,17 @@ supplies the camera and microphone, with nothing to pass through.
 * **Network cameras**: give an address, `--camera rtsp://user:password@192.168.1.20/stream1`, or a shorthand:
   `tapo:user:password@192.168.1.20`. Also `reolink`, `hikvision`, `dahua`, `amcrest` and `eufy`. RTSP usually has to be
   switched on in the camera's own app first.
-* **A phone**: browsers only allow camera access on `localhost` or `https`, so use an RTSP or MJPEG camera app and give its address.
+* **Phones and other computers**: they open Cheddar's page and press **Use this device**. [How to set it up](docs/phones.md).
+* **Several cameras in one room** show the same things from different sides. You say which cameras share a room, on the Settings page, and
+  a mug that three of them see is one mug.
 
 A high corner, looking down at the desk or bed, works best. Small things need pixels: at 1080p, keys 3 metres away are only about 35
 pixels wide, which is near the limit, so put the camera closer or use a sharper one if small things get missed.
 
 ### If it doesn't hear you well
 
-1. `cheddar mics` lists the microphones. The default is often the wrong one. Choose with `--mic` and a number or part of a name.
+1. The usual microphone is often the wrong one. Choose another on the Settings page, under **Microphone of this computer**, and watch the
+   bar move while you speak. `cheddar mics` and `--mic` do the same without the page.
 2. `cheddar mictest` listens for 15 seconds and tells you what it understood and whether the microphone is too quiet or the room too
    noisy. `--keep` saves the recording so you can listen to it yourself. Delete it afterwards.
 3. On the web page, the talk button takes your next sentence without "hey Cheddar". Typing always works.
@@ -93,6 +97,10 @@ Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a li
   Later, at the computer, open **Memory**, then **To name later**, draw a box around it on each picture and give it a name.
 * Teach the same thing **several times**, from different sides. Each picture helps (87% found with one, 97% with three, in a test), and
   there is no limit.
+* **Teach from all angles** takes one picture from every camera in the room at the same moment, finds the thing in each, and learns from all
+  the ones you tick.
+* **Not sure**, on the Memory page, lists things that look like something you taught, but not clearly enough. Your answer teaches it.
+  **Check for mix-ups**, under Taught names, shows which names look alike and need more pictures.
 * **Categories** group things: *vape* can hold *father's blu pod*, *Tsiv's mod* and *Tsiv's Veev pod*. "Where are my vapes" answers for
   all of them. If Cheddar sees one but can't tell which, it says so instead of guessing.
 * If it thinks one necklace is four, say "I only have one necklace", or select them on the Memory page and join them.
@@ -133,8 +141,8 @@ angles, including a little from the left and the right. For someone else, say "r
 
 * People it doesn't know are "someone I don't know". Nothing about their face is stored, and their faces are hidden in every picture it
   saves. So is yours, until it knows you.
-* "Guard mode on": it says so out loud, and notes the time, when someone it doesn't know comes in. It doesn't keep a picture or send a
-  message to your phone.
+* "Guard mode on": it says so out loud, and notes the time, when someone it doesn't know comes in. It doesn't keep a picture. It can
+  also send a message to your phone, if you switch that on in Settings.
 * Once you have introduced somebody by voice, voices it doesn't know can't ask who is or was here.
 * Somebody whose face it can't see at the moment is "probably" there, not simply there.
 * If something disappears while somebody was right next to it, it says they *probably* took it. That is a guess, and it says so.
@@ -142,15 +150,15 @@ angles, including a little from the left and the right. For someone else, say "r
 
 ### Two homes
 
-Two people who each run Cheddar can let them answer each other: who is home, and where a thing is. Words only, never pictures; each person
-chooses what to share, and everything starts switched off. It uses Tailscale, a free private network, so nothing is opened to the internet.
+Two people who each run Cheddar can let them answer each other: who is home, and where a thing is. They can also learn from
+each other what things look like. Each person chooses what to share, and everything starts switched off. It uses Tailscale, a free private network, so nothing is opened to the internet.
 [How to set it up](docs/two-houses.md).
 
 ### From your phone
 
-With [Tailscale](https://tailscale.com) on both the computer and the phone, `tailscale serve --bg 8000` gives Cheddar's page a private
-`https` address such as `mypc.tail1234.ts.net`. Start Cheddar with `--address mypc.tail1234.ts.net` and open the address it prints, once, on
-the phone. It has a key in it, so keep it to yourself. With `https`, the phone's camera and microphone work too.
+With [Tailscale](https://tailscale.com) on both the computer and the phone, press **Let my phones open this page** on the Settings page and
+scan the code. The phone can then show the page, be a camera, listen, and get alerts. The code has a key in it, so keep it to yourself.
+[All the steps](docs/phones.md).
 
 ## Privacy
 
@@ -161,6 +169,10 @@ the phone. It has a key in it, so keep it to yourself. With `https`, the phone's
   so you can see what the microphone understands; it is never written down or sent to Claude. (`--debug` prints them
   to the terminal.)
 * Pictures go to Claude only when you ask something that needs one. `--no-cloud-pictures` forbids it entirely.
+* Alerts, if you switch them on, go to your phone through its browser's message service (Google, Apple, Mozilla or Microsoft), encrypted so
+  that the service can't read them.
+* If you share your training with a friend, their computer gets the names, and for each example the part of the picture inside the box, with
+  faces hidden. Never the rest of the picture, and nothing marked private.
 * Snapshots, memory, voiceprints and faceprints are in `~/.cheddar`, not encrypted. Delete the folder and they are gone. Backups hold all of
   it, too.
 * The web page is only reachable from the same computer. `--host 0.0.0.0` opens it to your network behind a key in the address, but
@@ -200,7 +212,10 @@ browser with a pretend camera and microphone. The automatic tests also run on Wi
 
 * a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
 * faces of people who move about in a real room: the face numbers come from published photos
-* Tailscale, or two real homes: the link was tested between two copies on one computer
+* Tailscale, or two real homes: the link and the training were tested between two copies on one computer
+* a real phone as a camera, and alerts arriving on one: a Chromium browser with a pretend camera stood in for it, and the messages were
+  checked against the example in the standard
+* one room seen by several real cameras. How alike a thing looks from two sides was measured on photos
 * `cheddar autostart` on real Windows and macOS
 * any network camera (the addresses follow the makers' documentation)
 * a live Claude account (a pretend server stood in for it)
@@ -229,7 +244,8 @@ ruff check .
 | `brain.py` | Claude, and its budget |
 | `voice.py` | Wake phrase, speech, who is speaking |
 | `server.py`, `api.py`, `web/` | The web pages |
-| `link.py`, `friends.py` | Talking to a friend's Cheddar, and what it is told |
+| `link.py`, `friends.py`, `training.py` | Talking to a friend's Cheddar, what it is told, and learning from it |
+| `phones.py`, `alerts.py` | The page's private address for phones, and messages to them |
 | `computer.py`, `cli.py` | Commands, saved options, autostart, backups |
 
 `CHEDDAR_MODEL` and `CHEDDAR_VISION_MODEL` choose other Claude models; `CHEDDAR_HOME` and `CHEDDAR_MODELS` move the folders.

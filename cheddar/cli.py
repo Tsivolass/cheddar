@@ -204,6 +204,47 @@ def the_camera(args):
 # -- the assistant itself --------------------------------------------------------------------
 
 
+def microphone_chooser(app, assistant, speakers, quiet, on_quit):
+    """A function that changes this computer's microphone while everything else goes on."""
+    from . import models
+    switching = threading.Lock()
+
+    def listen_with(wanted):
+        """Listen on this microphone from now on, or on none if it is None. "" is the computer's usual one."""
+        from .voice import Ears, LocalVoice, Mouth, find_device
+        old = app.local_voice
+        if wanted is not None:
+            find_device("input", wanted)
+            if old is None:
+                load_models(models.VOICE)
+        if old:
+            app.local_voice = None
+            speakers.clear()
+            old.stop()
+
+        def begin(microphone):
+            ears, mouth = (old.ears, old.mouth) if old else (Ears(), None if quiet else app.mouth or Mouth())
+            voice = LocalVoice(assistant, ears, mouth, quiet, lambda line: (app.note(line), print(f"\n{line}")), on_quit, microphone)
+            app.mouth = app.mouth or mouth
+            voice.start()
+            speakers.append(voice.speak)
+            app.local_voice = voice
+            return voice.mic.name
+        if wanted is None:
+            return None
+        try:
+            return begin(wanted)
+        except CheddarError:
+            if old:
+                begin(old.wanted)
+            raise
+
+    def one_at_a_time(wanted):
+        with switching:
+            return listen_with(wanted)
+    return one_at_a_time
+
+
 def run(args):
     from .brain import Brain
     from .commands import Assistant
@@ -216,10 +257,10 @@ def run(args):
         finally:
             store.close()
 
-    from . import models
     from .detect import Detector, Embedder
     from .faces import Faces
     from .house import House
+    from .alerts import Alerts
     from .server import App
     from .watcher import Turns, Watcher
 
@@ -242,6 +283,7 @@ def run(args):
         with saving:
             computer.save_settings(folder, {k: v for k, v in {**computer.load_settings(folder), **changes}.items() if v is not None})
 
+    alerts = Alerts(store)
     if args.camera != ["none"]:
         load_models(["detector-small" if args.small else "detector", "embedder", "faces"])
         detector = Detector(small=args.small)
@@ -251,16 +293,17 @@ def run(args):
 
         def make(source, room, name):
             return Watcher(store, make_camera(args, source), detector, embedder, room=room, announce=announce,
-                           model_lock=one_at_a_time, name=name)
+                           model_lock=one_at_a_time, name=name, alert=alerts)
         house = House(store, [make(source, room, name) for room, name, source in args.cameras], Faces(), make,
                       lambda: remember(camera=[camera_option(w) for w in house.watchers] or ["browser"]))
+        alerts.house = house
     assistant = Assistant(store, house, brain, args.cameras[0][0] if args.cameras else args.room)
     if args.debug:
         from .voice import Conversation
         Conversation.debug = True
     from .friends import Friends
     assistant.friends = Friends(store, house)
-    app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address, remember=remember)
+    app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address, remember=remember, alerts=alerts)
     try:
         app.start()
     except OSError as error:
@@ -276,36 +319,7 @@ def run(args):
 
     assistant.friends.start()
 
-    def listen_with(wanted):
-        """Listen on this microphone from now on, or on none if it is None. "" is the computer's usual one."""
-        from .voice import Ears, LocalVoice, Mouth, find_device
-        old = app.local_voice
-        if wanted is not None:
-            find_device("input", wanted)
-            if old is None:
-                load_models(models.VOICE)
-        if old:
-            app.local_voice = None
-            speakers.clear()
-            old.stop()
-
-        def begin(microphone):
-            ears, mouth = (old.ears, old.mouth) if old else (Ears(), None if args.quiet else app.mouth or Mouth())
-            voice = LocalVoice(assistant, ears, mouth, args.quiet, lambda line: (app.note(line), print(f"\n{line}")), done.set, microphone)
-            app.mouth = app.mouth or mouth
-            voice.start()
-            speakers.append(voice.speak)
-            app.local_voice = voice
-            return voice.mic.name
-        if wanted is None:
-            return None
-        try:
-            return begin(wanted)
-        except CheddarError:
-            if old:
-                begin(old.wanted)
-            raise
-    app.listen_with = listen_with
+    app.listen_with = listen_with = microphone_chooser(app, assistant, speakers, args.quiet, done.set)
 
     if not args.no_voice:
         try:

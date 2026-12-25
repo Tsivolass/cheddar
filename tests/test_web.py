@@ -21,7 +21,7 @@ def test_pages_obey_the_content_security_policy(page):
     html = source(f"{page}.html")
     assert not re.search(r"\sstyle=|\son\w+=|<style|<script>|https?://", html)
     for path in re.findall(r'(?:src|href)="(/[^"#]*)', html):
-        assert path in server.PAGES or path == "/stream"
+        assert path in server.PAGES or path in ("/stream", "/manifest.json")
 
 
 @pytest.mark.parametrize("page, script", PAGES.items())

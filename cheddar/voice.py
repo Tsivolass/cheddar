@@ -279,7 +279,7 @@ def find_device(kind, wanted=None):
     if wanted.isdigit():
         match = [d for d in sd.query_devices() if d["index"] == int(wanted) and d["max_input_channels"] > 0]
     else:
-        match = [d for d, _ in found if wanted in d["name"].lower()]
+        match = [d for d, _ in found if wanted == d["name"].lower()] or [d for d, _ in found if wanted in d["name"].lower()]
     if not match:
         raise CheddarError(f"I can't find a microphone called {wanted}. I can see: "
                            + "; ".join(f"{d['index']}, {d['name']}" for d, _ in found) + ".")

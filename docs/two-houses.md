@@ -1,7 +1,7 @@
 # Connecting two homes
 
 Two friends who each run Cheddar can let their Cheddars ask each other two things: **who is home** and **where a thing is**.
-Answers are words only, never pictures. Nothing is shared until each of you switches it on, for your own home.
+Those answers are words only, never pictures. They can also **learn from each other what things look like**. Nothing is shared until each of you switches it on, for your own home.
 
 The two computers talk through [Tailscale](https://tailscale.com), a free app that makes a private, encrypted connection
 between them. You don't change anything on your router, and nothing is opened to the internet.
@@ -59,19 +59,39 @@ new code. They have learned nothing: sharing starts switched off.
 
 ## 4. Choose what you share
 
-In **Settings**, **Friends**, there are two switches next to your friend's name. Both start switched off.
+In **Settings**, **Friends**, there are three switches next to your friend's name. All start switched off.
 
 | Switch | Your friend can ask |
 |---|---|
 | Who is home | "Who is home at your place?" |
 | Where things are | "Where is your drill?", for anything your Cheddar remembers |
+| What things look like | Nothing in words. Their Cheddar can learn what you taught yours; see below |
 
 Your switches decide what your friend can ask you, and theirs decide what you can ask them. They don't have to match.
 
+## 5. Share what you taught
+
+So that a lighter taught in one home is recognised in the other:
+
+1. **Whoever taught it** switches on **What things look like**.
+2. **Whoever wants to use it** switches on **Learn from it what things look like**. For both directions, both do both.
+
+It is fetched at once, and again every ten minutes while both Cheddars run. What was fetched keeps working when the other computer is
+off. Changes and deletions follow. The Memory page shows it under **Taught names**, **Learned from other Cheddars**.
+
+* **What is sent:** the names, their categories, and for each example its recognition numbers and the part of the picture inside the box you
+  drew, made small. Faces in it are hidden. Never the rest of the picture. If Cheddar can't look for faces, the picture stays home.
+* **What is not sent:** things marked private, pictures you haven't named, and what came from somebody else.
+* **Names:** your friend's "wallet" becomes "Fame's wallet" for you, so it is never confused with yours. Sorts of things, such as "lighter",
+  keep their name. What you taught yourself always goes first.
+* **Between two computers of your own**, also switch on **This is another computer of mine**. A wallet is then the same wallet on both.
+* **To stop:** switch off either switch. When the other side stops learning, everything it fetched is deleted there. When you stop sharing, it
+  is deleted the next time their Cheddar asks yours, but you can't check that, so share only what you don't mind them having.
+
 ## What each side can and can't see
 
-* Your friend's Cheddar gets a short answer, such as "on the desk, seen 10 minutes ago". It never gets pictures, video, sound, or a list
-  of your things.
+* To a question, your friend's Cheddar gets a short answer, such as "on the desk, seen 10 minutes ago". It never gets pictures of your rooms,
+  video or sound. With **What things look like** it also gets the names you taught.
 * If a switch is off, your friend is told only that you haven't shared it.
 * "Where things are" covers everything Cheddar remembers, so your friend can ask about any one thing by guessing its name.
 * You can see the last 100 questions your friend asked, and when, in **Settings**, **Friends**.
@@ -82,9 +102,9 @@ Your switches decide what your friend can ask you, and theirs decide what you ca
 
 ## Stopping
 
-* **For a while:** switch off both switches.
+* **For a while:** switch off all switches.
 * **For good:** in **Settings**, **Friends**, remove your friend. Their Cheddar can't ask yours anything from that moment, and yours can't
-  ask theirs.
+  ask theirs. What yours learned from theirs is deleted.
 * **In Tailscale too:** for way A, open the Machines page, the computer's **…** menu, **Share**, and revoke the invite. For way B, remove
   your friend on the Users page.
 
