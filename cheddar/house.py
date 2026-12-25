@@ -383,6 +383,10 @@ class House:
                         track.taught = new
         self._spread()
 
+    def be_patient(self):
+        """This thread is not in a hurry: people and their questions go first."""
+        self._tool().model_lock.patient.yes = True
+
     def refresh(self):
         """The settings of a name have changed, such as its category."""
         self._spread()
@@ -463,6 +467,13 @@ class House:
             self.store.add_face(name, best.vector)
         self._spread_faces()
         return len(self.store.faces().get(name, ()))  # it may have been forgotten this very moment
+
+    def all_faces(self, frame):
+        """The boxes of all faces in a picture, also of people who are known."""
+        tool = self._tool()
+        with tool.model_lock:
+            people = [d.box for d in tool.detector.quick(frame, 0.3) if d.name == "person"]
+            return [f.box for f in self.faces(frame, people)]
 
     def remove_face(self, name):
         name = name.strip().lower()

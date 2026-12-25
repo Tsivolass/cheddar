@@ -1,22 +1,29 @@
 """What this Cheddar tells a friend's, and how questions about a friend's home are asked.
 
 `link` moves questions between two homes and checks who is asking. This decides
-what an answer contains. Only text about what was asked, never a picture.
+what an answer contains: only text about what was asked, never a picture. Learning
+from each other what things look like is a switch of its own on both sides; see
+`training` for what that sends.
 """
 
 import re
+import threading
 import time
 
-from . import text
+from . import CheddarError, text, training
 from .link import Link
-from .store import in_view
+from .store import GhostModeError, in_view
 from .text import STRONG
 
+LEARN_EVERY = 10 * 60   # seconds
 
 class Friends:
     def __init__(self, store, house=None, link=None):
         self.store, self.house = store, house
-        self.link = link or Link(store, self.answer)
+        self.link = link or Link(store, self.answer, teach=self.teach)
+        self.lessons = {}   # friend id: how learning from them is going, in words
+        self._learning = threading.Lock()
+        self._stopping = threading.Event()
 
     @property
     def on(self):
@@ -25,20 +32,127 @@ class Friends:
     def start(self):
         if self.on:
             self.link.start()
+            self._stopping = threading.Event()
+            threading.Thread(target=self._keep_learning, args=(self._stopping,), name="learning", daemon=True).start()
 
     def stop(self):
+        self._stopping.set()
         self.link.stop()
 
     def switch(self, on):
         self.store.set_state("friends_on", bool(on))
-        if on:
-            self.link.start()
-        else:
-            self.link.stop()
+        self.stop()
+        self.start()
 
     def named(self, name):
         """The friend's name as they spell it, or None."""
         return next((f["name"] for f in self.link.friends() if text.same_exact(f["name"], name)), None)
+
+    # -- learning from each other what things look like ----------------------------------------------------------
+
+    def teach(self, ids):
+        """What a friend may learn from here. Runs on another thread, only if the owner shares it."""
+        if self.store.ghost or self.house is None:
+            return {}
+        self.house.be_patient()
+        return training.index(self.store) if ids is None else training.looks(self.store, self.house, ids)
+
+    def set_sharing(self, friend, **switches):
+        row = self.link.set_sharing(friend, **switches)
+        if switches.get("learn") is False or switches.get("own") is not None:
+            self._give_back(row["id"])  # with another meaning of their names, everything has to be learned afresh
+        if row["learn"] and (switches.get("learn") or switches.get("own") is not None):
+            self.learn_soon(row["id"])
+        return row
+
+    def remove(self, friend):
+        row = next((f for f in self.link.friends() if friend in (f["id"], f["name"])), None)
+        name = self.link.remove(friend)
+        if row:
+            self._give_back(row["id"])
+        return name
+
+    def forget(self):
+        """Everything is to be forgotten, so don't fetch it again."""
+        for f in self.link.friends():
+            self.link.set_sharing(f["id"], learn=False)
+        self.lessons.clear()
+
+    def _give_back(self, friend_id):
+        with self._learning:
+            self.lessons.pop(friend_id, None)
+            if self.store.give_back(friend_id) and self.house:
+                self.house.refresh()
+
+    def _keep_learning(self, stopping):
+        while not stopping.wait(15):
+            for f in self.link.friends():
+                if f["learn"] and not stopping.is_set():
+                    self.learn(f["id"])
+            stopping.wait(LEARN_EVERY)
+
+    def learn_soon(self, friend_id):
+        self.lessons[friend_id] = "Learning now."
+        threading.Thread(target=self.learn, args=(friend_id,), name="lesson", daemon=True).start()
+
+    def learn(self, friend_id):
+        """Make what we know from a friend match what they share now. Returns a sentence, which is also kept."""
+        with self._learning:
+            friend = next((f for f in self.link.friends() if f["id"] == friend_id and f["learn"]), None)
+            if friend is None:
+                return ""
+            try:
+                said = self._learn(friend)
+            except GhostModeError:
+                said = "Ghost mode is on, so I'm not learning anything."
+            except CheddarError as error:
+                said = str(error)
+            except Exception as error:  # a closed memory while stopping, a full disk
+                said = f"That didn't work ({type(error).__name__})."
+            if friend_id in {f["id"] for f in self.link.friends() if f["learn"]}:
+                self.lessons[friend_id] = said
+            return said
+
+    def _learn(self, friend):
+        who = friend["name"]
+        status, answer = self.link.learn(friend["id"])
+        if status == "not_shared":
+            if self.store.give_back(friend["id"]) and self.house:
+                self.house.refresh()
+            return f"{who} doesn't share this with you, or not any more."
+        if status != "answered":
+            return f"{who}'s Cheddar can't answer that just now. I'll try again later."
+        offered = training.read_index(answer)
+        if offered is None:
+            return f"{who}'s Cheddar is another version, so it sees things in another way. Update both."
+        refused = {theirs for f, theirs in self.store.get_state("not_borrowed", []) if f == friend["id"]}
+        before = self.store.borrowed(friend["id"])
+        renamed = {r["theirs"]: r["name"] for r in before}
+        names = []
+        for theirs, category, one, ids in offered:
+            ours = renamed.get(theirs) or training.our_name(self.store, who, friend["own"], theirs, one)
+            if ours and theirs not in refused:
+                names.append((theirs, ours, category, one, ids))
+        have = {r["remote"] for r in before}
+        wanted = [i for *_, ids in names for i in ids if i not in have]
+        self.store.borrow(friend["id"], names, {})
+        for start in range(0, len(wanted), training.BATCH):
+            if self._stopping.is_set() or not any(f["id"] == friend["id"] and f["learn"] for f in self.link.friends()):
+                break
+            part = wanted[start:start + training.BATCH]
+            self.lessons[friend["id"]] = f"Learning now: {start} of {len(wanted)}."
+            status, answer = self.link.learn(friend["id"], part)
+            if status != "answered":
+                break
+            self.store.borrow(friend["id"], names, training.read_looks(answer, part))
+        after = self.store.borrowed(friend["id"])
+        if self.house and {(r["remote"], r["name"], r["category"], r["one"]) for r in before} != {
+                (r["remote"], r["name"], r["category"], r["one"]) for r in after}:
+            self.house.refresh()
+        count = len({r["name"] for r in after})
+        if not count:
+            return f"{who} shares this with you, but hasn't taught their Cheddar anything yet."
+        return f"I know {text.pluralize(count, 'thing')} from {who}'s Cheddar."
 
     # -- answering. Runs on another thread, only for what the owner shares with this friend. ------------------
 

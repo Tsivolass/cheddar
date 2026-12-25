@@ -1,7 +1,8 @@
 """Two Cheddars in two homes answering each other's questions, over Tailscale.
 
 This listens apart from the web page, only on this computer's Tailscale address, and understands three questions:
-who is home, where is a thing, and are you there. Nothing is shared until the owner switches it on for that friend.
+who is home, where is a thing, and are you there. Apart from those, one Cheddar can learn from another what things look
+like (`training` decides what that holds). Nothing is shared until the owner switches it on for that friend.
 
 Tailscale already encrypts the traffic and proves which computer an address belongs to. On top of that every message
 is signed, so another computer on the same Tailscale network can neither ask nor answer:
@@ -50,12 +51,16 @@ MAX_CONNECTIONS = 16
 MAX_LOG = 100
 BAD_PER_MINUTE = 10         # unsigned or wrongly signed messages, for each address
 QUESTIONS_PER_MINUTE = 30   # for each friend
+LESSONS_PER_MINUTE = 120
+LESSON_TIMEOUT = 25         # finding and hiding faces in a few pictures takes a while
+MAX_LESSON = 1 << 20
 
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TAILNET6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 
-PAIR, ASK = "/link/pair", "/link/ask"
-SHARED_BY = {"home": "home", "thing": "things"}  # question -> the switch that allows it
+PAIR, ASK, LEARN = "/link/pair", "/link/ask", "/link/learn"
+SWITCHES = ("home", "things", "training")
+SHARED_BY = {"home": "home", "thing": "things", "training": "training"}  # question -> the switch that allows it
 
 NO_TAILSCALE = "Tailscale isn't running on this computer, so I can't reach your friends. I'll keep checking for it."
 NOT_STARTED = "The link to your friends is switched off."
@@ -240,8 +245,8 @@ def _have_address(address):
 class _Limited(io.RawIOBase):
     """Reads a socket up to a total size and a total time, so a slow or endless sender cannot hold us up."""
 
-    def __init__(self, connection, deadline):
-        self.connection, self.deadline, self.left = connection, deadline, MAX_MESSAGE
+    def __init__(self, connection, deadline, most=MAX_MESSAGE):
+        self.connection, self.deadline, self.left = connection, deadline, most
 
     def readable(self):
         return True
@@ -258,12 +263,12 @@ class _Limited(io.RawIOBase):
 
 def _exchange(own, address, port, path, message):
     """POST and return the reply's body. A plain socket: no proxies and no redirects."""
-    deadline = time.monotonic() + TIMEOUT
+    deadline = time.monotonic() + (LESSON_TIMEOUT if path == LEARN else TIMEOUT)
     # Sending from our Tailscale address means that nothing leaves by another route when Tailscale is off.
     with socket.create_connection((address, port), TIMEOUT, source_address=(own, 0)) as s:
         s.sendall(f"POST {path} HTTP/1.1\r\nHost: {address}:{port}\r\nContent-Length: {len(message)}\r\n"
                   "Connection: close\r\n\r\n".encode() + message)
-        with io.BufferedReader(_Limited(s, deadline)) as reader:
+        with io.BufferedReader(_Limited(s, deadline, MAX_LESSON if path == LEARN else MAX_MESSAGE)) as reader:
             return reader.read().partition(b"\r\n\r\n")[2]
 
 
@@ -284,7 +289,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _reply(self, status, body=b""):
         self.close_connection = True
-        self.connection.settimeout(TIMEOUT)
+        self.connection.settimeout(LESSON_TIMEOUT if len(body) > MAX_MESSAGE else TIMEOUT)
         self.wfile.write(f"HTTP/1.1 {status}\r\nContent-Type: application/octet-stream\r\nContent-Length: {len(body)}\r\n"
                          "Connection: close\r\n\r\n".encode() + body)
 
@@ -367,17 +372,20 @@ class Link:
     `state` has get_state(key, default) and set_state(key, value), like Store.
     `answer(friend_name, question)` is called from another thread, only for questions the owner shares with that friend,
     and returns the fields in FIELDS it knows. {} or None means "I don't know".
+    `teach(ids)` returns what may be learned from us: an index if ids is None, else those looks. Also only if shared.
     `address` replaces looking for Tailscale. It has to be one real IPv4 address of this computer.
     """
 
-    def __init__(self, state, answer, address=None, port=PORT, clock=time.time):
+    def __init__(self, state, answer, address=None, port=PORT, clock=time.time, teach=lambda ids: {}):
         if address is not None and ipaddress.IPv4Address(address).is_unspecified:
             raise ValueError("the link needs one address, not every address")
         self.state, self.answer, self.given, self.port, self.clock = state, answer, address, port, clock
+        self.teach = teach
         self._lock = threading.RLock()      # around every change to what is stored
         self._running = threading.Lock()    # around start and stop
         self._invites = {}                  # id -> (key, expires, the owner's name)
         self._bad, self._asked = _Limiter(BAD_PER_MINUTE), _Limiter(QUESTIONS_PER_MINUTE)
+        self._lessons = _Limiter(LESSONS_PER_MINUTE)
         self._server = self._thread = self._stopping = None
         self._problem = NOT_STARTED
 
@@ -472,10 +480,13 @@ class Link:
 
     @staticmethod
     def _public(friend_id, friend):
-        return {"id": friend_id, **{k: friend[k] for k in ("name", "address", "port", "share", "since")}}
+        return {"id": friend_id, **{k: friend[k] for k in ("name", "address", "port", "since")},
+                "share": {s: friend["share"].get(s) is True for s in SWITCHES},
+                "learn": friend.get("learn") is True, "own": friend.get("own") is True}
 
     def friends(self):
-        """[{"id", "name", "address", "port", "share": {"home", "things"}, "since"}]"""
+        """[{"id", "name", "address", "port", "since", "share": {"home", "things", "training"}, "learn", "own"}]
+        `learn`: do we use what they share of their training. `own`: is it another computer of the same person."""
         return [self._public(*item) for item in self._friends().items()]
 
     def _find(self, friend):
@@ -495,15 +506,18 @@ class Link:
             self.state.set_state("link_friends", friends)
             return row["name"]
 
-    def set_sharing(self, friend, home=None, things=None):
-        """Choose what this friend may ask. None leaves a switch as it is."""
+    def set_sharing(self, friend, home=None, things=None, training=None, learn=None, own=None):
+        """Choose what this friend may ask, and whether to learn from them. None leaves a switch as it is."""
         with self._lock:
             friend_id, _ = self._find(friend)
             friends = self._friends()
             row = friends[friend_id]
-            for switch, on in (("home", home), ("things", things)):
+            for switch, on in (("home", home), ("things", things), ("training", training)):
                 if on is not None:
                     row["share"][switch] = on is True
+            for switch, on in (("learn", learn), ("own", own)):
+                if on is not None:
+                    row[switch] = on is True
             self.state.set_state("link_friends", friends)
             return self._public(friend_id, row)
 
@@ -516,7 +530,7 @@ class Link:
             while name.lower() in taken:
                 name, number = f"{first} {number}", number + 1
             friends[friend_id] = {"name": name, "address": address, "port": port, "secret": secret,
-                                  "share": {"home": False, "things": False}, "since": self.clock()}
+                                  "share": dict.fromkeys(SWITCHES, False), "learn": False, "own": False, "since": self.clock()}
             self.state.set_state("link_friends", friends)
             return self._public(friend_id, friends[friend_id])
 
@@ -531,7 +545,7 @@ class Link:
             self.state.set_state("link_log", [])
 
     def _log(self, friend_name, question, status):
-        what = "who is home" if question["ask"] == "home" else f"where is: {question['name']}"
+        what = {"home": "who is home", "training": "what things look like"}.get(question["ask"]) or f"where is: {question['name']}"
         entry = {"at": self.clock(), "friend": friend_name, "what": what, "status": status, "answered": status == "answered"}
         with self._lock:
             self.state.set_state("link_log", (self.state.get_state("link_log", []) + [entry])[-MAX_LOG:])
@@ -634,6 +648,21 @@ class Link:
                                                      "or Tailscale may be off on one side.")
         return self._read_reply(name, question, reply)
 
+    def learn(self, friend, ids=None):
+        """What a friend's Cheddar knows of how things look: an index of it, or the looks with these ids.
+        Returns (status, answer). The answer is unchecked; see `training`. Raises LinkError with a sentence."""
+        _, row = self._find(friend)
+        _, own_port = self._here()
+        try:
+            reply = self._request(row["address"], row["port"], LEARN, self._me(), row["secret"], row["name"],
+                                  {"port": own_port, "nonce": secrets.token_hex(16), "ids": ids})
+        except _Untrusted:
+            raise LinkError(f"{row['name']}'s Cheddar doesn't know this kind of question. It may need to be updated, or they may have "
+                            "removed you as a friend.") from None
+        except OSError:
+            raise LinkError(f"{row['name']}'s Cheddar isn't answering. It may be switched off, or Tailscale may be off on one side.") from None
+        return reply.get("status"), reply.get("answer") if isinstance(reply.get("answer"), dict) else {}
+
     @staticmethod
     def _result(name, status, words, answer=None):
         return {"friend": name, "status": status, "answer": answer or {}, "text": words}
@@ -674,7 +703,7 @@ class Link:
         """The reply to one request, or None to turn it away. Runs in the listener's threads."""
         if self._bad.full(address):
             return None
-        action = {PAIR: self._pair, ASK: self._answer}.get(path)
+        action = {PAIR: self._pair, ASK: self._answer, LEARN: self._teach}.get(path)
         first, _, body = message.partition(b"\n")
         who, _, signature = first.partition(b" ")
         reply = None
@@ -708,22 +737,55 @@ class Link:
             self.state.set_state("link_seen", seen)
             return True
 
-    def _answer(self, who, signature, body, address):
+    def _open(self, path, limiter, who, signature, body, address):
+        """(friend, request, reply) for a message that really is from a friend, new and in time. Without a request,
+        `reply` is all there is to say, or None to turn it away."""
+        nothing = None, None, None
         friend = self._friends().get(who)
         if friend is None:
-            return None
-        request = _verified(friend["secret"], f"POST {ASK} {who}", signature, body)
+            return nothing
+        request = _verified(friend["secret"], f"POST {path} {who}", signature, body)
         if request is None:
-            return None
+            return nothing
         reply = lambda payload: self._signed_reply(friend["secret"], signature, payload)
         if not self._on_time(request):
-            return reply({"status": "clock", "now": self.clock()})
-        if self._asked.full(who):
-            return reply({"status": "busy"})
-        self._asked.add(who)
+            return friend, None, reply({"status": "clock", "now": self.clock()})
+        if limiter.full(who):
+            return friend, None, reply({"status": "busy"})
+        limiter.add(who)
         if not _is_token(request.get("nonce")) or not self._first_time(request["nonce"]):
-            return None
+            return nothing
         self._note_address(who, friend["secret"], address, request.get("port"))
+        return friend, request, reply
+
+    def _teach(self, who, signature, body, address):
+        """A friend's Cheddar wants to know what things look like."""
+        friend, request, reply = self._open(LEARN, self._lessons, who, signature, body, address)
+        if request is None:
+            return reply
+        ids, question = request.get("ids"), {"ask": "training"}
+        if ids is not None and not (isinstance(ids, list) and 0 < len(ids) <= 20 and all(isinstance(i, str) for i in ids)):
+            return reply({"status": "error"})
+        status, answer = "not_shared", {}
+        if self._shares(who, friend["secret"], question):
+            try:
+                answer = self.teach(ids)
+                status = "answered" if answer else "unknown"
+            except Exception:
+                log.exception("could not teach a friend")
+                status = "error"
+            if not self._shares(who, friend["secret"], question):
+                status, answer = "not_shared", {}
+        if ids is None:
+            self._log(friend["name"], question, status)
+        if not self._still_friends(who, friend["secret"]):
+            return None
+        return reply({"status": status, "answer": answer} if answer else {"status": status})
+
+    def _answer(self, who, signature, body, address):
+        friend, request, reply = self._open(ASK, self._asked, who, signature, body, address)
+        if request is None:
+            return reply
         question = clean_question(request.get("question"))
         if question is None:
             return reply({"status": "error"})
@@ -751,7 +813,7 @@ class Link:
 
     def _shares(self, who, secret, question):
         friend = self._friends().get(who)
-        return bool(friend) and friend["secret"] == secret and friend["share"][SHARED_BY[question["ask"]]] is True
+        return bool(friend) and friend["secret"] == secret and friend["share"].get(SHARED_BY[question["ask"]]) is True
 
     def _note_address(self, who, secret, address, port):
         """A friend wrote from a new address: remember it."""

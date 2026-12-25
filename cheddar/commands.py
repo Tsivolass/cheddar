@@ -204,6 +204,8 @@ class Assistant:
                     return Reply("That was too short for me to know your voice. Say: yes, forget everything you know.")
                 self.pending = None
                 self._need_bypass(voice, "erase my memory")
+                if self.friends:
+                    self.friends.forget()
                 (self.house or self.store).forget_everything()
                 if self.friends:
                     self.friends.link.forget_asked()

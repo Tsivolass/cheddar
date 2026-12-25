@@ -232,11 +232,25 @@ def _example(r):
     return {"id": r["id"], "picture": r["picture"], "box": box_of(r), "when": text.humanize(r["at"])}
 
 
+def _borrowed(app, known):
+    """What I know from friends' Cheddars."""
+    friends = {f["id"]: f["name"] for f in app.assistant.friends.link.friends()} if app.assistant.friends else {}
+    out = {}
+    for r in app.store.borrowed():
+        entry = out.setdefault(r["name"], {"name": r["name"], "from": friends.get(r["friend"], "a friend"), "looks": 0, "pictures": [],
+                                           "category": known[r["name"]]["category"], "one": bool(known[r["name"]]["one"])})
+        entry["looks"] += 1
+        if r["picture"] and app.store.snapshot_path(r["picture"]):
+            entry["pictures"].append(r["picture"])
+    return list(out.values())
+
+
 @read("/api/memory")
 def memory(app, query):
     """Everything, for the Memory page."""
     store = app.store
     known = store.known()
+    only_theirs = {r["name"] for r in store.borrowed()}
     examples = {}
     for e in store.examples():
         examples.setdefault(e["name"], []).append(_example(e))
@@ -254,7 +268,8 @@ def memory(app, query):
     return {
         "things": things, "stashes": stashes, "captures": list(batches.values()), "categories": _categories(app),
         "taught": [{"name": n, "category": k["category"], "one": bool(k["one"]), "private": bool(k["private"]),
-                    "examples": examples.get(n, [])} for n, k in known.items()],
+                    "examples": examples.get(n, [])} for n, k in known.items() if n not in only_theirs or n in examples],
+        "borrowed": _borrowed(app, known),
         "ignored": examples.get(NOT_A_THING, []),
         "sorts": sorted(set(NAMES.values())),
         "rooms": sorted({r["room"] for r in store.objects()} | {w.room for w in (app.house.watchers if app.house else ())}),
@@ -609,7 +624,8 @@ def settings(app, query):
         status = friends.link.status()
         link = {
             "on": friends.on, "text": status["text"], "listening": status["listening"],
-            "friends": [{"id": f["id"], "name": f["name"], "share": f["share"], "since": text.humanize(f["since"])}
+            "friends": [{"id": f["id"], "name": f["name"], "share": f["share"], "since": text.humanize(f["since"]),
+                         "learn": f["learn"], "own": f["own"], "lesson": friends.lessons.get(f["id"], "")}
                         for f in friends.link.friends()],
             "asked": [{"friend": a["friend"], "what": a["what"], "when": text.humanize(a["at"]), "answered": a["answered"]}
                       for a in friends.link.asked()]}
@@ -670,13 +686,24 @@ def friends_accept(app, data):
 
 @write("/api/friends/share")
 def friends_share(app, data):
-    _friends(app).link.set_sharing(_text(data, "friend"), _switch(data, "home"), _switch(data, "things"))
+    switches = {s: _switch(data, s) for s in ("home", "things", "training", "learn", "own")}
+    _friends(app).set_sharing(_text(data, "friend"), **{s: on for s, on in switches.items() if on is not None})
+    return {}
+
+
+@write("/api/friends/learn")
+def friends_learn(app, data):
+    """Fetch what a friend's Cheddar learned since the last time."""
+    row = next((f for f in _friends(app).link.friends() if f["id"] == data.get("friend") and f["learn"]), None)
+    if row is None:
+        raise Refused(404, "I'm not learning from them.")
+    app.assistant.friends.learn_soon(row["id"])
     return {}
 
 
 @write("/api/friends/remove")
 def friends_remove(app, data):
-    _friends(app).link.remove(_text(data, "friend"))
+    _friends(app).remove(_text(data, "friend"))
     return {}
 
 
