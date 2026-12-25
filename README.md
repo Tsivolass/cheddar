@@ -1,6 +1,6 @@
 # Cheddar
 
-Cheddar watches one room through a camera and remembers where your things are. Ask "hey Cheddar, where are my keys?" and it
+Cheddar watches your rooms through cameras and remembers where your things are. Ask "hey Cheddar, where are my keys?" and it
 tells you where it last saw them. Tell it what is in a drawer and it remembers that too. Seeing, listening and speaking all
 run on your own computer; only general questions, and looks you ask for, go to Claude.
 
@@ -26,7 +26,19 @@ Other ways to start:
 | `cheddar --camera browser` | Uses the camera of whatever browser opens the page |
 | `cheddar --camera 1` or `--camera logitech` | Picks a camera by number or by part of its name |
 | `cheddar --small` | A lighter detector for a slow computer, about 1.8 times as fast but worse at small things |
+| `cheddar --camera bedroom=0 --camera kitchen=tapo:user:password@192.168.1.20` | Watches several rooms. Each extra camera costs more processor time |
 | `cheddar --quiet`, `--no-voice` | Prints replies instead of speaking them; leaves the microphone alone |
+
+### Setting it up to stay
+
+| Command | What it does |
+|---|---|
+| `cheddar --save` and your other options | Uses those options from now on, so next time `cheddar` alone is enough. `cheddar --save` by itself forgets them |
+| `cheddar doctor` | Checks models, camera, microphone, Claude login and the rest, and says what to fix |
+| `cheddar autostart on` | Starts Cheddar when you sign in to the computer. `off` undoes it |
+| `cheddar backup` | Puts everything it remembers into one file, also while it runs. `cheddar restore FILE` brings it back, and keeps what was there |
+
+A camera password given with `--save` is kept in `~/.cheddar/settings.json`, readable only by you.
 
 ### Claude (optional)
 
@@ -59,6 +71,24 @@ supplies the camera and microphone, with nothing to pass through.
 A high corner, looking down at the desk or bed, works best. Small things need pixels: at 1080p, keys 3 metres away are only about 35
 pixels wide, which is near the limit, so put the camera closer or use a sharper one if small things get missed.
 
+## Teaching it your things
+
+Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a lighter may be called a bottle. You fix that by showing it.
+
+* **Right-click a wrong label** on the live picture and choose **Edit**. Say what it is, whether it is one particular thing ("Tsiv's
+  lighter") or any of its sort ("lighter"), and which category it belongs to. Cheddar learns from that picture. **Not a thing** makes it
+  ignore whatever looks like that; you can undo it on the Memory page.
+* **Draw a box** around something on the live picture and name it.
+* **"Hey Cheddar, remember this item"**: hold the thing up in any room. It takes three pictures, a second apart, so turn the thing slowly.
+  Later, at the computer, open **Memory**, then **To name later**, draw a box around it on each picture and give it a name.
+* Teach the same thing **several times**, from different sides. Three is much better than one, and there is no limit.
+* **Categories** group things: *vape* can hold *father's blu pod*, *Tsiv's mod* and *Tsiv's Veev pod*. "Where are my vapes" answers for
+  all of them. If Cheddar sees one but can't tell which, it says so instead of guessing.
+* If it thinks one necklace is four, say "I only have one necklace", or select them on the Memory page and join them.
+
+The **Memory** page shows everything it remembers with every saved picture (the newest 20 for each thing), its history, and the pictures it
+learned from. You can rename, move, join and delete there.
+
 ## What you can say
 
 Start with "hey Cheddar", or type without it.
@@ -68,7 +98,10 @@ Start with "hey Cheddar", or type without it.
 | Finding | "where are my keys", "find my wallet" (looks right now), "what's on the desk", "what happened" |
 | Telling | "in the bed drawer I have three HDMI cables and a green USB stick", "what's in the bed drawer", "add my passport" |
 | Teaching | Hold something up: "this is my blue mug". Or draw a box around it on the web page. Three angles work best |
-| Asking | "what's this?", "is anyone here", "status", or any general question |
+| Correcting | "that's not a bottle, it's a lighter", "that's not a necklace", "rename blue mug to Tsiv's mug", "Tsiv's mod is a vape" |
+| Asking | "what's this?", "what does this say?" (reads a label, using Claude), "is anyone here", "status", or any general question |
+| Who was here | "remember my face", "who was here today", "is Maria here", "guard mode on" |
+| A friend's home | "is Fame home", "is my drill at Fame's" |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
 | People | "this is Maria, she's trusted", "Maria is bypass" (by voice, see below) |
 
@@ -81,6 +114,30 @@ Say "this is Alex, Alex is bypass" to become the first person who can. After tha
 anything. To add someone else, say "this is Maria, she's trusted"; Maria then says "hey Cheddar, this is my voice, please remember me".
 Very short sentences don't carry enough voice to tell who is talking, so say a few more words when it asks. Recognising voices is a convenience, not a lock: a recording of you would pass.
 
+### Faces
+
+Faces are off until somebody asks to be remembered: "remember my face", or on the Settings page. Say it three times from slightly different
+angles. For someone else, say "remember Maria's face"; Maria then has to agree out loud. "Forget my face" undoes it.
+
+* People it doesn't know are "someone I don't know". Nothing about their face is stored, and their faces are hidden in every picture it
+  saves. So is yours, until it knows you.
+* "Guard mode on": it says so out loud, and notes the time, when someone it doesn't know comes in. It doesn't keep a picture or send a
+  message to your phone.
+* If something disappears while somebody was right next to it, it says they *probably* took it. That is a guess, and it says so.
+* Like voices, this is a convenience and not a lock: a photo of you could pass. A face never gives anyone permissions.
+
+### Two homes
+
+Two people who each run Cheddar can let them answer each other: who is home, and where a thing is. Words only, never pictures; each person
+chooses what to share, and everything starts switched off. It uses Tailscale, a free private network, so nothing is opened to the internet.
+[How to set it up](docs/two-houses.md).
+
+### From your phone
+
+With [Tailscale](https://tailscale.com) on both the computer and the phone, `tailscale serve --bg 8000` gives Cheddar's page a private
+`https` address such as `mypc.tail1234.ts.net`. Start Cheddar with `--address mypc.tail1234.ts.net` and open the address it prints, once, on
+the phone. It has a key in it, so keep it to yourself. With `https`, the phone's camera and microphone work too.
+
 ## Privacy
 
 * Ghost mode stops the camera and all writing to disk, at the database level, and stays on after a restart.
@@ -89,7 +146,8 @@ Very short sentences don't carry enough voice to tell who is talking, so say a f
 * Sound is never saved. Sentences that don't start with "hey Cheddar" are dropped as soon as they are recognised. (`--debug` prints them
   to the terminal.)
 * Pictures go to Claude only when you ask something that needs one. `--no-cloud-pictures` forbids it entirely.
-* Snapshots, memory and voiceprints are in `~/.cheddar`, not encrypted. Delete the folder and they are gone.
+* Snapshots, memory, voiceprints and faceprints are in `~/.cheddar`, not encrypted. Delete the folder and they are gone. Backups hold all of
+  it, too.
 * The web page is only reachable from the same computer. `--host 0.0.0.0` opens it to your network behind a key in the address, but
   without encryption: use it only on a network you trust.
 
@@ -112,7 +170,8 @@ The taught-object limit was chosen on those same scenes, so expect a little wors
 * It sees the surface of things. It can't see into drawers, and it can't tell two identical chargers apart.
 * Small or half-covered things are missed, or called something similar. Teaching them helps a lot.
 * It doesn't listen while it talks, so wait for it to finish.
-* English only. One room, one camera.
+* English only.
+* It can't follow a thing from room to room unless you have taught it; an untaught cup in the kitchen is simply another cup.
 
 ### Not tested yet
 
@@ -140,11 +199,15 @@ ruff check .
 | `detect.py` | Finds objects; turns a crop into numbers for recognising taught things |
 | `world.py` | Decides what is really there, where, and what moved |
 | `watcher.py` | Runs the above when something changes |
+| `house.py` | Everything about more than one room: teaching, correcting, joining, pictures to name later |
+| `faces.py`, `visits.py` | Recognising people who agreed to it, and who was here when |
 | `store.py` | The database, snapshots and ghost mode |
 | `commands.py`, `inventory.py`, `text.py` | Understanding what you say |
 | `brain.py` | Claude, and its budget |
 | `voice.py` | Wake phrase, speech, who is speaking |
-| `server.py`, `web/` | The web page |
+| `server.py`, `api.py`, `web/` | The web pages |
+| `link.py`, `friends.py` | Talking to a friend's Cheddar, and what it is told |
+| `computer.py`, `cli.py` | Commands, saved options, autostart, backups |
 
 `CHEDDAR_MODEL` and `CHEDDAR_VISION_MODEL` choose other Claude models; `CHEDDAR_HOME` and `CHEDDAR_MODELS` move the folders.
 `CHEDDAR_BUILD_SPEC.md` is the original plan. Where it and this file differ, this file is right.
