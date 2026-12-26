@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 import numpy as np
 
-from . import api
+from . import api, control
 from .camera import decode_jpeg, encode_jpeg
 from .alerts import Alerts
 from .detect import FURNITURE
@@ -38,6 +38,7 @@ MOST_STILLS = 24
 LIMITS = {"/api/frame": 8 << 20, "/api/audio": 1 << 20}
 # Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
 PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html"), "/settings": ("settings.html", "text/html"),
+         "/control": ("control.html", "text/html"), "/control.js": ("control.js", "text/javascript"),
          "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
          "/shared.js": ("shared.js", "text/javascript"), "/memory.js": ("memory.js", "text/javascript"),
          "/settings.js": ("settings.js", "text/javascript"), "/app.js": ("app.js", "text/javascript"),
@@ -467,6 +468,8 @@ class _Handler(BaseHTTPRequestHandler):
                                "start_url": "/" + (f"?key={self.app.key}" if self.app.key else ""), "scope": "/",
                                "background_color": "#f6f4ef", "theme_color": "#f6f4ef"}, "application/manifest+json")
         first = {k: v[0] for k, v in query.items()}
+        if path == "/spotify":
+            return self._send(control.spotify_back(self.app, first), "text/html; charset=utf-8")
         if path == "/stream":
             return self._stream(self.app.feed(first.get("camera"), first.get("room")))
         if path == "/view":

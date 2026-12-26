@@ -180,7 +180,7 @@ class Conversation:
 
     def __init__(self, assistant, ears, speak, log=lambda line: None):
         self.assistant, self.ears, self.speak, self.log = assistant, ears, speak, log
-        self.listening_until = 0.0
+        self.listening_until, self.pressed = 0.0, False
         self.last_heard = ""    # the last sentence ignored for not having my name in it; never written down
         self.quit = False
         assistant.on_forget.append(self._forget)
@@ -189,7 +189,8 @@ class Conversation:
         self.last_heard = ""
 
     def listen_now(self, seconds=FOLLOW_UP):
-        """Take the next sentence as a command, as if it began with "hey Cheddar"."""
+        """Take the next sentence as a command, as if it began with "hey Cheddar". Somebody pressed the button."""
+        self.pressed = True
         self.listening_until = time.time() + seconds
 
     def hear(self, samples):
@@ -206,13 +207,14 @@ class Conversation:
                 self.last_heard = "" if self.assistant.store.ghost else sentence
                 return None
             command = sentence
-        self.listening_until, self.last_heard = 0.0, ""
+        pressed = self.pressed and started <= self.listening_until
+        self.listening_until, self.last_heard, self.pressed = 0.0, "", False
         if not re.search(r"\w", command):
             self.log("(heard: hey Cheddar)")
             self._say_and_listen("Yes?", True)
             return None
         vector = self.ears.voiceprint(samples)
-        voice = Voice(vector, *identify(vector, self.assistant.store.people()))
+        voice = Voice(vector, *identify(vector, self.assistant.store.people()), pressed=pressed)
         self.log(f"you{f' ({voice.name})' if voice.name else ''}: {command}")
         reply = self.assistant.handle(command, voice)
         self.log(f"cheddar: {reply.text}")

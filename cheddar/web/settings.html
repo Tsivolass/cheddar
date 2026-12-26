@@ -12,7 +12,7 @@
 <body>
 <header>
   <h1>Cheddar</h1>
-  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/settings" aria-current="page">Settings</a></nav>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/settings" aria-current="page">Settings</a></nav>
 </header>
 <div class="page narrow-page">
   <p id="loading" class="hint">Getting your settings</p>
@@ -70,6 +70,20 @@
         <div class="row"><button type="submit" id="face-go">Learn this face</button><span id="face-result" class="hint" role="status"></span></div>
         <p class="hint">They should be alone in the picture and look at the camera. Do it three times, turning the head a little each time.</p>
       </form>
+      <div class="fields">
+        <label for="owner">My owner is</label>
+        <select id="owner"></select>
+      </div>
+      <p class="hint">Anyone may ask for music, videos and lights. Turning off a computer, closing programs and opening your files is only for my owner: I have to see their face, or it has to be typed or pressed on a device of theirs.</p>
+      <label class="switch"><input type="checkbox" id="voice-enough"><span>My owner's voice is enough, without seeing their face</span></label>
+      <p class="hint under">Easier, but a voice can be recorded or sound alike.</p>
+    </section>
+
+    <section id="asking" class="panel">
+      <h2>Second look by Claude</h2>
+      <p>When I'm not sure what something is, I can ask Claude. I send only the part inside the box, never the room. Faces in it are hidden, and private things are never sent. What you taught me goes along only as cut-outs to compare with, without its name.</p>
+      <form id="asking-form" class="row"><label for="asking-limit">At most</label><input id="asking-limit" type="number" min="0" max="200" required><span>a day (0 switches it off)</span><button type="submit">Save</button></form>
+      <p id="asking-now" class="hint" role="status"></p>
     </section>
 
     <section class="panel">

@@ -250,11 +250,20 @@ def run(args):
     from .commands import Assistant
     store = open_store(args)
     brain = Brain(store, budget=args.budget, send_pictures=not args.no_cloud_pictures)
+    from .actions import Hands
+    from .routines import Routines
+    from .weather import Weather
     if args.text:
         store.nothing_visible()
+        assistant = Assistant(store, brain=brain, room=args.room)
+        say = lambda message, quiet=False: print(f"\ncheddar: {message}")
+        assistant.hands, assistant.announce = Hands(store), say
+        assistant.routines = Routines(assistant, Weather(store), say)
+        assistant.routines.start()
         try:
-            return type_loop(Assistant(store, brain=brain, room=args.room).handle)
+            return type_loop(assistant.handle)
         finally:
+            assistant.routines.stop()
             store.close()
 
     from .detect import Detector, Embedder
@@ -267,9 +276,12 @@ def run(args):
     done = threading.Event()
     speakers = []
 
-    def announce(message):
+    def announce(message, quiet=False):
+        """Say something that nobody asked for just now, or only write it down if `quiet`."""
         app.note(f"cheddar: {message}")
         print(f"\ncheddar: {message}")
+        if quiet:
+            return
         for speak in speakers:
             threading.Thread(target=speak, args=(message,), daemon=True).start()
         if app.browser_listening:
@@ -303,6 +315,11 @@ def run(args):
         Conversation.debug = True
     from .friends import Friends
     assistant.friends = Friends(store, house)
+    assistant.hands, assistant.announce = Hands(store, friends=assistant.friends), announce
+    assistant.friends.hands, assistant.friends.tell = assistant.hands, announce
+    assistant.routines = Routines(assistant, Weather(store), announce, lambda message: alerts("rules", message))
+    from .asking import SecondLook
+    second_look = SecondLook(store, house, brain, lambda line: app.note(f"cheddar: {line}"))
     app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address, remember=remember, alerts=alerts)
     try:
         app.start()
@@ -318,6 +335,8 @@ def run(args):
         house.start()
 
     assistant.friends.start()
+    assistant.routines.start()
+    second_look.start()
 
     app.listen_with = listen_with = microphone_chooser(app, assistant, speakers, args.quiet, done.set)
 
@@ -337,6 +356,8 @@ def run(args):
     except KeyboardInterrupt:
         print()
     finally:
+        second_look.stop()
+        assistant.routines.stop()
         assistant.friends.stop()
         if house:
             house.stop()

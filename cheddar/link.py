@@ -2,7 +2,8 @@
 
 This listens apart from the web page, only on this computer's Tailscale address, and understands three questions:
 who is home, where is a thing, and are you there. Apart from those, one Cheddar can learn from another what things look
-like (`training` decides what that holds). Nothing is shared until the owner switches it on for that friend.
+like (`training` decides what that holds), and can ask it to do one action from the fixed list in `actions`, such as opening
+a program. Nothing is shared and nothing can be done until the owner switches it on for that friend.
 
 Tailscale already encrypts the traffic and proves which computer an address belongs to. On top of that every message
 is signed, so another computer on the same Tailscale network can neither ask nor answer:
@@ -13,7 +14,8 @@ is signed, so another computer on the same Tailscale network can neither ask nor
 * A signature covers the method, path, sender, time, a one-time number and the content. A reply's signature also covers
   the request's signature, so it cannot be used to answer anything else.
 
-What a friend's Cheddar sends is data to show or say. Never pass it to `Assistant.handle` or treat it as instructions.
+What a friend's Cheddar sends is data to show or say. Never pass it to `Assistant.handle` or treat it as instructions. The one
+exception is an action that `actions.clean` accepts, and only if the switch for its kind is on.
 """
 
 import base64
@@ -58,8 +60,8 @@ MAX_LESSON = 1 << 20
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TAILNET6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 
-PAIR, ASK, LEARN = "/link/pair", "/link/ask", "/link/learn"
-SWITCHES = ("home", "things", "training")
+PAIR, ASK, LEARN, DO = "/link/pair", "/link/ask", "/link/learn", "/link/do"
+SWITCHES = ("home", "things", "training", "control", "power")
 SHARED_BY = {"home": "home", "thing": "things", "training": "training"}  # question -> the switch that allows it
 
 NO_TAILSCALE = "Tailscale isn't running on this computer, so I can't reach your friends. I'll keep checking for it."
@@ -263,7 +265,7 @@ class _Limited(io.RawIOBase):
 
 def _exchange(own, address, port, path, message):
     """POST and return the reply's body. A plain socket: no proxies and no redirects."""
-    deadline = time.monotonic() + (LESSON_TIMEOUT if path == LEARN else TIMEOUT)
+    deadline = time.monotonic() + (LESSON_TIMEOUT if path in (LEARN, DO) else TIMEOUT)
     # Sending from our Tailscale address means that nothing leaves by another route when Tailscale is off.
     with socket.create_connection((address, port), TIMEOUT, source_address=(own, 0)) as s:
         s.sendall(f"POST {path} HTTP/1.1\r\nHost: {address}:{port}\r\nContent-Length: {len(message)}\r\n"
@@ -373,14 +375,17 @@ class Link:
     `answer(friend_name, question)` is called from another thread, only for questions the owner shares with that friend,
     and returns the fields in FIELDS it knows. {} or None means "I don't know".
     `teach(ids)` returns what may be learned from us: an index if ids is None, else those looks. Also only if shared.
+    `obey(friend, action)` does an action here and returns what to say about it. `needs(action)` is the switch it needs, or None
+    if it isn't an action. `about(friend)` is what another computer has to know about this one: its name, and how to wake it.
     `address` replaces looking for Tailscale. It has to be one real IPv4 address of this computer.
     """
 
-    def __init__(self, state, answer, address=None, port=PORT, clock=time.time, teach=lambda ids: {}):
+    def __init__(self, state, answer, address=None, port=PORT, clock=time.time, teach=lambda ids: {},
+                 obey=None, needs=lambda action: None, about=lambda friend: {}):
         if address is not None and ipaddress.IPv4Address(address).is_unspecified:
             raise ValueError("the link needs one address, not every address")
         self.state, self.answer, self.given, self.port, self.clock = state, answer, address, port, clock
-        self.teach = teach
+        self.teach, self.obey, self.needs, self.about = teach, obey, needs, about
         self._lock = threading.RLock()      # around every change to what is stored
         self._running = threading.Lock()    # around start and stop
         self._invites = {}                  # id -> (key, expires, the owner's name)
@@ -482,11 +487,13 @@ class Link:
     def _public(friend_id, friend):
         return {"id": friend_id, **{k: friend[k] for k in ("name", "address", "port", "since")},
                 "share": {s: friend["share"].get(s) is True for s in SWITCHES},
-                "learn": friend.get("learn") is True, "own": friend.get("own") is True}
+                "learn": friend.get("learn") is True, "own": friend.get("own") is True, "macs": friend.get("macs", []), "lan": friend.get("lan", ""),
+                "called": friend.get("called") or friend.get("own") is True and friend.get("computer") or f"{friend['name']}'s pc"}
 
     def friends(self):
-        """[{"id", "name", "address", "port", "since", "share": {"home", "things", "training"}, "learn", "own"}]
-        `learn`: do we use what they share of their training. `own`: is it another computer of the same person."""
+        """[{"id", "name", "address", "port", "since", "share": {a switch: on}, "learn", "own", "called", "macs", "lan"}]
+        `learn`: do we use what they share of their training. `own`: is it another computer of the same person.
+        `called`: what the owner calls that computer. `macs` and `lan`: how to wake it, if it told us."""
         return [self._public(*item) for item in self._friends().items()]
 
     def _find(self, friend):
@@ -506,15 +513,17 @@ class Link:
             self.state.set_state("link_friends", friends)
             return row["name"]
 
-    def set_sharing(self, friend, home=None, things=None, training=None, learn=None, own=None):
+    def set_sharing(self, friend, learn=None, own=None, called=None, **switches):
         """Choose what this friend may ask, and whether to learn from them. None leaves a switch as it is."""
         with self._lock:
             friend_id, _ = self._find(friend)
             friends = self._friends()
             row = friends[friend_id]
-            for switch, on in (("home", home), ("things", things), ("training", training)):
-                if on is not None:
-                    row["share"][switch] = on is True
+            for switch in SWITCHES:
+                if switches.get(switch) is not None:
+                    row["share"][switch] = switches[switch] is True
+            if called is not None:
+                row["called"] = clean(called, 30).lower()
             for switch, on in (("learn", learn), ("own", own)):
                 if on is not None:
                     row[switch] = on is True
@@ -545,7 +554,8 @@ class Link:
             self.state.set_state("link_log", [])
 
     def _log(self, friend_name, question, status):
-        what = {"home": "who is home", "training": "what things look like"}.get(question["ask"]) or f"where is: {question['name']}"
+        what = {"home": "who is home", "training": "what things look like"}.get(question["ask"]) or (
+            question["what"] if question["ask"] == "do" else f"where is: {question['name']}")
         entry = {"at": self.clock(), "friend": friend_name, "what": what, "status": status, "answered": status == "answered"}
         with self._lock:
             self.state.set_state("link_log", (self.state.get_state("link_log", []) + [entry])[-MAX_LOG:])
@@ -663,6 +673,42 @@ class Link:
             raise LinkError(f"{row['name']}'s Cheddar isn't answering. It may be switched off, or Tailscale may be off on one side.") from None
         return reply.get("status"), reply.get("answer") if isinstance(reply.get("answer"), dict) else {}
 
+    def do(self, friend, action):
+        """Ask a friend's Cheddar to do an action on its computer, or with {"do": "hello"} to tell about it.
+        Returns (status, words). Raises LinkError with a sentence."""
+        friend_id, row = self._find(friend)
+        _, own_port = self._here()
+        try:
+            reply = self._request(row["address"], row["port"], DO, self._me(), row["secret"], row["name"],
+                                  {"port": own_port, "nonce": secrets.token_hex(16), "action": action})
+        except _Untrusted:
+            raise LinkError(f"{row['name']}'s Cheddar doesn't know this kind of request. It may need to be updated, or they may have "
+                            "removed you as a friend.") from None
+        except OSError:
+            raise LinkError(f"{row['name']}'s Cheddar isn't answering. That computer may be off, or Tailscale may be off on one side.") from None
+        answer = reply.get("answer") if isinstance(reply.get("answer"), dict) else {}
+        if action.get("do") == "hello" and reply.get("status") == "answered":
+            self._note_computer(friend_id, answer)
+        return reply.get("status"), clean(answer.get("text"), 300)
+
+    def _note_computer(self, friend_id, answer):
+        """Remember the name of that computer, and how to wake it."""
+        from .pc import clean_mac
+        macs = answer.get("macs") if isinstance(answer.get("macs"), list) else []
+        try:
+            lan = str(ipaddress.IPv4Address(answer.get("lan"))) if ipaddress.IPv4Address(answer.get("lan")).is_private else ""
+        except ValueError:
+            lan = ""
+        with self._lock:
+            friends = self._friends()
+            row = friends.get(friend_id)
+            if row is None:
+                return
+            new = {"computer": text.clean_name(clean(answer.get("computer"), 30)), "macs": [m for m in map(clean_mac, macs[:4]) if m], "lan": lan}
+            if any(row.get(k) != v for k, v in new.items()):
+                row.update(new)
+                self.state.set_state("link_friends", friends)
+
     @staticmethod
     def _result(name, status, words, answer=None):
         return {"friend": name, "status": status, "answer": answer or {}, "text": words}
@@ -703,7 +749,7 @@ class Link:
         """The reply to one request, or None to turn it away. Runs in the listener's threads."""
         if self._bad.full(address):
             return None
-        action = {PAIR: self._pair, ASK: self._answer, LEARN: self._teach}.get(path)
+        action = {PAIR: self._pair, ASK: self._answer, LEARN: self._teach, DO: self._do}.get(path)
         first, _, body = message.partition(b"\n")
         who, _, signature = first.partition(b" ")
         reply = None
@@ -781,6 +827,32 @@ class Link:
         if not self._still_friends(who, friend["secret"]):
             return None
         return reply({"status": status, "answer": answer} if answer else {"status": status})
+
+    def _do(self, who, signature, body, address):
+        """A friend's Cheddar asks for something to be done on this computer."""
+        friend, request, reply = self._open(DO, self._asked, who, signature, body, address)
+        if request is None:
+            return reply
+        action = request.get("action")
+        allowed = lambda switch: self._still_friends(who, friend["secret"]) and self._friends()[who]["share"].get(switch) is True
+        if isinstance(action, dict) and action.get("do") == "hello":
+            if not (allowed("control") or allowed("power")):
+                return reply({"status": "not_shared"})
+            return reply({"status": "answered", "answer": self.about(allowed("power"))})
+        switch = self.needs(action)
+        if switch is None or self.obey is None:
+            return reply({"status": "error"})
+        status, answer, asked = "not_shared", {}, {"ask": "do", "what": clean(" ".join(str(v) for v in action.values()), 80)}
+        if allowed(switch):
+            try:
+                status, answer = "answered", {"text": clean(self.obey(self._public(who, friend), action), 300)}
+            except CheddarError as error:
+                status, answer = "failed", {"text": clean(str(error), 300)}
+            except Exception:
+                log.exception("could not do what a friend asked")
+                status = "error"
+        self._log(friend["name"], asked, status)
+        return reply({"status": status, "answer": answer})
 
     def _answer(self, who, signature, body, address):
         friend, request, reply = self._open(ASK, self._asked, who, signature, body, address)

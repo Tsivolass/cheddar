@@ -10,8 +10,8 @@ import re
 import threading
 import time
 
-from . import CheddarError, text, training
-from .link import Link
+from . import CheddarError, actions, pc, text, training
+from .link import Link, _route
 from .store import GhostModeError, in_view
 from .text import STRONG
 
@@ -20,7 +20,9 @@ LEARN_EVERY = 10 * 60   # seconds
 class Friends:
     def __init__(self, store, house=None, link=None):
         self.store, self.house = store, house
-        self.link = link or Link(store, self.answer, teach=self.teach)
+        self.link = link or Link(store, self.answer, teach=self.teach, obey=self.obey, needs=self.needs, about=self.about)
+        self.hands = None   # what does things on this computer, set by the program
+        self.tell = lambda words: None   # says something here
         self.lessons = {}   # friend id: how learning from them is going, in words
         self._learning = threading.Lock()
         self._stopping = threading.Event()
@@ -87,6 +89,7 @@ class Friends:
     def _keep_learning(self, stopping):
         while not stopping.wait(15):
             for f in self.link.friends():
+                self.introduce(f["id"])
                 if f["learn"] and not stopping.is_set():
                     self.learn(f["id"])
             stopping.wait(LEARN_EVERY)
@@ -153,6 +156,57 @@ class Friends:
         if not count:
             return f"{who} shares this with you, but hasn't taught their Cheddar anything yet."
         return f"I know {text.pluralize(count, 'thing')} from {who}'s Cheddar."
+
+    # -- doing things on each other's computers. Only actions from the list in `actions`. ---------------------------
+
+    @staticmethod
+    def needs(action):
+        """The switch that an action from somebody else needs, or None if they can't have it at all."""
+        cleaned = actions.clean(action)
+        if cleaned is None or "on" in cleaned or cleaned["do"] in ("light", "input", "music", "playing"):
+            return None
+        return "control" if cleaned["do"] in actions.FOR_FRIENDS else "power"
+
+    def obey(self, friend, action):
+        if self.hands is None:
+            raise CheddarError("That Cheddar can't control its computer.")
+        action = actions.clean(action)
+        if action["do"] == "visit" and not friend["own"] and not pc.well_known(action["what"]):
+            raise CheddarError("That Cheddar only opens sites it knows for friends.")
+        said = self.hands.do(action, trusted=friend["own"])
+        if action["do"] in ("power", "show") or not friend["own"]:
+            self.tell(f"{friend['name']}: {action['what']}" if action["do"] == "show" else f"{friend['name']} asked for this. {said}")
+        return said
+
+    def about(self, waking):
+        """What another Cheddar that may control this computer has to know. How to wake it only if it may do that too."""
+        out = {"computer": self.hands.here if self.hands else ""}
+        if waking:
+            out.update(macs=pc.own_macs(), lan=_route(2, "192.168.255.255"))
+        return out
+
+    def introduce(self, friend_id):
+        """Ask what that computer is called and how to wake it, while it is on."""
+        try:
+            self.link.do(friend_id, {"do": "hello"})
+        except CheddarError:
+            pass
+
+    def awake(self, friend_id):
+        return self.link.ask(friend_id, {"ask": "ping"})["status"] == "answered"
+
+    def command(self, friend_id, action, wait=0.0):
+        """Let that computer do an action. `wait`: seconds that it may still be starting."""
+        until = time.monotonic() + wait
+        while time.monotonic() < until and not self.awake(friend_id):
+            time.sleep(3)
+        status, said = self.link.do(friend_id, action)
+        name = next((f["called"] for f in self.link.friends() if f["id"] == friend_id), "that computer")
+        if status == "answered":
+            return said
+        raise CheddarError(said if status == "failed" and said else {
+            "not_shared": f"I'm not allowed to do that on {name}. It can be switched on there: Cheddar's Settings page, Friends.",
+            "busy": f"I've asked {name} a lot just now. Try again in a minute."}.get(status, f"{text.capitalize(name)} couldn't do that."))
 
     # -- answering. Runs on another thread, only for what the owner shares with this friend. ------------------
 

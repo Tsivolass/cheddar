@@ -25,7 +25,7 @@ log = logging.getLogger("cheddar")
 # Only these are ever contacted, whatever a page says.
 SERVICES = ("fcm.googleapis.com", "web.push.apple.com", ".push.apple.com", "updates.push.services.mozilla.com",
             ".push.services.mozilla.com", ".notify.windows.com")
-KINDS = {"guard": 60, "left": 600}  # seconds between two messages of a kind about the same thing
+KINDS = {"guard": 60, "left": 600, "rules": 5}  # seconds between two messages of a kind about the same thing
 OUT_FOR = 60.0                      # this long without anybody in view is "you left"
 MOST_PHONES = 10
 
@@ -121,7 +121,7 @@ class Alerts:
         return _b64(_public_bytes(self._key()))
 
     def phones(self):
-        return [{"id": i, **{k: p[k] for k in ("name", *KINDS)}, "since": p["since"]} for i, p in self._phones().items()]
+        return [{"id": i, **{k: p.get(k, True) for k in ("name", *KINDS)}, "since": p["since"]} for i, p in self._phones().items()]
 
     def add(self, name, endpoint, key, secret):
         from cryptography.hazmat.primitives.asymmetric import ec
@@ -138,7 +138,7 @@ class Alerts:
             if number is None and len(phones) >= MOST_PHONES:
                 raise CheddarError("That's enough phones. Remove one first.")
             number = number or secrets.token_hex(6)
-            phones[number] = {"guard": True, "left": True, "since": time.time(), **phones.get(number, {}),
+            phones[number] = {"guard": True, "left": True, "rules": True, "since": time.time(), **phones.get(number, {}),
                               "name": text.clean_name(name) or "phone", "endpoint": endpoint, "key": key, "secret": secret}
             self.store.set_state("phones", phones)
         return number
@@ -192,7 +192,7 @@ class Alerts:
                 return 0
             self._last = {k: t for k, t in self._last.items() if now - t < max(KINDS.values())}
             self._last[kind, message] = now
-        return sum(self.send(i, message) == "" for i, p in self._phones().items() if p.get(kind))
+        return sum(self.send(i, message) == "" for i, p in self._phones().items() if p.get(kind, True))
 
     def send(self, number, message):
         """Returns "" if it was accepted, or a sentence."""

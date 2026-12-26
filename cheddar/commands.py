@@ -11,7 +11,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import CheddarError, inventory, text
+from . import CheddarError, actions, inventory, pc, text, when
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
 from .text import STRONG
@@ -47,6 +47,12 @@ in the bed drawer I have three HDMI cables and a USB stick
 where can I find an HDMI cable / what's in the bed drawer / list my stashes / I took two HDMI cables / I moved my passport to the desk drawer
 add passport / forget passport / forget everything
 remind me about my wallet / stop reminding me about my wallet
+open unity / open youtube and play some vsauce / play my chill playlist on spotify / close discord
+boot up my TV and play some vsauce / pause / next song / turn it up / set the volume to 30
+turn off the lights / make the lights blue / turn off the main pc / turn on the laptop / lock my computer / take a screenshot
+set a timer for 10 minutes / wake me up at 7 / remind me to call Fame at 6 / turn off the TV in 30 minutes
+when I sit at my desk after 6, open Unity / when I say movie time, turn off the lights / what are my rules
+my city is Athens / will it rain today / give me the briefing / I'm leaving / I'm home
 when did I last use my camera / what's gathering dust / is anyone here
 teach blue mug (hold it up first) / what have I taught you / unlearn blue mug
 this is Maria, she's trusted / this is Maria, she's bypass (by voice) / Maria is bypass
@@ -71,9 +77,13 @@ class Voice:
     embedding: object
     name: str = ""
     tier: str = ""  # "", trusted or bypass
+    pressed: bool = False  # said after pressing the button on the page, so at one of the owner's devices
 
 
 ROUTES = []
+YES = r"(?:yes|yeah|yep|yup|sure|(?:yes,? )?i(?:'m| am) sure|confirm|do it|yes,? (?:do it|please|go ahead)|go ahead|okay|ok)"
+PATIENCE = 3.5       # seconds to wait for an action before answering that it is on its way
+CLAUDE = object()    # stands for the voice when Claude asks for something
 
 
 def route(*patterns):
@@ -85,7 +95,7 @@ def route(*patterns):
 
 def normalise(said):
     t = text.clean_speech(said).lower().strip(" .,!?")
-    t = re.sub(r"^(?:(?:hey|okay|ok|um|uh|so|please|and|well|alright|right)[, ]+)+", "", t)
+    t = re.sub(r"^(?:(?:hey|okay|ok|um|uh|so|please|and|well|alright|right|cheddar|jarvis)[, ]+)+(?=\w)", "", t)
     t = re.sub(r"^(?:can|could|would|will) you (?:please )?(?=\w+)", "", t)
     t = re.sub(r"^(?:please |tell me |do you know |i want to know |i need to know |i don't know |i wonder |(?:do you have )?any idea |do you remember (?=where|when|who|what))+", "", t)
     t = re.sub(r"[, ]+(?:please|cheddar|thanks|thank you|now|right now)$", "", t)
@@ -138,6 +148,9 @@ class Assistant:
         self.friends = None  # set by the program: the link to other people's Cheddars
         self.pending = None  # a question we asked and are waiting on: (kind, expires, data)
         self.on_forget = []  # called when something is deleted
+        self.routines = None # set by the program: timers, reminders and rules
+        self.hands = None    # set by the program: what does things, such as opening programs
+        self.announce = lambda words: None  # says something that nobody asked for just now
         self._talking = threading.local()  # .stranger: is the voice of this thread's sentence unknown?
 
     # -- entry point --------------------------------------------------------------------
@@ -174,9 +187,27 @@ class Assistant:
         t = normalise(said or "")
         if not t:
             return Reply("I didn't catch that.")
+        rang = self.routines and self.routines.heard()
+        if rang and re.fullmatch(r"(?:okay|ok|stop|enough|cancel|quiet|silence|shut up|thanks|thank you|i(?:'m| am) (?:up|awake)|yes|got it|turn (?:it|the alarm|the timer) off|turn off the (?:alarm|timer)|stop (?:it|the (?:alarm|timer)))", t):
+            return Reply("Okay.")
+        snooze = rang and re.fullmatch(rf"(?:snooze|(?:give me )?(?:{when.N}) more minutes|later)(?: for)?(?: (?P<span>{when.SPAN}))?", t)
+        if snooze:
+            found = re.search(rf"({when.N}) more minutes", t)
+            seconds = when.span(snooze["span"]) if snooze["span"] else 60 * when.count(found[1]) if found else 540
+            self.routines.add("alarm", {"kind": "once", "at": time.time() + seconds}, [{"say": "Time to get up."}], "snooze")
+            return Reply(f"I'll be back in {self.routines.left(seconds)}.")
+        if self.hands and self.hands.counting and re.fullmatch(r"(?:no,? )?(?:cancel|stop|abort|wait|no|don't)(?: (?:it|that|cheddar))?", t):
+            return self._act([{"do": "power", "way": "cancel"}], voice, said)   # anybody may
         answer = self._answer_pending(t, voice)
         if answer:
             return answer
+        if self.routines:
+            rules = self.routines.phrase(t)
+            if rules:
+                return self._call(rules, t, voice)
+            made = self.routines.understand(t)
+            if made:
+                return Reply(self._later(made, voice))
         listed = inventory.parse(said, [s["name"] for s in self.store.stashes()])
         if listed and not (re.search(r"\bmy\b", t) and NOT_OBJECTS.search(listed[1])):  # "my dad is in the garden"
             self._may_change(voice)
@@ -187,7 +218,106 @@ class Assistant:
                 reply = function(self, voice, **match.groupdict())
                 if reply is not None:  # None means "not for me after all"
                     return reply if isinstance(reply, Reply) else Reply(reply)
-        return self._ask_claude(said)
+        wanted = self.hands and actions.understand(t, self.hands.places())
+        if wanted:
+            return self._act(wanted, voice, said)
+        return self._ask_claude(said, voice)
+
+    # -- things to do later or whenever something happens ------------------------------------------------------------------
+
+    def _call(self, rules, t, voice):
+        """Somebody said the words that a rule waits for."""
+        if any(actions.risky(s["act"]) for r in rules for s in r["steps"] if "act" in s):
+            self._need_owner(voice, "do that")
+        steps = [s for r in rules for s in r["steps"]]
+        threading.Thread(target=self.routines.perform, args=(steps, False, all(r.get("trusted") for r in rules)), name="routine", daemon=True).start()
+        return Reply(f"{text.capitalize(t)}." if re.match(r"good (?:night|morning|evening)", t) else "On it.")
+
+    def _later(self, made, voice):
+        """Keep a rule, a timer or a reminder."""
+        if made["sort"] not in ("timer", "alarm", "reminder"):
+            self._may_change(voice)
+            if any(actions.risky(s["act"]) for s in made["steps"] if "act" in s):
+                self._need_owner(voice, "plan that")
+        return self.routines.confirm(self.routines.add(**{"trigger" if k == "when" else k: v for k, v in made.items()}, trusted=self.is_owner(voice)))
+
+    def route_of(self, t):
+        """The name of what answers this sentence without Claude, or None."""
+        return next((f.__name__ for pattern, f in ROUTES if pattern.fullmatch(normalise(t))), None)
+
+    def means_something(self, words):
+        """Would I already understand these words as something else?"""
+        t = normalise(words)
+        return bool(self.route_of(t) or inventory.parse(t, words) or actions.understand(t, self.hands.places() if self.hands else {}))
+
+    # -- doing things: programs, music, the TV, lights, power ----------------------------------------------------
+
+    def is_owner(self, voice):
+        """Is it certain enough that the owner is asking? Typed is: that is somebody at one of their own devices."""
+        if voice is None or voice.pressed:
+            return True
+        if self.store.get_state("voice_is_enough", False) and voice.tier == "bypass":
+            return True
+        owner = self.store.get_state("owner", "")
+        return bool(owner and self.house and self.house.seen_lately(owner))
+
+    def _need_owner(self, voice, what):
+        if self.is_owner(voice):
+            return
+        owner = self.store.get_state("owner", "")
+        if not owner:
+            raise CheddarError(f"I only {what} for my owner, and I don't know whose face that is yet. You can tell me on the Settings page, under "
+                               "People I know. Or type it.")
+        raise CheddarError(f"I only {what} for {text.capitalize(owner)}, and I don't see {text.capitalize(owner)}'s face right now. "
+                           "Look at a camera and say it again, or type it.")
+
+    def _act(self, wanted, voice, said, sure=False):
+        """Do these actions, after a question if one of them is risky."""
+        risky = [a for a in wanted if actions.risky(a)]
+        if risky:
+            what = text.join(self.hands.describe(a) for a in risky)
+            if not sure:
+                self._need_owner(voice, what)
+                self.pending = ("do", time.time() + 30, (wanted, said))
+                return Reply(f"{text.capitalize(what)}? Say yes and I will.")
+        return self._perform(wanted, self.is_owner(voice), said, voice)
+
+    def _perform(self, wanted, trusted, said="", voice=None):
+        """Do them on another thread, so that a slow one (a TV that starts) doesn't hold up the conversation."""
+        finished, lock, late, out = threading.Event(), threading.Lock(), [], []
+
+        def work():
+            try:
+                words = self.hands.do_all(wanted, trusted)
+            except actions.NotFound as error:
+                words = error
+            except CheddarError as error:
+                words = str(error)
+            except Exception as error:
+                import logging
+                logging.getLogger("cheddar").exception("an action failed")
+                words = f"Something went wrong inside me while doing that ({type(error).__name__})."
+            with lock:
+                out.append(words)
+                finished.set()
+                if late:
+                    self.announce(str(words))
+        threading.Thread(target=work, name="hands", daemon=True).start()
+        finished.wait(PATIENCE)
+        with lock:
+            if not out:
+                late.append(True)
+                return Reply(self._on_my_way(wanted))
+        if isinstance(out[0], actions.NotFound):
+            if self.brain and voice is not CLAUDE and len(wanted[0].get("what", "").split()) > 2:
+                return self._ask_claude(said, voice)   # "open the thing I use for drawing"
+            return Reply(str(out[0]))
+        return Reply(out[0])
+
+    def _on_my_way(self, wanted):
+        if any(a["do"] == "power" and a["way"] == "on" for a in wanted) or any(a.get("on") == "tv" for a in wanted):
+            return "On it. Give it a moment to start."
+        return "On it."
 
     def _answer_pending(self, t, voice):
         if not self.pending:
@@ -214,6 +344,15 @@ class Assistant:
                              "I still know the voices of people you introduced.")
             self.pending = None
             return Reply("Okay, I haven't deleted anything.") if re.fullmatch(r"(?:no|nope|cancel|stop|never mind)", t) else None
+        if kind == "do":
+            wanted, said = data
+            if re.fullmatch(rf"{YES}(?: (?:turn it off|restart it|close it))?", t):
+                self.pending = None
+                return self._act(wanted, voice, said, sure=True)
+            if re.match(r"(?:no|nope|never|don't|do not|stop|cancel|wait)\b", t):
+                self.pending = None
+                return Reply("Okay, I won't.")
+            return None
         if kind == "face" and re.match(r"(?:no|nope|never|don't|do not|stop|cancel)\b", t):
             self.pending = None  # whatever else is said, it isn't a yes
             rest = re.sub(r"^(?:no|nope)\b[ ,]*(?:(?:thanks|thank you)\b[ ,]*)?", "", t)
@@ -310,6 +449,107 @@ class Assistant:
     @route(r"how much (?:have you cost|did you cost|have you spent|are you costing)(?: me)?(?: this month)?")
     def _cost(self, voice):
         return f"About {self.store.spend():.2f} dollars this month."
+
+    # -- timers, reminders and rules --------------------------------------------------------------------------------------
+
+    @route(r"(?:how (?:long|much time)|how much longer)(?: is| do i have| have i got)?(?: left)?(?: is)?(?: left)?(?: (?:on|for|of) (?:the|my) (?P<name>.*?) ?(?P<sort>timer|alarm))?",
+           r"(?:what|which|do i have any|have i got any|list|show)(?: are)?(?: (?:my|the|all my))? ?(?P<sort>timer|alarm|reminder)s?(?: (?:do i have|have i got|are (?:there|set|running)))?")
+    def _whats_set(self, voice, name="", sort="timer"):
+        if not self.routines:
+            return None
+        rows = sorted(self.routines.find(name or "", (sort or "timer",)), key=lambda r: r["when"].get("at") if r["when"]["kind"] == "once" else 0)
+        if not rows:
+            return f"There is no {sort or 'timer'} set."
+        if sort == "reminder":
+            self._known_voice(voice, "read out reminders")
+        words = [f"{r['name'] + ' ' if r['name'] else ''}{self.routines.at(r['when']['at']) if r['when']['kind'] == 'once' else self.routines.describe(r).lower()}"
+                 + (f": {r['steps'][0]['say'].rstrip('.')}" if sort == "reminder" else "") for r in rows[:5]]
+        return f"{text.capitalize(text.pluralize(len(rows), sort or 'timer'))}: {'; '.join(words)}."
+
+    @route(r"(?:cancel|stop|delete|remove|turn off|forget|clear)(?: (?:the|my|that|all|all my|all the))?(?: (?P<name>.+?))? ?\b(?P<sort>timer|alarm|reminder)s?(?: (?:about|for|to|at|called) (?P<about>.+))?")
+    def _unset(self, voice, name=None, sort="timer", about=None):
+        if not self.routines:
+            return None
+        rows = self.routines.find(text.strip_article(name or about or ""), (sort,))
+        if not rows and sort == "alarm" and self.store.get_state("guard", False):
+            return None     # "turn off the alarm" can mean the guard
+        if not rows:
+            return f"I don't have {'a ' + (name or '') if name else 'any'} {sort}{'s' if not name else ''}{' like that' if about else ''}.".replace("  ", " ")
+        if sort == "reminder":
+            self._may_change(voice)
+        for row in rows:
+            self.routines.remove(row["id"])
+        return f"Okay, the {sort} is off." if len(rows) == 1 else f"Okay, all {len(rows)} {sort}s are off."
+
+    @route(r"(?:what|which|list|show|read)(?: are)?(?: (?:me|my|your|the|all|all my|me my))* ?(?:rules|routines|automations)(?: (?:do i have|do you have|are there|have i got))?",
+           r"what do you do (?:by yourself|on your own|automatically)")
+    def _rules(self, voice):
+        if not self.routines:
+            return None
+        rules = self.routines.rules()
+        if not rules:
+            return "There are none yet. Say, for example: when I sit at my desk after 6, open Unity."
+        lines = [f"{n}. {self.routines.describe(r)}: {self.routines.does(r)}{'' if r['on'] else ' (off)'}" for n, r in enumerate(rules, 1)]
+        return f"You have {text.pluralize(len(rules), 'rule')}. They are listed on the Control page.\n" + "\n".join(lines)
+
+    @route(r"(?P<how>delete|remove|forget|cancel|stop|turn off|switch off|disable|turn on|switch on|enable)(?: (?:the|my|that))? (?:rule|routine|automation) (?:about |for |that |called |with |to |where |when )?(?P<name>.+)",
+           r"(?P<how>delete|remove|forget|cancel|stop|turn off|switch off|disable|turn on|switch on|enable) (?:the |my )?(?P<name>.+?) (?:rule|routine|automation)")
+    def _change_rule(self, voice, how, name):
+        if not self.routines:
+            return None
+        self._may_change(voice)
+        rows = self.routines.find(text.strip_article(name), ("rule",))
+        if len(rows) != 1:
+            return "I don't have a rule like that. Say: what are my rules." if not rows else "Several rules fit that. Say its number: ask me what are my rules."
+        said = self.routines.describe(rows[0]).rstrip(".")
+        if how in ("turn off", "switch off", "disable", "stop"):
+            self.routines.switch(rows[0]["id"], False)
+            return f"That rule is off now: {said}."
+        if how in ("turn on", "switch on", "enable"):
+            if any(actions.risky(s["act"]) for s in rows[0]["steps"] if "act" in s):
+                self._need_owner(voice, "switch that rule on")
+            self.routines.switch(rows[0]["id"], True)
+            return f"That rule is on now: {said}."
+        self.routines.remove(rows[0]["id"])
+        return f"I deleted the rule: {said}."
+
+    @route(r"(?:i(?:'m| am)|we(?:'re| are)) (?:leaving|going out|heading out|off|out|going now)(?: now)?|see you(?: later| soon| tonight| tomorrow)?")
+    def _leaving(self, voice):
+        if not self.routines:
+            return None
+        self._may_change(voice)
+        self.routines.goodbye()
+        return "See you later."
+
+    @route(r"(?:honey )?(?:i(?:'m| am)|we(?:'re| are)) (?:home|back)(?: home)?")
+    def _back(self, voice):
+        if not self.routines:
+            return None
+        self.routines.came_home()
+        rules = [r for r in self.routines.rules() if r["on"] and r["when"]["kind"] == "arrive"]
+        return "Hello." if rules else self.routines.greeting()
+
+    @route(r"(?:give me |tell me |read me )?(?:the |my |a )?(?:morning |daily )?briefing|brief me|(?:what is new|what did i miss)")
+    def _briefing(self, voice):
+        if not self.routines:
+            return None
+        self._known_voice(voice, "give the briefing")
+        return self.routines.briefing()
+
+    @route(r"(?:what is|how is) the weather(?: like)?(?: outside)?(?: (?:for )?(?P<day>today|tomorrow))?", r"how (?:cold|warm|hot) is it(?: outside)?(?: (?P<day>today|tomorrow))?",
+           r"(?P<rain>will it|is it going to) rain(?: (?P<day>today|tomorrow))?", r"do i need an (?P<rain>umbrella)(?: (?P<day>today|tomorrow))?")
+    def _weather(self, voice, day=None, rain=None):
+        if not self.routines or not self.routines.weather.city:
+            return None if self.brain or not self.routines else "Which town are you in? Say: my city is, and its name."
+        tomorrow = day == "tomorrow"
+        return self.routines.weather.rain(tomorrow) if rain else self.routines.weather.words(tomorrow)
+
+    @route(r"(?:my|our) (?:city|town|village) is (?P<city>.+)", r"(?:i|we) live in (?P<city>.+)", r"set (?:my|the) (?:city|town) to (?P<city>.+)")
+    def _city(self, voice, city):
+        if not self.routines:
+            return None
+        self._may_change(voice)
+        return f"Okay, I'll use {self.routines.weather.choose(city)} for the weather."
 
     # -- ghost mode ------------------------------------------------------------------------------
 
@@ -1039,7 +1279,7 @@ class Assistant:
     @route(r"(?:remember|save|capture|screenshot|photograph|memori[sz]e|store|keep|note)(?: down)? (?:this|that)"
            r"(?: (?:item|thing|object|one|stuff))?(?: for (?:later|me))?"
            r"(?:,? (?:it is|this is|that is|as|called|which is) (?P<note>.+))?",
-           r"(?:take|grab|get|make) (?:a|some) (?:picture|photo|screenshot|snapshot)s?(?: of (?:this|it|that)(?: (?:item|thing|object))?)?"
+           r"(?:take|grab|get|make) (?:a|some) (?:picture|photo|snapshot)s?(?: of (?:this|it|that)(?: (?:item|thing|object))?)?"
            r"(?: for later)?(?:,? (?:it is|this is|that is|as|called) (?P<note>.+))?")
     def _capture(self, voice, note=None):
         self._may_change(voice)
@@ -1246,7 +1486,8 @@ class Assistant:
         self.store.set_important(row["id"], False)
         return f"Okay, no more reminders about {your(row['name'])}."
 
-    @route(r"remind me (?:about|to take|to bring|of) (?P<name>.+)", r"don't let me forget (?P<name>.+)")
+    @route(r"remind me (?:to take|to bring|about) (?P<name>.+) (?:when|if|before) (?:i|we) (?:leave|go out|go)(?: .*)?",
+           r"remind me (?:about|to take|to bring|of) (?P<name>.+)", r"don't let me forget (?P<name>.+)")
     def _remind(self, voice, name):
         self._may_change(voice)
         name = text.strip_article(name)
@@ -1520,13 +1761,50 @@ class Assistant:
 
     # -- everything else ---------------------------------------------------------------------------------------------------
 
-    def _ask_claude(self, said):
+    def _ask_claude(self, said, voice=None):
         if self.brain is None:
             return Reply("I didn't understand that. Say help to hear what I can do.")
         try:
-            return Reply(self.brain.ask(said, self.memory_text, self._best_view))
+            hands = {"places": self.hands.places(), "do": lambda action: self._claude_does(action, voice, said),
+                     "later": (lambda sentence: self._claude_plans(sentence, voice)) if self.routines else None} if self.hands else None
+            return Reply(self.brain.ask(said, self.memory_text, self._best_view, hands))
         except CheddarError as error:
             return Reply(f"I don't know that one myself. {error}")
+
+    def _claude_does(self, action, voice, said):
+        """Claude wants to do something from the list. Returns what to tell it."""
+        places = self.hands.places()
+        on = str(action.get("on") or "").lower()
+        if on:
+            action["on"] = next((k for k, names in places.items() if on == k or on in names), on)
+        if action.get("do") == "visit":
+            action["what"] = pc.address(str(action.get("what", ""))) or action.get("what")
+        action = actions.clean(action)
+        if action is None or action.get("on", "here") not in (*places, "spotify"):
+            return "That isn't on the list of things I can do."
+        ask = actions.risky(action)
+        if action["do"] == "visit" and not pc.well_known(action["what"]):
+            # Something Claude read on the web or in a picture must not be able to send anybody anywhere.
+            site = re.escape(pc.site_of(action["what"])).replace(r"\.", r"(?:\.| dot )")
+            ask = not re.search(rf"(?<![\w.-]){site}(?![\w-]|\.\w)", said.lower().replace("www.", ""))
+        if ask:
+            what = f"open {pc.site_of(action['what'])}" if action["do"] == "visit" else self.hands.describe(action)
+            if actions.risky(action):
+                try:
+                    self._need_owner(voice, what)
+                except CheddarError as error:
+                    return str(error)
+            self.pending = ("do", time.time() + 45, ([action], said))
+            return f"Not done yet. The user has to say yes first, so ask them exactly this: {text.capitalize(what)}?"
+        return self._perform([action], self.is_owner(voice), said, CLAUDE).text
+
+    def _claude_plans(self, sentence, voice):
+        """Claude puts what was asked for into words that I understand."""
+        try:
+            made = self.routines.understand(normalise(sentence))
+            return self._later(made, voice) if made else "I don't understand that. Use one of the forms in the description, or tell the user it isn't possible."
+        except CheddarError as error:
+            return str(error)
 
     def _best_view(self):
         """The current picture of the room somebody is in."""

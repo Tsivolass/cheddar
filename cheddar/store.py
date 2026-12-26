@@ -135,7 +135,8 @@ CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 # Columns added after the first release. (table, column, definition)
-ADDED = [("taught", "picture", "TEXT"), ("taught", "box", "TEXT"),
+ADDED = [("taught", "picture", "TEXT"), ("taught", "box", "TEXT"), ("taught", "by", "TEXT NOT NULL DEFAULT ''"),
+         ("doubts", "asked", "INTEGER NOT NULL DEFAULT 0"),
          ("events", "room", "TEXT NOT NULL DEFAULT ''"), ("events", "who", "TEXT NOT NULL DEFAULT ''"),
          ("presence", "room", "TEXT NOT NULL DEFAULT ''")]
 
@@ -550,12 +551,13 @@ class Store:
 
     # -- things taught by example ------------------------------------------------------
 
-    def teach(self, name, embedding, picture=None, box=None):
+    def teach(self, name, embedding, picture=None, box=None, by=""):
+        """`by`: who said so, if it wasn't the user."""
         with self.lock:
             if name != NOT_A_THING:
                 self._write("INSERT OR IGNORE INTO known (name) VALUES (?)", name)
-            return self._write("INSERT INTO taught (name, embedding, at, picture, box) VALUES (?, ?, ?, ?, ?)",
-                               name, _blob(embedding), time.time(), picture, _box(box)).lastrowid
+            return self._write('INSERT INTO taught (name, embedding, at, picture, box, "by") VALUES (?, ?, ?, ?, ?, ?)',
+                               name, _blob(embedding), time.time(), picture, _box(box), by).lastrowid
 
     def taught(self):
         """{name: matrix of example embeddings}. Under NOT_A_THING: what to ignore."""
@@ -565,7 +567,7 @@ class Store:
         return {name: np.stack(vectors) for name, vectors in out.items()}
 
     def examples(self, name=None):
-        return self._all("SELECT id, name, at, picture, box FROM taught WHERE name = COALESCE(?, name) ORDER BY id", name)
+        return self._all('SELECT id, name, at, picture, box, "by" FROM taught WHERE name = COALESCE(?, name) ORDER BY id', name)
 
     def example(self, example_id):
         return self._one("SELECT * FROM taught WHERE id = ?", example_id)
@@ -677,13 +679,23 @@ class Store:
     def wonder(self, object_id, guess, other=""):
         """Ask about a thing once for each guess."""
         self._write("INSERT INTO doubts (object_id, guess, other, at) VALUES (?, ?, ?, ?) ON CONFLICT(object_id) DO UPDATE SET"
-                    " guess = excluded.guess, other = excluded.other, at = excluded.at, answered = 0"
+                    " guess = excluded.guess, other = excluded.other, at = excluded.at, answered = 0, asked = 0"
                     " WHERE guess != excluded.guess AND NOT (answered AND other = excluded.guess)", object_id, guess, other, time.time())
 
     def doubts(self):
         """Open questions, newest first."""
         return self._all("SELECT d.*, o.name FROM doubts d JOIN objects o ON o.id = d.object_id WHERE NOT d.answered"
                          " AND (d.guess != o.name OR d.other != '') AND o.snapshot IS NOT NULL ORDER BY d.at DESC LIMIT 60")
+
+    def asked_about(self, object_id):
+        """Claude was asked about this one. Counts towards today."""
+        with self.lock:
+            self._write("UPDATE doubts SET asked = 1 WHERE object_id = ?", object_id)
+            self.set_state("asked", {"day": time.strftime("%Y-%m-%d"), "count": self.asked_today() + 1})
+
+    def asked_today(self):
+        asked = self.get_state("asked", {})
+        return asked.get("count", 0) if asked.get("day") == time.strftime("%Y-%m-%d") else 0
 
     def settle_doubt(self, object_id):
         self._write("UPDATE doubts SET answered = 1 WHERE object_id = ?", object_id)

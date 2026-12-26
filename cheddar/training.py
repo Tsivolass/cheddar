@@ -45,7 +45,7 @@ def _offered(store):
     known, out = store.known(), {}
     for e in store.examples():
         settings = known.get(e["name"])
-        if e["name"] != NOT_A_THING and settings is not None and not settings["private"]:
+        if e["name"] != NOT_A_THING and not e["by"] and settings is not None and not settings["private"]:
             row = store.example(e["id"])
             out.setdefault(e["name"], {})[_id(row)] = row
     return out

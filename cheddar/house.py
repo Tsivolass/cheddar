@@ -64,6 +64,11 @@ class House:
         """Each Room once."""
         return list(dict.fromkeys(w.shared for w in self.watchers))
 
+    def seen_lately(self, name, within=30.0):
+        """Was this person's face recognised just now?"""
+        now = time.time()
+        return any(now - r.recognised_at.get(name, 0.0) <= within for r in self.rooms)
+
     @property
     def working(self):
         """Cameras with a usable picture right now."""
@@ -235,9 +240,9 @@ class House:
         self._spread()
         return len(self.taught.examples.get(name, ()))
 
-    def _learn(self, name, vector, file, box, one=None, category=None):
+    def _learn(self, name, vector, file, box, one=None, category=None, by=""):
         one = self._one_or_sort(name) if one is None else one
-        self.store.teach(name, vector, file, box)
+        self.store.teach(name, vector, file, box, by)
         if name != NOT_A_THING and (one is not None or category is not None):
             self.store.describe(name, category, one)
 
@@ -272,15 +277,15 @@ class House:
         usable = picture and picture["box"]
         return self.store.embedding(row), row["snapshot"] if usable else None, box_of(picture) if usable else None
 
-    def correct(self, object_id, name, one=None, category=None):
-        """The user says what something really is. It is renamed, and remembered as an example."""
+    def correct(self, object_id, name, one=None, category=None, by=""):
+        """The user says what something really is. It is renamed, and remembered as an example. `by`: or somebody else said so."""
         row = self.store.object(object_id)
         if row is None:
             return False
         since = min((t.first for _, t in self._live(object_id)), default=0.0)
         example = self._example(object_id)
         if example:
-            self._learn(name, *example, one, category)
+            self._learn(name, *example, one, category, by)
             self._refile(object_id, example[0], name, since)
         elif one is not None or category is not None:
             self.store.describe(name, category, one)
@@ -325,7 +330,7 @@ class House:
             if self.store.object(row["id"]):
                 self.store.merge_objects(object_id, [row["id"]])
 
-    def dismiss(self, object_id, forget=True):
+    def dismiss(self, object_id, forget=True, by=""):
         """The user says it is nothing: don't report things that look like it again. `forget`: and delete it from memory."""
         row, since = self.store.object(object_id), 0.0
         if row is None:
@@ -341,7 +346,7 @@ class House:
                 for track in tracks:
                     track.object_id = object_id
         if example:
-            self._learn(NOT_A_THING, *example)
+            self._learn(NOT_A_THING, *example, by=by)
             self._refile(object_id, example[0], NOT_A_THING, since)
         if forget:
             self.forget_object(object_id)

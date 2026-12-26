@@ -113,6 +113,7 @@ class Room:
         self.cameras = []
         self.presence, self.visits = Presence(), Visits(store, name)
         self.arrived_at = 0.0
+        self.recognised_at = {}             # name: when their face was last recognised here
         self.owner = {}                     # object id: the camera whose description of its place is used
         self.places = {}                    # object id: that description
         self.apart = {frozenset(p) for p in store.get_state("apart", [])}  # ids of things that only look like one
@@ -344,6 +345,7 @@ class Watcher:
             if self._stop.is_set() and self._thread:
                 return
             self.identities = [(box, name if name in self.known_faces else "") for box, name in zip(people, found)]
+            self.shared.recognised_at.update({name: now for _, name in self.identities if name})
             # Somebody may have asked to be forgotten while this look was going on.
             certain = ["" if name == UNKNOWN else name for name in found if name == UNKNOWN or name in self.known_faces]
             self.faces_seen = certain, len(people), now

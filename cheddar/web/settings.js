@@ -5,6 +5,8 @@ const SHARES = [
   ["home", "Who is home", (name) => `${name} can ask how many people are in view, the names of the people I know, and when someone was last seen.`],
   ["things", "Where things are", (name) => `${name} can ask where a thing is by naming it. Things you marked as private are never told.`],
   ["training", "What things look like", (name) => `${name}'s Cheddar gets the names you taught yours, and for each picture only the part inside the box you drew, never the room. Faces in it are hidden, and private things are left out.`],
+  ["control", "Play and open things here", (name) => `${name} can open programs and well-known sites on this computer, play videos and music, change the volume and show a message. Never your files. I say it out loud here each time.`],
+  ["power", "Turn this computer off and on", (name) => `${name} can also lock it, put it to sleep, restart it, turn it off, wake it, and close programs. Whoever sits here has 15 seconds to stop it.`],
 ];
 const TAKES = [
   ["learn", "Learn from it what things look like", (name) => `Yours then recognises what ${name} taught theirs, if they share it. Their wallet is called "${name}'s wallet". Switch it off and all of it is deleted here.`],
@@ -66,6 +68,11 @@ function show() {
   if (names.includes(room)) $("face-room").value = room;
   $("face-room").hidden = $("face-room-label").hidden = names.length < 2;
 
+  keyed($("owner"), [{ name: "" }, ...faces], (f) => f.name, (f) => el("option", { value: f.name }, f.name ? sentence(f.name) : "Not chosen yet"));
+  $("owner").value = settings.owner;
+  $("voice-enough").checked = settings.voice_enough;
+  if (document.activeElement !== $("asking-limit")) $("asking-limit").value = settings.asking.limit;
+  setText($("asking-now"), settings.asking.ready ? `Asked today: ${settings.asking.today}.` : "I can't ask Claude right now. I have no login for it, or I'm set not to send pictures.");
   $("guard").checked = settings.guard;
   showAlerts();
 
@@ -87,7 +94,7 @@ function show() {
 
 // ---- alerts ------------------------------------------------------------------------------
 
-const ALERTS = [["guard", "Someone I don't know comes in"], ["left", "You left without a thing you want to be reminded of"]];
+const ALERTS = [["guard", "Someone I don't know comes in"], ["left", "You left without a thing you want to be reminded of"], ["rules", "What your own rules and reminders send"]];
 const bytes = (words) => Uint8Array.from(atob(words.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const letters = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const iphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
@@ -259,7 +266,7 @@ $("face-form").onsubmit = async (event) => {
   $("face-go").disabled = true;
   setText($("face-result"), "Looking");
   try {
-    const answer = await call("/api/face/learn", { name: $("face-name").value.trim(), agreed: true, room: $("face-room").value || undefined });
+    const answer = await call("/api/face/learn", { name: $("face-name").value.trim(), agreed: true, mine: $("face-mine").checked, room: $("face-room").value || undefined });
     setText($("face-result"), answer.text);
   } catch (error) {
     setText($("face-result"), error.message);
@@ -270,6 +277,9 @@ $("face-form").onsubmit = async (event) => {
 
 // ---- switches ----------------------------------------------------------------------------
 
+$("owner").onchange = () => change("/api/owner", { name: $("owner").value });
+$("voice-enough").onchange = () => change("/api/owner/voice", { on: $("voice-enough").checked });
+$("asking-form").onsubmit = (event) => { event.preventDefault(); change("/api/asking", { limit: Math.round(Number($("asking-limit").value)) }); };
 $("guard").onchange = () => change("/api/guard", { on: $("guard").checked });
 $("friends-on").onchange = () => change("/api/friends/on", { on: $("friends-on").checked });
 $("backup").onclick = async () => {
@@ -313,7 +323,11 @@ function makeFriend(f) {
   el("div", { className: "row under", hidden: true }, el("span", { className: "lesson", role: "status" }), button("Learn now", async () => {
     await change("/api/friends/learn", { friend: f.id });
     setTimeout(reload, 4000);
-  }, { className: "small" })), form, result);
+  }, { className: "small" })), form, el("div", { className: "row" }, el("span", { className: "computer" }), button("Rename", async () => {
+    const input = el("input", { id: "friend-computer", maxLength: 30, required: true, autocomplete: "off", value: node.item.called });
+    if (await openDialog({ title: "What do you call that computer?", body: [el("div", { className: "fields" }, el("label", { htmlFor: "friend-computer" }, "Name"), input)],
+      run: () => call("/api/friends/share", { friend: f.id, called: input.value.trim() }) })) reload();
+  }, { className: "small" })), result);
   return node;
 }
 
@@ -327,6 +341,7 @@ function fillFriend(node, f) {
     node.querySelectorAll("input[type=checkbox]")[i].checked = key in f.share ? f.share[key] : f[key];
     setText(node.querySelectorAll("p.under")[i], words(f.name));
   });
+  setText(node.querySelector(".computer"), `I call that computer ${/'s /.test(f.called) ? f.called : the(f.called)}.`);
   const lesson = node.querySelector(".lesson");
   lesson.parentElement.hidden = !f.learn;
   setText(lesson, f.lesson || "I'll look for news every ten minutes.");

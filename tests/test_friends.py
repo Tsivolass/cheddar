@@ -3,6 +3,7 @@ import time
 import numpy as np
 import pytest
 
+from cheddar import CheddarError
 from cheddar import link as link_module
 from cheddar.commands import Assistant
 from cheddar.friends import Friends
@@ -19,7 +20,8 @@ class Home:
         self.store = Store(folder, room="living room")
         self.assistant = Assistant(self.store)
         self.friends = self.assistant.friends = Friends(self.store)
-        self.friends.link = Link(self.store, self.friends.answer, address="127.0.0.1", port=0)
+        f = self.friends
+        f.link = Link(self.store, f.answer, address="127.0.0.1", port=0, teach=f.teach, obey=f.obey, needs=f.needs, about=f.about)
         self.friends.switch(True)
 
     def see(self, name, place="on the desk", **kw):
@@ -125,3 +127,97 @@ def test_possessives_read_naturally_and_the_apostrophe_is_optional(homes):
     tsiv, fame = homes
     fame.see("Tsiv's mod")
     assert tsiv.say("is Tsiv's mod at Fames") == "Fame's Cheddar can see Tsiv's mod now, on the desk in the living room."
+
+
+# -- doing things on each other's computers --------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def computers(homes):
+    from test_actions import FakeComputer
+
+    from cheddar.actions import Hands
+    for home, name in zip(homes, ("laptop", "tower")):
+        home.told = []
+        home.friends.hands = home.assistant.hands = Hands(home.store, FakeComputer(), home.friends, sleep=lambda s: None)
+        home.friends.hands.rename_here(name)
+        home.friends.tell = home.told.append
+    return homes
+
+
+def refused(home, action):
+    with pytest.raises(CheddarError) as error:
+        home.friends.command(home.friends.link.friends()[0]["id"], action)
+    return str(error.value)
+
+
+def do(home, action):
+    return home.friends.command(home.friends.link.friends()[0]["id"], action)
+
+
+def test_nothing_can_be_done_until_it_is_allowed_there(computers):
+    tsiv, fame = computers
+    assert "not allowed" in refused(tsiv, {"do": "open", "what": "discord"})
+    fame.friends.link.set_sharing("Tsiv", control=True)
+    assert do(tsiv, {"do": "open", "what": "discord"}) == "Opening Discord."
+    assert "not allowed" in refused(tsiv, {"do": "power", "way": "off"})
+    assert [d[0] for d in fame.friends.hands.computer.done] == ["start"]
+    assert fame.told == ["Tsiv asked for this. Opening Discord."]      # whoever sits there hears about it
+    assert ("open discord", True) in [(a["what"], a["answered"]) for a in fame.friends.link.asked()]
+    fame.friends.link.set_sharing("Tsiv", control=False, power=True)
+    assert "not allowed" in refused(tsiv, {"do": "open", "what": "discord"})
+    do(tsiv, {"do": "power", "way": "lock"})
+    assert tsiv.friends.hands.computer.done == []
+
+
+def test_a_friend_gets_less_than_ones_own_computer(computers):
+    tsiv, fame = computers
+    fame.friends.link.set_sharing("Tsiv", control=True, power=True)
+    refused(tsiv, {"do": "open", "what": "my cv"})                  # files are private
+    refused(tsiv, {"do": "visit", "what": "https://evil.example/x"})
+    assert fame.friends.hands.computer.done == []
+    fame.friends.link.set_sharing("Tsiv", own=True)
+    assert do(tsiv, {"do": "open", "what": "my cv"}) == "Opening My CV."
+
+
+@pytest.mark.parametrize("action", [
+    {"do": "run", "what": "format c:"}, {"do": "open"}, {"do": "open", "what": ["a"]}, {"do": "open", "what": "discord", "on": "somewhere else"},
+    {"do": "light", "what": "off"}, "open discord", None, {"do": "power", "way": "explode"}])
+def test_only_actions_from_the_list(computers, action):
+    tsiv, fame = computers
+    fame.friends.link.set_sharing("Tsiv", control=True, power=True, own=True)
+    link = tsiv.friends.link
+    row = link._friends()[link.friends()[0]["id"]]
+    reply = link._request(row["address"], row["port"], link_module.DO, link._me(), row["secret"], row["name"],
+                          {"port": link.port, "nonce": "0" * 32, "action": action})
+    assert reply["status"] == "error" and fame.friends.hands.computer.done == []
+
+
+def test_how_to_wake_it_is_only_told_with_power(computers, monkeypatch):
+    from cheddar import friends as friends_module
+    tsiv, fame = computers
+    monkeypatch.setattr(friends_module.pc, "own_macs", lambda: ["aa:bb:cc:00:11:22"])
+    row = lambda: tsiv.friends.link.friends()[0]
+    tsiv.friends.introduce(row()["id"])
+    assert row()["macs"] == [] and row()["called"] == "Fame's pc"
+    fame.friends.link.set_sharing("Tsiv", control=True)
+    tsiv.friends.introduce(row()["id"])
+    assert row()["macs"] == []
+    fame.friends.link.set_sharing("Tsiv", power=True)
+    tsiv.friends.introduce(row()["id"])
+    assert row()["macs"] == ["aa:bb:cc:00:11:22"]
+    tsiv.friends.link.set_sharing("Fame", own=True)
+    assert row()["called"] == "tower"
+    assert "tower" in tsiv.friends.hands.places().values().__repr__()
+
+
+def test_by_voice(computers):
+    from conftest import voice
+    tsiv, fame = computers
+    fame.friends.link.set_sharing("Tsiv", control=True, power=True, own=True)
+    tsiv.friends.link.set_sharing("Fame", own=True, called="main pc")
+    tsiv.say("open discord on the main pc", voice("owner"))
+    until = time.monotonic() + 5
+    while not fame.friends.hands.computer.done and time.monotonic() < until:
+        time.sleep(0.01)
+    assert [d[0] for d in fame.friends.hands.computer.done] == ["start"] and tsiv.friends.hands.computer.done == []

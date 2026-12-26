@@ -12,8 +12,10 @@ from collections import Counter
 import cv2
 
 from . import CheddarError, __version__, text
+from .asking import MOST_ASKED
 from .camera import decode_jpeg, encode_jpeg, redact
 from .detect import FURNITURE, NAMES, crop
+from .link import SWITCHES
 from .store import NOT_A_THING, GhostModeError, box_of, in_view
 from .watcher import draw_box
 
@@ -503,7 +505,7 @@ def doubts(app, query):
     for d in app.store.doubts():
         row = app.store.object(d["object_id"])
         if row is not None and app.store.snapshot_path(row["snapshot"]):
-            out.append({**thing_dict(app, row, known), "guess": d["guess"], "other": d["other"]})
+            out.append({**thing_dict(app, row, known), "guess": d["guess"], "other": d["other"], "asked": bool(d["asked"])})
     return {"doubts": out}
 
 
@@ -623,7 +625,7 @@ def alerts_add(app, data):
 
 @write("/api/alerts/choose")
 def alerts_choose(app, data):
-    app.alerts.choose(_text(data, "id"), guard=_switch(data, "guard"), left=_switch(data, "left"))
+    app.alerts.choose(_text(data, "id"), guard=_switch(data, "guard"), left=_switch(data, "left"), rules=_switch(data, "rules"))
     return {}
 
 
@@ -646,14 +648,14 @@ def alerts_test(app, data):
 
 @read("/api/settings")
 def settings(app, query):
-    faces, friends = app.store.faces(), app.assistant.friends
+    faces, friends, brain = app.store.faces(), app.assistant.friends, app.assistant.brain
     link = {"on": False, "text": "", "listening": False, "friends": [], "asked": []}
     if friends:
         status = friends.link.status()
         link = {
             "on": friends.on, "text": status["text"], "listening": status["listening"],
             "friends": [{"id": f["id"], "name": f["name"], "share": f["share"], "since": text.humanize(f["since"]),
-                         "learn": f["learn"], "own": f["own"], "lesson": friends.lessons.get(f["id"], "")}
+                         "learn": f["learn"], "own": f["own"], "called": f["called"], "lesson": friends.lessons.get(f["id"], "")}
                         for f in friends.link.friends()],
             "asked": [{"friend": a["friend"], "what": a["what"], "when": text.humanize(a["at"]), "answered": a["answered"]}
                       for a in friends.link.asked()]}
@@ -665,6 +667,9 @@ def settings(app, query):
         "cameras": [{"name": w.name, "room": w.room, "device": w.camera.is_browser, "status": "off" if app.store.ghost else w.camera_status(),
                      "source": "" if w.camera.is_browser else redact(w.camera.given)} for w in (app.house.watchers if app.house else ())],
         "alerts": {"key": app.alerts.public_key, "phones": [{**p, "since": text.humanize(p["since"])} for p in app.alerts.phones()]},
+        "owner": text.capitalize(app.store.get_state("owner", "")), "voice_enough": app.store.get_state("voice_is_enough", False),
+        "asking": {"limit": app.store.get_state("ask_limit", MOST_ASKED), "today": app.store.asked_today(),
+                   "ready": bool(brain and brain.send_pictures and brain.available)},
         "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url}
 
 
@@ -681,12 +686,44 @@ def learn_face(app, data):
         raise Refused(400, "I only learn the face of somebody who agreed to it.")
     if app.store.ghost:
         raise GhostModeError
-    return {"text": app.assistant.learn_face(name, data.get("room") or None)}
+    said = app.assistant.learn_face(name, data.get("room") or None)
+    if data.get("mine") is True and name in app.store.faces():
+        app.store.set_state("owner", name)
+    return {"text": said}
 
 
 @write("/api/face/forget")
 def forget_face(app, data):
-    return {"text": app.assistant.forget_face(_text(data, "name"))}
+    said = app.assistant.forget_face(_text(data, "name"))
+    if app.store.get_state("owner", "") not in app.store.faces():
+        app.store.set_state("owner", "")
+    return {"text": said}
+
+
+@write("/api/owner")
+def owner(app, data):
+    """Whose face may turn things off."""
+    name = _text(data, "name", required=False).lower()
+    if name and name not in app.store.faces():
+        raise Refused(404, "I don't know that face.")
+    app.store.set_state("owner", name)
+    return {}
+
+
+@write("/api/owner/voice")
+def owner_voice(app, data):
+    app.store.set_state("voice_is_enough", bool(_switch(data, "on")))
+    return {}
+
+
+@write("/api/asking")
+def asking(app, data):
+    """How many cut-outs a day may go to Claude."""
+    limit = data.get("limit")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 0 <= limit <= 200:
+        raise Refused(400, "That should be between 0 and 200.")
+    app.store.set_state("ask_limit", limit)
+    return {}
 
 
 def _friends(app):
@@ -715,7 +752,9 @@ def friends_accept(app, data):
 
 @write("/api/friends/share")
 def friends_share(app, data):
-    switches = {s: _switch(data, s) for s in ("home", "things", "training", "learn", "own")}
+    switches = {s: _switch(data, s) for s in (*SWITCHES, "learn", "own")}
+    if "called" in data:
+        switches["called"] = _text(data, "called", 30, required=False)
     _friends(app).set_sharing(_text(data, "friend"), **{s: on for s, on in switches.items() if on is not None})
     return {}
 

@@ -112,7 +112,7 @@ def test_pairing_and_asking(paired):
     [f], [t] = tsiv.link.friends(), fame.link.friends()
     assert (f["name"], t["name"]) == ("Fame", "Tsiv")
     assert f["port"] == fame.link.status()["port"] and t["port"] == tsiv.link.status()["port"]
-    assert f["share"] == t["share"] == {"home": False, "things": False, "training": False}
+    assert f["share"] == t["share"] == {"home": False, "things": False, "training": False, "control": False, "power": False}
     assert "secret" not in f
     assert tsiv.link.ask("fame", {"ask": "ping"})["text"] == "Fame's Cheddar is there."
     assert fame.link.ask("Tsiv", {"ask": "ping"})["status"] == "answered"
@@ -237,7 +237,7 @@ def test_pairing_again_replaces_the_friend_and_shares_nothing(paired):
     old = tsiv.state.get_state("link_friends")
     fame.link.accept(tsiv.link.invite("Tsiv")["code"], "Fame")
     [friend] = tsiv.link.friends()
-    assert friend["share"] == {"home": False, "things": False, "training": False}
+    assert friend["share"] == {"home": False, "things": False, "training": False, "control": False, "power": False}
     assert tsiv.state.get_state("link_friends") != old
     assert fame.link.ask("Tsiv", HOME)["status"] == "not_shared"
 
@@ -669,7 +669,7 @@ def test_works_with_the_real_store(store):
     other = House("Fame")
     other.link.start()
     other.link.accept(link.invite("Tsiv")["code"], "Fame")
-    assert link.set_sharing("Fame", things=True)["share"] == {"home": False, "things": True, "training": False}
+    assert link.set_sharing("Fame", things=True)["share"] == {"home": False, "things": True, "training": False, "control": False, "power": False}
     assert other.link.ask("Tsiv", DRILL)["status"] == "unknown"
     assert link.ask("Fame", HOME)["status"] == "not_shared"
     other.link.stop()

@@ -18,6 +18,7 @@ dependencies = [
     "opencv-python-headless>=4.12",
     "sherpa-onnx>=2.0.4,<3",
     "sounddevice>=0.5",
+    "websockets>=16",
 ]
 
 [project.optional-dependencies]
