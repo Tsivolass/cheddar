@@ -5,8 +5,8 @@ tells you where it last saw them. Tell it what is in a drawer and it remembers t
 vsauce", "turn off the lights", "when everyone leaves, turn off the TV". Seeing, listening and speaking all run on your own computer; only
 general questions, looks you ask for, and small cut-outs of things it isn't sure about go to Claude.
 
-It always says how it knows: *"your keys are on the desk, I can see them now"* is different from *"you told me they're in the
-drawer"*, from *"it may be your keys, but I'm not sure of it"* and from *"I haven't seen them"*.
+Its answers are short: *"Your keys are on the desk."* If it isn't sure, it says so: *"I think your keys are on the desk."* If they are gone, it
+says where and when it last saw them.
 
 ## Install
 

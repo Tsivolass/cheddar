@@ -2,6 +2,10 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.1
+- Shorter answers: just the answer, without how I know it. I only say "I think" when I'm not sure.
+- "What song is this" and similar questions are answered straight from Spotify.
+
 ## 3.1.0
 - Cheddar for Windows has an installer now, and an icon next to the clock. No command line needed.
 - Updates: by itself when it starts or at night, or with the button on the Settings page. If a new version doesn't start, it goes back.

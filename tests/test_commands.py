@@ -30,12 +30,12 @@ def seen(store, name, label=None, place="on the desk", visible=True, ago=0, **kw
 
 def test_visible(cheddar, store):
     seen(store, "keys")
-    assert say(cheddar, "Where are my keys?") == "Your keys are on the desk. I can see them now."
+    assert say(cheddar, "Where are my keys?") == "Your keys are on the desk."
 
 
 def test_not_visible_any_more(cheddar, store):
     seen(store, "cell phone", visible=False, ago=7300)
-    assert say(cheddar, "where's my phone") == "I last saw your cell phone on the desk, 2 hours ago. I can't see it now."
+    assert say(cheddar, "where's my phone") == "I last saw your cell phone on the desk, 2 hours ago."
 
 
 def test_told_is_never_seen(cheddar):
@@ -86,9 +86,9 @@ def test_stash_round_trip(cheddar):
     assert say(cheddar, DRAWER).startswith("Got it. In the bed drawer: 3 hdmi cables")
     for q in ("where can I find the kingston stick", "where is a 64gb stick", "where's the green usb", "where is my flash drive"):
         reply = say(cheddar, q)
-        assert "You told me you have 1 kingston usb stick" in reply and "bed drawer" in reply, q
+        assert "You have 1 kingston usb stick" in reply and "bed drawer" in reply, q
     assert "3 hdmi cables" in say(cheddar, "what's in the bed drawer")
-    assert say(cheddar, "how many hdmi cables do I have").startswith("3.")
+    assert say(cheddar, "how many hdmi cables do I have").startswith("You have 3 hdmi cables")
     assert "the bed drawer (3 items)" in say(cheddar, "list my stashes")
 
 
@@ -156,7 +156,7 @@ def test_history_and_happened(cheddar, store):
     store.log(i, "keys", "appeared", "on the desk", time.time() - 7200)
     store.log(i, "keys", "moved", "by the bed", time.time() - 600)
     reply = say(cheddar, "when did I last use my keys")
-    assert "10 minutes ago" in reply.split("\n")[0] and "can't tell whether you used it" in reply
+    assert "10 minutes ago" in reply.split("\n")[0]
     assert "10 minutes ago, your keys moved and ended up by the bed." in say(cheddar, "what happened")
     assert "\n" not in cheddar.handle("what happened").spoken
 
@@ -237,7 +237,7 @@ def test_bypass_needed_by_voice_but_not_by_keyboard(cheddar, store):
 
 def test_sees_moves_loses_and_finds_again(seeing, store):
     seeing.see(DESK, KEYS)
-    assert say(seeing, "where are my keys") == "Your keys are on the desk. I can see them now."
+    assert say(seeing, "where are my keys") == "Your keys are on the desk."
     seeing.see(DESK, KEYS_BY_BED)
     assert "bottom left" in say(seeing, "where are my keys")
     seeing.see(DESK)
@@ -250,7 +250,7 @@ def test_sees_moves_loses_and_finds_again(seeing, store):
 def test_restart_does_not_duplicate_or_invent_news(seeing, store):
     seeing.see(DESK, KEYS)
     seeing.watcher.stop()
-    assert "I can't see them now" in say(seeing, "when did you last see my keys") or not store.objects(visible=True)
+    assert "I last saw your keys" in say(seeing, "when did you last see my keys") or not store.objects(visible=True)
     seeing.watcher.camera.start()
     seeing.see(DESK, KEYS)
     assert len(store.objects()) == 2 and len(store.events(10)) == 1
@@ -259,11 +259,11 @@ def test_restart_does_not_duplicate_or_invent_news(seeing, store):
 def test_find_looks_live(seeing):
     seeing.watcher.detector.things = [DESK, KEYS]
     reply = seeing.handle("find my keys")
-    assert reply.text == "Found them. Your keys are on the desk." and seeing.store.snapshot_path(reply.snapshot)
+    assert reply.text == "Your keys are on the desk." and seeing.store.snapshot_path(reply.snapshot)
     seeing.watcher.detector.things = [("keys", 0.3, KEYS[2])]
-    assert say(seeing, "find my keys").startswith("I'm not certain, but that might be")
+    assert say(seeing, "find my keys").startswith("I think your keys are")
     seeing.watcher.detector.things = [DESK]
-    assert say(seeing, "find my keys") == "I can't see your keys right now."
+    assert say(seeing, "find my keys") == "I can't see your keys."
 
 
 def test_told_object_links_up_when_seen(seeing, store):
@@ -300,10 +300,10 @@ def test_teach_then_recognise(seeing, store):
     assert "1 look at your blue mug" in reply
     assert "on the desk" in say(seeing, "where is my blue mug")
     assert "taught me your blue mug (1 look)" in say(seeing, "what have I taught you")
-    assert "one of the things you taught me" in say(seeing, "what's this")
+    assert say(seeing, "what's this") == "That's your blue mug."
     # A thing the detector has no confidence in still gets found once taught.
     seeing.watcher.detector.things = [DESK, ("folder", 0.08, mug[2])]
-    assert "Found it. Your blue mug" in say(seeing, "find my blue mug")
+    assert "Your blue mug" in say(seeing, "find my blue mug")
     assert "forgotten what" in say(seeing, "unlearn blue mug") and not store.taught()
 
 
@@ -336,7 +336,7 @@ def test_thing_taught_while_out_of_view_keeps_its_history(seeing, store):
 
 def test_whats_this_offline(seeing):
     seeing.watcher.detector.things = [("scissors", 0.8, (0.4, 0.4, 0.6, 0.6))]
-    assert say(seeing, "what's this").startswith("That looks like some scissors. Say add scissors")
+    assert say(seeing, "what's this").startswith("That's some scissors.")
     seeing.watcher.detector.things = []
     assert "can't tell" in say(seeing, "what is this")
 
@@ -386,7 +386,7 @@ def test_open_questions_go_to_claude(store, words):
 
 def test_claude_helps_find_what_the_detector_cannot(seeing):
     seeing.brain = FakeBrain()
-    assert say(seeing, "find my passport") == "I'm not certain, but I might see your passport behind the lamp."
+    assert say(seeing, "find my passport") == "I think I can see your passport behind the lamp."
     seeing.watcher.detector.things = [("cup", 0.8, (0.4, 0.4, 0.6, 0.6))]
     assert say(seeing, "what's this").endswith("I can't reach Claude right now.")
 

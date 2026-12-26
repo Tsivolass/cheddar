@@ -128,7 +128,7 @@ def test_who_has_it_and_who_took_it(rooms, store):
     near = (0.3, 0.1, 0.6, 1.0)
     rooms.people("kitchen", {near: MARIA}, ("cup", 0.7, MUG))
     rooms.people("kitchen", {}, looks=12)
-    assert "Maria was right there at the time, so they probably took it" in rooms.say("where is my cup")
+    assert "Maria probably took it." in rooms.say("where is my cup")
 
 
 def test_forgetting_a_face_takes_effect_at_once(rooms, store):
@@ -183,7 +183,7 @@ def test_a_turned_back_is_only_probably_somebody(rooms, store):
     rooms.people("bedroom", {LEFT: MARIA})
     rooms.people("bedroom", {}, looks=10)
     rooms.people("bedroom", {RIGHT: None}, looks=5)  # somebody came back in, facing away
-    assert rooms.say("is Maria here") == "Maria is probably still in the bedroom, but I can't see their face right now."
+    assert rooms.say("is Maria here") == "I think Maria is in the bedroom."
     assert "probably Maria" in rooms.say("who is here")
 
 
@@ -193,7 +193,7 @@ def test_nobody_is_here_in_the_dark(rooms, store):
     room = rooms.watchers["bedroom"]
     room.camera.frame = np.full_like(room.camera.frame, 3)
     rooms.see("bedroom", looks=2)
-    assert "I can't see Maria now" in rooms.say("is Maria here")
+    assert "I last saw Maria" in rooms.say("is Maria here")
 
 
 def test_ghost_mode_ends_the_visits(rooms, store):

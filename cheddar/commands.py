@@ -1,7 +1,7 @@
 """What you can say to Cheddar. Typed, spoken and web-page commands all come through `handle`.
 
 Anything recognisable is answered here, offline and free. Only what is left over
-goes to Claude. Every answer says how it is known: seen, told, or a guess.
+goes to Claude. An answer is short, and only a guess says that it is one ("I think").
 """
 
 import datetime
@@ -608,12 +608,12 @@ class Assistant:
         return f"{row['place']} in the {row['room']}" if self._several_rooms and row["source"] == "seen" else row["place"]
 
     def _can_see(self, rows, there=""):
-        """'I can see a laptop and 2 cups. I'm less sure of these: a belt and a hat.'"""
+        """'I can see a laptop and 2 cups, and maybe a belt and a hat.'"""
         unsure = [r for r in rows if self.store.unsure_of(r)]
         sure = [r for r in rows if r not in unsure]
         if not sure:
-            return f"I'm not sure of what I see{there}. It could be {_counted(unsure)}."
-        return f"I can see {_counted(sure)}{there}." + (f" I'm less sure of {'this' if len(unsure) == 1 else 'these'}: {_counted(unsure)}." if unsure else "")
+            return f"I think I can see {_counted(unsure)}{there}."
+        return f"I can see {_counted(sure)}{there}{f', and maybe {_counted(unsure)}' if unsure else ''}."
 
     def _seen_sentence(self, row):
         name, when = row["name"], text.humanize(row["last_seen"])
@@ -623,10 +623,10 @@ class Assistant:
             return (f"You asked me to keep track of {your(name)} {text.humanize(row['first_seen'])}, "
                     f"but I haven't seen {them}.")
         if self.store.unsure_of(row):
-            seen = "I can see something" if in_view(row) else f"{text.capitalize(when)} I saw something"
-            return f"{seen} {self._spot(row)}. It may be {your(name)}, but I'm not sure of it."
+            return (f"I think {your(name)} {verb} {self._spot(row)}." if in_view(row) else
+                    f"I think I saw {your(name)} {self._spot(row)}, {when}.")
         if in_view(row):
-            return f"{text.capitalize(your(name))} {verb} {self._spot(row)}. I can see {them} now."
+            return f"{text.capitalize(your(name))} {verb} {self._spot(row)}."
         if row["visible"]:
             return f"I last saw {your(name)} {self._spot(row)}, {when}."
         last = self.store.events(1, row["id"], row["name"])
@@ -634,9 +634,8 @@ class Assistant:
         if last and last[0]["kind"] == "gone" and last[0]["who"]:
             near = "someone" if last[0]["who"] == "someone" else last[0]["who"].title()
             left = self.store.emptied(last[0]["room"], last[0]["at"] - 30, 150)
-            took = (f" {text.capitalize(near)} was right there and left the room just after, so they probably took {them} along." if left else
-                    f" {text.capitalize(near)} was right there at the time, so they probably took {them}.")
-        return f"I last saw {your(name)} {self._spot(row)}, {when}. I can't see {them} now.{took}"
+            took = f" {text.capitalize(near)} probably took {them}{' along' if left else ''}."
+        return f"I last saw {your(name)} {self._spot(row)}, {when}.{took}"
 
     @staticmethod
     def _item(item):
@@ -644,12 +643,11 @@ class Assistant:
         return f"{words} ({item['description']})" if item["description"] else words
 
     def _told_sentence(self, items):
-        newest = max(i["told_at"] for i in items)
         places = []
         for place in dict.fromkeys(i["place"] for i in items):
             here = [self._item(i) for i in items if i["place"] == place]
             places.append(f"{text.join(here)} {inventory.spot(place)}")
-        return f"You told me you have {text.join(places)}, {text.humanize(newest)}."
+        return f"You have {text.join(places)}."
 
     def _search_stashes(self, name):
         """(matches, near misses). A match accounts for every word that was asked for."""
@@ -728,9 +726,8 @@ class Assistant:
                     sentences.append(self._seen_sentence(sure[0]))
                 maybe = [r for r in twins if r not in sure]
                 if maybe:
-                    start = "I can also see" if sure else "I can see"
-                    what = "something" if len(maybe) == 1 else f"{text.number(len(maybe))} things"
-                    sentences.append(f"{start} {what} that may be {text.a(row['name'])}, but I'm not sure: {text.join(self._spot(r) for r in maybe)}.")
+                    spots = text.join(dict.fromkeys(self._spot(r) for r in maybe))
+                    sentences.append(f"Maybe also {spots}." if sure else f"I might see {your(row['name'])} {spots}.")
             else:
                 sentences.append(self._seen_sentence(row))
             snapshot = row["snapshot"]
@@ -790,12 +787,12 @@ class Assistant:
         for r in self.house.rooms if self.house and not self.store.ghost else ():
             if name in r.names:
                 return (f"{who} is here, in the {r.name}." if name in r.recognised else
-                        f"{who} is probably still in the {r.name}, but I can't see their face right now.")
+                        f"I think {who} is in the {r.name}.")
         last = next(iter(self.store.visits(name, limit=1)), None)
         if not last:
             return f"I haven't seen {who} yet."
         room = f" in the {last['room']}" if self._several_rooms else ""
-        return f"I can't see {who} now. I last saw them{room} {text.humanize(last['seen'])}."
+        return f"I last saw {who}{room} {text.humanize(last['seen'])}."
 
     @route(r"who (?:was|has been|came|came over|visited|came in)(?: (?:here|in|over|home|round))?(?: (?P<day>today|yesterday|lately|recently|while i was (?:out|away|gone)))?",
            r"was (?:there )?(?:anyone|anybody|someone|somebody) (?:here|in|over|home|round)(?: (?P<day>today|yesterday|lately|recently|while i was (?:out|away|gone)))?",
@@ -961,7 +958,7 @@ class Assistant:
             return answer
         if not mine and self.brain and self.brain.available:
             return None  # "where is Paris"
-        return f"I haven't seen {your(name)}, and you haven't told me where {'they are' if text.is_plural(name) else 'it is'}."
+        return f"I haven't seen {your(name)}."
 
     @route(r"(?:is|are) (?P<name>(?:my|the|our) .+?|[^\W\d]+'s .+?) (?:still )?(?:in|on|under|behind|by|at) (?:the|my|our) .+",
            r"who (?:moved|took|has|has got|has taken|stole) (?P<name>.+)", r"(?:did|has) (?:anyone|anybody|someone|somebody) (?:take|taken|move|moved) (?P<name>.+)")
@@ -982,13 +979,13 @@ class Assistant:
                             + ([f"I can also see {_counted(seen)} right now."] if seen else []))
         if told:
             total = sum(i["quantity"] for i in told)
-            return f"{total}. {self._told_sentence(told)}"
+            return self._told_sentence(told) if len(told) == 1 else f"{total}. {self._told_sentence(told)}"
         seen = [r for r in self.store.in_view() if text.match_strength(name, r["name"]) == STRONG]
         if seen:
-            return f"I can see {_counted(seen)} right now. There may be more where I can't see."
+            return f"I can see {_counted(seen)}."
         if near:
             return self._lookup(name)
-        return f"I don't know. I haven't seen any {name}, and you haven't told me about any."
+        return f"I haven't seen any {name}."
 
     def _can_look(self):
         return bool(self.house and not self.store.ghost and self.house.working)
@@ -1011,14 +1008,13 @@ class Assistant:
         around = [(d.name, d.box) for d in found if d.score >= 0.4]
         room = f" in the {watcher.room}" if self._several_rooms else ""
         place = watcher.describe(best.name, best.box, around) + room
-        them = "them" if text.is_plural(best.name) else "it"
         snapshot = self.store.save_snapshot(watcher.picture(frame), best.box, best.name)
         sure = [d for d in hits if d.score >= 0.4]
         if len(sure) > 1 and not best.taught:
             return best.score, Reply(several(best.name, [watcher.describe(d.name, d.box, around) + room for d in sure]), snapshot)
         if best.score >= 0.4 and not watcher.doubtful(frame, best):
-            return best.score, Reply(f"Found {them}. {text.capitalize(your(best.name))} {text.be(best.name)} {place}.", snapshot)
-        return best.score, Reply(f"I'm not certain, but that might be {your(best.name)} {place}.", snapshot)
+            return best.score, Reply(f"{text.capitalize(your(best.name))} {text.be(best.name)} {place}.", snapshot)
+        return best.score, Reply(f"I think {your(best.name)} {text.be(best.name)} {place}.", snapshot)
 
     @route(r"(?:find|look for|scan for|search for|locate|spot|help me find) (?P<name>.+)", r"can you see (?P<name>.+)",
            r"(?:do you )?see if (?P<name>(?:my|our|the) .+?) (?:is|are) (?:there|here|around)(?: .+)?", r"(?:do you )?see (?P<name>.+)")
@@ -1055,13 +1051,12 @@ class Assistant:
                     answer = self.brain.locate(frame, name)
                     if answer["found"]:
                         snapshot = self.store.save_snapshot(w.picture(frame), answer["box"], name) if answer["box"] else None
-                        start = "I think I can see" if answer["sure"] else "I'm not certain, but I might see"
+                        start = "I can see" if answer["sure"] else "I think I can see"
                         room = f" in the {w.room}" if self._several_rooms else ""
                         return Reply(f"{start} {your(name)} {answer['where']}{room}.", snapshot)
             except CheddarError as error:
                 note = f" {error}"
-        return Reply(f"I can't see {your(name)} right now.{' ' + known.text if known else ''}{note}",
-                     known.snapshot if known else None)
+        return known or Reply(f"I can't see {your(name)}.{note}")
 
     @route(r"show me (?P<name>.+)", r"(?:show|let) me see (?P<name>.+)")
     def _show(self, voice, name):
@@ -1074,7 +1069,7 @@ class Assistant:
             return answer or f"I haven't seen {your(name)}, so I have no picture."
         if not self.store.snapshot_path(row["snapshot"]):
             return f"I don't have a picture of {your(row['name'])}. {self._seen_sentence(row)}"
-        return Reply(f"Here is the picture. {self._seen_sentence(row)}", row["snapshot"])
+        return Reply(self._seen_sentence(row), row["snapshot"])
 
     @route(r"what is (?:this|that)(?: thing)?", r"what am i holding(?: up)?", r"what is (?:this|that) (?:called|thing i'm holding)",
            r"identify (?:this|that)", r"what do you see(?: here)?")
@@ -1092,23 +1087,22 @@ class Assistant:
             settings = self.store.known().get(taught.name)
             if settings is None or not settings["one"]:
                 return f"That's {text.a(taught.name)}, but I can't say which one."
-            category = f" It's one of your {text.pluralize(2, settings['category'])[2:]}." if settings["category"] else ""
-            return f"That's {your(taught.name)}, one of the things you taught me.{category}"
+            return f"That's {your(taught.name)}."
         note = ""
         if self.brain and self.brain.send_pictures and self.brain.available:
             try:
                 answer = self.brain.identify(frame)
                 name = text.strip_article(answer["name"].lower())
-                start = "That looks like" if answer["sure"] else "I'm not certain, but that could be"
+                start = "That's" if answer["sure"] else "I think that's"
                 detail = f" {answer['detail']}" if answer["detail"] else ""
-                return f"{start} {text.a(name)}.{detail} Say add {name} to track it, or teach and its name if I'm wrong."
+                return f"{start} {text.a(name)}.{detail}"
             except CheddarError as error:
                 note = f" {error}"
         best = next((d for d in found if box and d.box and _same_spot(d.box, box) and d.name not in FURNITURE), None)
         if best is None:
             return f"I can't tell what that is. Hold it closer to the camera, or say teach and its name.{note}"
-        start = "That looks like" if best.score >= 0.5 else "I'm not certain, but that could be"
-        return f"{start} {text.a(best.name)}. Say add {best.name} to track it, or teach and its name if I'm wrong.{note}"
+        start = "That's" if best.score >= 0.5 else "I think that's"
+        return f"{start} {text.a(best.name)}.{note}"
 
     # -- lists and history ------------------------------------------------------------------------------
 
@@ -1152,8 +1146,7 @@ class Assistant:
             return self._seen_sentence(row)
         said = {"appeared": "turned up", "moved": "moved", "gone": "disappeared", "added": "was added to my list"}
         first = events[0]
-        lines = [f"The last change I noticed was {text.humanize(first['at'])}, when {your(first['name'])} "
-                 f"{said.get(first['kind'], first['kind'])}{_at(first)}. I can't tell whether you used it."]
+        lines = [f"{text.capitalize(your(first['name']))} {said.get(first['kind'], first['kind'])}{_at(first)}, {text.humanize(first['at'])}."]
         lines += [f"{text.capitalize(text.humanize(e['at']))}: {said.get(e['kind'], e['kind'])}{_at(e)}." for e in events[1:]]
         return Reply("\n".join(lines), row["snapshot"])
 
@@ -1253,8 +1246,7 @@ class Assistant:
             self.house.correct(row["id"], name)
         else:
             self.store.rename_object(row["id"], name)
-        return Reply(f"Thanks. I'll call that {text.a(name)} from now on, "
-                     "and I've remembered what it looks like.", row["snapshot"])
+        return Reply(f"Thanks. That's {text.a(name)}, then.", row["snapshot"])
 
     @route(r"(?:that|this|it)(?: is not| isn't) (?:my|our) (?P<wrong>[^,]+)")
     def _not_mine(self, voice, wrong):
@@ -1596,8 +1588,7 @@ class Assistant:
         lines = []
         if strength == STRONG:
             items = self.store.stash_items(stash["id"])
-            newest = max(i["told_at"] for i in items)
-            lines.append(f"You told me you have {text.join(self._item(i) for i in items)} {inventory.spot(stash['name'])}, {text.humanize(newest)}.")
+            lines.append(f"You have {text.join(self._item(i) for i in items)} {inventory.spot(stash['name'])}.")
         closed = re.search(r"drawer|cupboard|cabinet|box|bag|closet|wardrobe", place)  # I can't see into those
         here = [r for r in self.store.in_view() if not closed and r["name"] not in FURNITURE and r["place"]
                 and (prep != "on" or r["place"].startswith("on "))

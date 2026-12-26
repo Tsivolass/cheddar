@@ -83,7 +83,7 @@ def test_a_closed_drawer_is_not_something_i_can_see_into(home, store):
 
 def test_one_quick_look_does_not_contradict_what_is_being_watched(home):
     home.watchers["bedroom"].detector.things = []
-    assert "can't see" not in home.say("find my phone") and "I can see it now" in home.say("find my phone")
+    assert "can't see" not in home.say("find my phone") and "last saw" not in home.say("find my phone")
 
 
 def test_stop_guarding_stops(home, store):
