@@ -4,29 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cheddar</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
   <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/" aria-current="page">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/settings">Settings</a></nav>
   <p id="status" role="status">Connecting</p>
-  <button id="device" type="button">Use this device</button>
+  <a id="device" class="button" href="/camera">Use this device</a>
   <button id="ghost" type="button" aria-pressed="false">Ghost mode</button>
 </header>
 <main>
   <section class="view" aria-label="Live picture">
+    <div id="cameras" class="switcher" role="group" aria-label="Cameras" hidden></div>
+    <p id="no-cameras" class="note" hidden>No camera yet. <a href="/camera">Use this device</a>, or add a camera or a phone in <a href="/settings#cameras">Settings</a>.</p>
+    <div id="wall" hidden></div>
     <div id="frame">
       <img id="stream" src="/stream" alt="Live picture from the camera" draggable="false">
-      <div id="selection" hidden></div>
+      <img id="still" alt="The picture, standing still while you decide" draggable="false" hidden>
+      <div id="marks"></div>
     </div>
     <form id="teach" hidden>
-      <label for="teach-name">What is this?</label>
-      <input id="teach-name" maxlength="60" autocomplete="off" placeholder="blue mug">
-      <button type="submit">Teach</button>
-      <button type="button" id="teach-cancel">Cancel</button>
+      <div id="teach-fields"></div>
+      <div class="row">
+        <button type="submit">Teach</button>
+        <button type="button" id="teach-others" hidden>Find it in the other cameras too</button>
+        <button type="button" id="teach-cancel">Cancel</button>
+      </div>
     </form>
-    <p class="hint" id="hint">Drag a box around something to teach it to me.</p>
+    <div class="row" id="actions">
+      <button id="capture" type="button">Remember this for later</button>
+      <button id="draw" type="button">Draw a box</button>
+      <button id="angles" type="button" hidden>Teach from all angles</button>
+      <a id="later" href="/memory#later" hidden></a>
+      <a id="unsure" href="/memory#unsure" hidden></a>
+    </div>
+    <p class="hint" id="hint"></p>
   </section>
   <section class="talk" aria-label="Conversation">
     <ol id="log" aria-live="polite"></ol>
@@ -35,14 +51,22 @@
       <input id="words" autocomplete="off" maxlength="1000" placeholder="Where are my keys?" autofocus>
       <button type="submit">Ask</button>
     </form>
+    <div class="row" id="listening">
+      <button id="listen" type="button">Talk</button>
+      <span id="level" aria-hidden="true" hidden><i></i></span>
+      <span id="heard" class="hint"></span>
+    </div>
   </section>
   <section class="things" aria-label="Things I know about">
     <h2>Things</h2>
+    <p id="twins" class="hint" hidden><span></span> <a>See if they are one</a> <button type="button" class="link">They're different</button></p>
     <ul id="things"></ul>
+    <p id="no-things" class="hint" hidden>Nothing yet. Things show up here once I've seen them for a few seconds.</p>
     <p id="furniture" class="hint"></p>
   </section>
 </main>
-<dialog id="viewer"><img alt="Saved picture"><form method="dialog"><button>Close</button></form></dialog>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory - Cheddar</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory" aria-current="page">Memory</a><a href="/control">Control</a><a href="/settings">Settings</a></nav>
+</header>
+<div class="page">
+  <p id="ghost-note" class="note" hidden>Ghost mode is on. You can look through everything here, but nothing can be saved or changed until it's off.</p>
+  <nav id="tabs" class="tabs" aria-label="Memory">
+    <a href="#things">Things</a><a href="#unsure">Not sure</a><a href="#taught">Taught names</a><a href="#later">To name later</a><a href="#drawers">Drawers and boxes</a><a href="#ignored">Ignored</a>
+  </nav>
+  <p id="loading" class="hint">Getting everything I remember</p>
+
+  <section id="things-view" hidden>
+    <div class="row">
+      <label for="search" class="hidden">Search things</label>
+      <input id="search" type="search" placeholder="Search by name, category or place" autocomplete="off">
+      <label for="room" class="hidden">Room</label>
+      <select id="room"></select>
+      <button id="select" type="button" aria-pressed="false">Select several</button>
+    </div>
+    <div id="picking" class="row picking" hidden>
+      <span id="picked-count" role="status"></span>
+      <button id="join" type="button">These are the same thing</button>
+      <button id="forget-picked" type="button" class="danger">Forget them</button>
+    </div>
+    <div id="groups"></div>
+    <p id="no-things" class="hint" hidden></p>
+  </section>
+
+  <section id="thing-view" hidden>
+    <p><a id="back" href="#things">Back to all things</a></p>
+    <div class="thing-head">
+      <span id="thing-picture"></span>
+      <div>
+        <h2 id="thing-name" tabindex="-1"></h2>
+        <p id="thing-where"></p>
+        <p id="thing-kind" class="hint"></p>
+        <p id="thing-twins" class="hint" hidden><span></span> <a></a></p>
+        <div class="row"><button id="thing-edit" type="button">Edit</button><button id="thing-teach" type="button">Teach another example</button><button id="thing-dismiss" type="button">Not a thing</button><button id="thing-forget" type="button" class="danger">Forget</button></div>
+        <label class="switch" id="thing-remind-row"><input type="checkbox" id="thing-remind"><span>Remind me about it if I leave without it</span></label>
+        <label class="switch"><input type="checkbox" id="thing-private"><span>Private: never tell friends' Cheddars about it</span></label>
+      </div>
+    </div>
+    <h3>Every picture</h3>
+    <p id="no-pictures" class="hint" hidden>No pictures yet. I take one when I first see something and each time it moves.</p>
+    <ul id="pictures" class="pictures"></ul>
+    <h3>What I learned from</h3>
+    <p id="thing-advice" class="hint"></p>
+    <ul id="thing-examples" class="examples"></ul>
+    <h3>History</h3>
+    <ol id="history"></ol>
+  </section>
+
+  <section id="unsure-view" hidden>
+    <p class="hint">Things that look like something you taught me, but not clearly enough to say so, and things whose word I doubt. Your answer teaches me.</p>
+    <ul id="unsure" class="cards"></ul>
+    <p id="no-unsure" class="hint" hidden>Nothing to ask you.</p>
+  </section>
+
+  <section id="taught-view" hidden>
+    <p class="hint">The names you taught me, with the pictures I recognise them by. Remove a bad picture, or move it to the right name.</p>
+    <div class="row"><button type="button" id="check">Check for mix-ups</button></div>
+    <div id="mixups" role="status"></div>
+    <div id="names"></div>
+    <p id="no-names" class="hint" hidden>Nothing taught yet. On the Home page, drag a box around something and give it a name.</p>
+    <div id="borrowed-box" hidden><h2>Learned from other Cheddars</h2><div id="borrowed"></div></div>
+  </section>
+
+  <section id="later-view" hidden>
+    <p class="hint">Pictures taken with "Remember this for later". Check the box on each one, give the thing a name, and I'll learn all of them at once.</p>
+    <div id="batches"></div>
+    <p id="no-batches" class="hint" hidden>Nothing waiting. Hold something up to a camera and say "hey Cheddar, remember this", or press "Remember this for later" on the Home page.</p>
+  </section>
+
+  <section id="drawers-view" hidden>
+    <form id="stash" class="stash-form">
+      <div><label for="stash-place">Where</label><input id="stash-place" maxlength="60" required autocomplete="off" list="places" placeholder="desk drawer"></div>
+      <div><label for="stash-name">What</label><input id="stash-name" maxlength="60" required autocomplete="off" placeholder="batteries"></div>
+      <div class="narrow"><label for="stash-quantity">How many</label><input id="stash-quantity" type="number" min="1" max="9999" value="1" required></div>
+      <div><label for="stash-description">Details</label><input id="stash-description" maxlength="60" autocomplete="off" placeholder="optional, such as AA"></div>
+      <button type="submit">Add</button>
+      <datalist id="places"></datalist>
+    </form>
+    <div id="stashes"></div>
+    <p id="no-stashes" class="hint" hidden>Nothing yet. A camera can't see inside a drawer, so tell me what you put there, here or by voice.</p>
+  </section>
+
+  <section id="ignored-view" hidden>
+    <p class="hint">Things you said are nothing. I skip whatever looks like them. Undo one if I should notice it again.</p>
+    <ul id="ignored" class="examples"></ul>
+    <p id="no-ignored" class="hint" hidden>Nothing ignored. When I mistake something for a thing, right-click it and choose "Not a thing".</p>
+  </section>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/memory.js"></script>
+</body>
+</html>

@@ -96,7 +96,11 @@ def clean_speech(text):
 
 
 # Different words for exactly the same thing, wherever they appear in a name.
-_SAME = {"cord": "cable", "lead": "cable", "gray": "grey", "colour": "color", "television": "tv"}
+_SAME = {"cord": "cable", "lead": "cable", "gray": "grey", "colour": "color", "television": "tv",
+         "dad": "father", "daddy": "father", "mum": "mother", "mom": "mother", "mam": "mother",
+         "grandma": "grandmother", "granny": "grandmother", "grandpa": "grandfather", "granddad": "grandfather"}
+FAMILY = {"father", "mother", "brother", "sister", "grandmother", "grandfather", "grandma", "grandpa", "dad", "mum", "mom",
+          "wife", "husband", "girlfriend", "boyfriend", "partner", "friend", "son", "daughter", "uncle", "aunt", "cousin", "cat", "dog"}
 
 
 def singular(word):
@@ -196,8 +200,40 @@ def coverage(query, haystack):
     return sum(0.3 if w in GENERIC else 1.0 for w in q & h) / total if total else 0.0
 
 
+def number(n):
+    """'two' for 2, as it is said in a sentence."""
+    return next((w for w, v in NUMBERS.items() if v == n and n <= 12 and w not in ("a", "an")), str(n))
+
+
+def clean_name(words):
+    """A name for a room or a camera, fit to be written in an option such as --camera "kitchen/shelf=1"."""
+    return " ".join(re.sub(r"[^\w' -]", " ", str(words).replace("\u2019", "'")).split())[:30].strip(" '-").lower()
+
+
 def strip_article(text):
     return re.sub(r"^(?:my|the|a|an|your|our|some|any)\s+", "", text.strip(), flags=re.I)
+
+
+def tidy_name(name):
+    """How a name is stored: "My TSIV's mod" -> "Tsiv's mod", "The father's pod" -> "father's pod".
+    What follows the owner keeps its capitals, as in "Tsiv's Veev pod". "Blue Mug" becomes "blue mug"."""
+    name = re.sub(r"\s+", " ", name.replace("\u2019", "'")).strip(" .,!?\"")
+    owned = re.match(r"(?:(?:my|the) )?[^\W\d]+'s? ", name, re.IGNORECASE)
+    kept = name[owned.end():] if owned and not name.isupper() else ""
+    words = strip_article(name.lower()).split()
+    if kept:
+        words[len(words) - len(kept.split()):] = kept.split()
+    return " ".join(w if not re.fullmatch(r"[^\W\d]+'s?", w) or re.sub("'s?$", "", w) in FAMILY else capitalize(w) for w in words)
+
+
+def sounds_like(query, names):
+    """The one name that is nearly spelled like the query, or None. For names that speech recognition mangles."""
+    from difflib import SequenceMatcher
+    q = _key(query)
+    ranked = sorted(((SequenceMatcher(None, q, _key(n)).ratio(), n) for n in names), reverse=True)
+    if not q or not ranked or ranked[0][0] < 0.78 or len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.08:
+        return None
+    return ranked[0][1]
 
 
 def is_plural(name):
@@ -212,7 +248,7 @@ def be(name):
 def pluralize(n, name):
     """'1 hdmi cable', '3 hdmi cables', '2 boxes'."""
     if n == 1:
-        return f"1 {name}"
+        return name if re.match(r"\w+'s?\s", name) else f"1 {name}"
     if is_plural(name):
         return f"{n} {name}"
     if re.search(r"(s|sh|ch|x|z)$", name):
@@ -230,9 +266,17 @@ def join(parts):
 
 
 def a(name):
+    """'a cup', 'some keys', and "Tsiv's mug" as it is."""
+    if re.match(r"\w+'s?\s", name):
+        return name
     if is_plural(name):
         return f"some {name}"
     return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"
+
+
+def the(name):
+    """'the blue mug', but "Tsiv's mug" stays as it is."""
+    return name if re.match(r"\w+'s?\s", name) else f"the {name}"
 
 
 def capitalize(sentence):

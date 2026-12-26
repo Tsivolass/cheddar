@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control - Cheddar</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control" aria-current="page">Control</a><a href="/settings">Settings</a></nav>
+</header>
+<div class="page narrow-page">
+  <p id="loading" class="hint">Looking at what I can control</p>
+  <div id="control" hidden>
+    <section class="panel">
+      <h2>Tell me what to do</h2>
+      <form id="tell" class="row"><label for="tell-words" class="hidden">What to do</label>
+        <input id="tell-words" class="wide" maxlength="500" required autocomplete="off" placeholder="open YouTube and play some vsauce"><button type="submit">Do it</button></form>
+      <p id="tell-answer" class="answer" role="status"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Playing</h2>
+      <p id="now" class="hint" hidden></p>
+      <div class="row"><label for="where">On</label><select id="where"></select></div>
+      <div id="player" class="remote">
+        <button type="button" data-way="previous">Back</button><button type="button" data-way="play">Play</button><button type="button" data-way="pause">Pause</button><button type="button" data-way="next">Next</button>
+        <button type="button" data-volume="down">Quieter</button><button type="button" data-volume="up">Louder</button><button type="button" data-volume="mute">Mute</button><button type="button" data-volume="unmute">Unmute</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Lights</h2>
+      <p id="lights-none" class="hint">None yet. You can add them under Connections.</p>
+      <p id="lights-trouble" class="problem"></p>
+      <ul id="lamps" class="lines"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Computers and TV</h2>
+      <p id="counting" class="note" hidden></p>
+      <ul id="computers" class="lines"></ul>
+      <p class="hint">Another computer shows up here once its Cheddar is linked to yours: Settings, Friends. What you may do there is switched on over there.</p>
+    </section>
+
+    <section id="rules" class="panel">
+      <h2>Rules and timers</h2>
+      <p>Things I do by myself. Say them out loud, or write them here the way you would say them.</p>
+      <ul id="rule-list" class="lines"></ul>
+      <p id="no-rules" class="hint">None yet.</p>
+      <form id="rule-form" class="row"><label for="rule-words" class="hidden">New rule</label>
+        <input id="rule-words" class="wide" maxlength="300" required autocomplete="off" placeholder="when I sit at my desk after 6 pm, open Spotify"><button type="submit">Add</button></form>
+      <details>
+        <summary>Examples</summary>
+        <ul class="examples-said">
+          <li>every weekday at 8 turn on the lights</li>
+          <li>at sunset turn the lights warm white</li>
+          <li>when everyone leaves turn off the tv</li>
+          <li>when I say movie time, dim the lights and turn on the tv</li>
+          <li>when you see someone you don't know after 11 pm, send me a message saying someone is here</li>
+          <li>remind me in 20 minutes to take the pizza out</li>
+        </ul>
+      </details>
+      <div class="fields">
+        <label for="empty">Everyone counts as gone after</label>
+        <span class="row tight"><input id="empty" type="number" min="2" max="240"> minutes without seeing anybody</span>
+        <label for="quiet-on">Quiet at night</label>
+        <span class="row tight"><input id="quiet-on" type="checkbox"><label for="quiet-from">from</label><input id="quiet-from" type="time"><label for="quiet-to">to</label><input id="quiet-to" type="time"></span>
+        <label for="city">Town for the weather</label>
+        <form id="city-form" class="row tight"><input id="city" maxlength="80" autocomplete="off" placeholder="Athens"><button type="submit">Save</button></form>
+      </div>
+      <p class="hint">At night I only speak when you talk to me, or for an alarm or a stranger. The weather comes from open-meteo.com, which gets the town and nothing else.</p>
+    </section>
+
+    <section id="connections" class="panel">
+      <h2>Connections</h2>
+      <ul id="connection-list" class="lines"></ul>
+    </section>
+  </div>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/control.js"></script>
+</body>
+</html>

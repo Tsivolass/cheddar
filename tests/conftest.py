@@ -1,3 +1,4 @@
+import os
 import time
 
 import cv2
@@ -6,7 +7,10 @@ import pytest
 
 from cheddar.commands import Assistant, Voice
 from cheddar.detect import Detection
+from cheddar.house import House
 from cheddar.store import Store
+
+os.environ["CHEDDAR_KEPT"] = str(os.getppid())      # `cheddar` runs right here, not in a process of its own
 
 
 @pytest.fixture
@@ -25,7 +29,7 @@ class FakeCamera:
     def __init__(self):
         self.frame, self.running = np.full((720, 1280, 3), 120, np.uint8), True
 
-    is_browser = False
+    is_browser, given, using = False, "0", None
 
     def start(self):
         self.running = True
@@ -53,7 +57,8 @@ class FakeDetector:
     def quick(self, frame, minimum=0.15):
         return [Detection(*t) for t in self.things if t[1] >= minimum]
 
-    careful = quick
+    def careful(self, frame, minimum=0.15, between=None):
+        return self.quick(frame, minimum)
 
 
 class FakeEmbedder:
@@ -77,7 +82,8 @@ def watcher(store):
 @pytest.fixture
 def seeing(store, watcher):
     """An assistant whose camera works; `.see(...)` runs enough looks to settle."""
-    a = Assistant(store, watcher)
+    a = Assistant(store, House(store, [watcher]))
+    a.watcher = watcher
     a.now = time.time() - 60
 
     def see(*things, looks=4, step=3.0):

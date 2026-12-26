@@ -61,3 +61,17 @@ def test_hears_what_it_says():
     assert len(again) == 1 and abs(len(again[0]) - len(sentences[0])) < 3200
     where = np.correlate(sound, again[0], "valid").argmax()
     assert np.allclose(sound[where:where + len(again[0])], again[0], atol=1e-4)
+
+
+@need("ears", "vad", "speaker-id", "mouth")
+def test_hears_a_quiet_microphone():
+    from cheddar.voice import Ears, Mouth, after_wake, resample
+    ears = Ears()
+    samples, rate = Mouth(voice=3).say("Hey Cheddar, what's on the desk?")
+    speech = resample(samples, rate) * 0.01 / np.abs(samples).max()
+    sound = np.concatenate([np.zeros(16000, np.float32), speech, np.zeros(16000, np.float32)])
+    sound = sound + np.random.default_rng(0).standard_normal(len(sound)).astype(np.float32) * 0.0002
+    sentences = [s for i in range(0, len(sound), 1600) for s in ears.feed(sound[i:i + 1600])]
+    # This is about being noticed at all. The synthetic voice is never twice the same, and the last word, said softly in noise, is
+    # now and then "deck" or "death" (1 time in 16 when measured), which cutting the sentence out more generously didn't change.
+    assert len(sentences) == 1 and after_wake(ears.transcribe(sentences[0])).startswith("what's on the de")

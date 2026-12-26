@@ -24,6 +24,8 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 
 WARMUP_FRAMES = 8
+WARMUP_SECONDS = 1.5
+FIRST_WARMUP_SECONDS = 6.0  # an app that pretends to be a camera may stay black until it notices that somebody is watching
 STALE_AFTER = 5.0  # seconds without a new frame before we stop trusting the picture
 
 # `--camera tapo:user:password@192.168.1.20` is easier than remembering these.
@@ -69,17 +71,44 @@ def _backends():
     return [("V4L2", cv2.CAP_V4L2)]
 
 
-def list_cameras():
-    """[(index, name)] of cameras attached to this computer."""
+def _names(code):
+    """{index: name} of the cameras one backend knows, or None if that can't be told."""
     try:
         from cv2_enumerate_cameras import enumerate_cameras
-        found = {}
-        for info in enumerate_cameras(_backends()[0][1]):
-            found.setdefault(info.index, info.name or f"camera {info.index}")
-        if found:
-            return sorted(found.items())
-    except Exception:  # an optional nicety: fall through to plain probing
-        pass
+        return {info.index: info.name or f"camera {info.index}" for info in enumerate_cameras(code)}
+    except Exception:  # an optional nicety: without it there is plain probing
+        return None
+
+
+def _ways(number):
+    """[(backend, code, index)] to reach the camera with this number. Windows has two systems that each count
+    for themselves, and apps that pretend to be a camera, such as Camo or OBS, may exist only in the older one,
+    DirectShow. Those have numbers from 700 on, which is how OpenCV writes it too."""
+    ways = [(name, code, number) for name, code in _backends()]
+    if len(ways) == 1:
+        return ways
+    if number >= cv2.CAP_DSHOW:
+        return [("DirectShow", cv2.CAP_DSHOW, number - cv2.CAP_DSHOW)]
+    new, old = _names(cv2.CAP_MSMF), _names(cv2.CAP_DSHOW)
+    if not new or old is None or number not in new:
+        return ways
+    nth = [i for i in sorted(new) if new[i] == new[number]].index(number)  # two of the same kind
+    same = [i for i in sorted(old) if old[i] == new[number]]
+    return ways[:1] + [("DirectShow", cv2.CAP_DSHOW, i) for i in same[nth:nth + 1]]
+
+
+def list_cameras():
+    """[(number, name)] of cameras attached to this computer."""
+    found = _names(_backends()[0][1]) or {}
+    if sys.platform == "win32":
+        known = list(found.values())
+        for index, name in (_names(cv2.CAP_DSHOW) or {}).items():
+            if name in known:
+                known.remove(name)
+            else:
+                found[cv2.CAP_DSHOW + index] = name
+    if found:
+        return sorted(found.items())
     if sys.platform.startswith("linux"):
         return [(int(p.name[5:]), "camera") for p in sorted(Path("/dev").glob("video*")) if p.name[5:].isdigit()]
     return [(i, "camera") for i in range(4)]
@@ -93,38 +122,50 @@ def _open_device(index, width, height, fourcc, backend):
     if fourcc:
         # The order matters: many webcams only offer HD once they are in MJPG.
         capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*fourcc))
-    capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    if width:
+        capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+        capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
     capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
     return capture
 
 
-def _warm(capture):
-    frame = None
-    for _ in range(WARMUP_FRAMES):
+def _warm(capture, seconds=None):
+    """The newest picture, once there is a believable one or time is up."""
+    frame, reads, until = None, 0, time.time() + (WARMUP_SECONDS if seconds is None else seconds)
+    while reads < WARMUP_FRAMES or frame is not None and looks_broken(frame) and time.time() < until:
         ok, latest = capture.read()
+        reads += 1
         if ok:
             frame = latest
+        elif reads >= WARMUP_FRAMES:
+            break
     return frame
 
 
-def attempts(width=None, height=None, fourcc=None):
-    """Every (backend, format, width, height) worth trying, best first."""
-    sizes = [(width, height)] if width and height else [(1920, 1080), (1280, 720), (640, 480)]
+def attempts(number, width=None, height=None, fourcc=None):
+    """Every ((backend, code, index), format, width, height) worth trying, best first. What was asked for
+    comes first, but a picture in another format or size beats a green one."""
+    ways = _ways(number)
+    usual = [(1920, 1080), (1280, 720), (640, 480)]
+    sizes = [(width, height)] if width and height else usual
     formats = [fourcc] if fourcc else ["MJPG", "YUYV", None]
-    for backend in _backends():
-        for w, h in sizes:
-            for f in formats:
-                yield backend, f, w, h
+    asked = [(way, f, w, h) for way in ways for w, h in sizes for f in formats]
+    # Last: exactly as the camera offers itself, and the format most pretend cameras use.
+    others = [(way, f, w, h) for way in ways for f, w, h in
+              [*((f, w, h) for w, h in dict.fromkeys(sizes + usual) for f in ("MJPG", "YUYV", None)), (None, None, None), ("NV12", 1920, 1080), ("NV12", 1280, 720)]]
+    return list(dict.fromkeys(asked + others))
 
 
-def open_webcam(index, width=None, height=None, fourcc=None):
+def open_webcam(number, width=None, height=None, fourcc=None):
     """The first combination that produces a believable picture, or None."""
-    for (_, backend), f, w, h in attempts(width, height, fourcc):
+    seen = set()
+    for (_, backend, index), f, w, h in attempts(number, width, height, fourcc):
         capture = _open_device(index, w, h, f, backend)
         if capture is None:
             continue
-        if not looks_broken(_warm(capture)):
+        patience = WARMUP_SECONDS if backend in seen else FIRST_WARMUP_SECONDS
+        seen.add(backend)
+        if not looks_broken(_warm(capture, patience)):
             return capture
         capture.release()
     return None
@@ -147,11 +188,12 @@ class Camera:
     "2"          that camera number
     "logitech"   an attached camera whose name contains this
     a URL, brand shorthand, or a video/photo file
-    "browser"    frames pushed in by the web page
+    "device:x"   pictures sent by the web page on another device, which calls itself x
     """
 
     def __init__(self, source="auto", width=None, height=None, fourcc=None):
-        self.source = expand(str(source))
+        self.given, self.source = str(source), expand(str(source))
+        self.using = None  # the number of the attached camera that was opened
         self.options = (width, height, fourcc)
         self.frame, self.sequence, self.at = None, 0, 0.0
         self.problem = None
@@ -161,7 +203,7 @@ class Camera:
 
     @property
     def is_browser(self):
-        return self.source == "browser"
+        return self.source.startswith("device:")
 
     def start(self):
         if self._thread and self._thread.is_alive():
@@ -206,7 +248,7 @@ class Camera:
         if self.latest()[0] is not None:
             return "working"
         if self.is_browser:
-            return "waiting for the web page to share its camera"
+            return "not sending pictures. Open my page on that device and press Use this device"
         return self.problem or "starting"
 
     # -- the capture thread ------------------------------------------------------
@@ -228,16 +270,20 @@ class Camera:
         elif self.source == "auto":
             wanted = [index for index, _ in cameras]
         else:
-            wanted = [index for index, name in cameras if self.source.lower() in name.lower()]
+            called = self.source.lower()
+            wanted = ([index for index, name in cameras if called == name.lower()]
+                      or [index for index, name in cameras if called in name.lower()])
             if not wanted:
                 raise CheddarError(f"I can't find a camera called {self.source}.")
         for index in wanted:
             capture = open_webcam(index, *self.options)
             if capture is not None:
+                self.using = index
                 return capture
         if not wanted:
             raise CheddarError("I can't find a camera on this computer.")
-        raise CheddarError("I found a camera but it isn't giving me a usable picture. Another program may be using it.")
+        raise CheddarError("I found a camera but it only gives me a black or green picture, or none. Another program may be using it. "
+                           "If it is an app such as Camo, open the app first and check that it shows a picture.")
 
     def _run(self):
         delay = 1.0

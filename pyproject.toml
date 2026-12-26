@@ -4,19 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cheddar"
-description = "A home assistant that watches one room and remembers where your things are"
+description = "A home assistant that watches your rooms and remembers where your things are"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = [
     "anthropic>=2.25,<3",
+    "cryptography>=44",
     "cv2-enumerate-cameras>=1.4",
     "numpy>=2.0",
     "onnxruntime>=1.30",
     "opencv-python-headless>=4.12",
     "sherpa-onnx>=2.0.4,<3",
     "sounddevice>=0.5",
+    "websockets>=16",
 ]
 
 [project.optional-dependencies]
@@ -32,7 +34,7 @@ packages = ["cheddar"]
 version = { attr = "cheddar.__version__" }
 
 [tool.setuptools.package-data]
-cheddar = ["web/*"]
+cheddar = ["web/*", "words.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
