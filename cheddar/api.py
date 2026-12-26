@@ -16,7 +16,7 @@ from .asking import MOST_ASKED
 from .camera import decode_jpeg, encode_jpeg, redact
 from .detect import FURNITURE, NAMES, crop
 from .link import SWITCHES
-from .store import NOT_A_THING, GhostModeError, box_of, in_view
+from .store import NO_IDEA, NOT_A_THING, GhostModeError, box_of, in_view
 from .watcher import draw_box
 
 READS, WRITES = {}, {}
@@ -505,7 +505,7 @@ def doubts(app, query):
     for d in app.store.doubts():
         row = app.store.object(d["object_id"])
         if row is not None and app.store.snapshot_path(row["snapshot"]):
-            out.append({**thing_dict(app, row, known), "guess": d["guess"], "other": d["other"], "asked": bool(d["asked"])})
+            out.append({**thing_dict(app, row, known), "guess": d["guess"], "other": d["other"].replace(NO_IDEA, ""), "asked": bool(d["asked"])})
     return {"doubts": out}
 
 

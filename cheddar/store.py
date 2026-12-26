@@ -141,6 +141,7 @@ ADDED = [("taught", "picture", "TEXT"), ("taught", "box", "TEXT"), ("taught", "b
          ("presence", "room", "TEXT NOT NULL DEFAULT ''")]
 
 NOT_A_THING = ""      # the name under which crops the user said are nothing are filed
+NO_IDEA = "?"     # in doubts: no second guess
 LOOSE_PICTURES = 60   # pictures that only back up an answer in the conversation
 PER_OBJECT = 20       # newest pictures kept for each thing
 MAX_PICTURES = 3000   # about 500 MB
@@ -677,7 +678,7 @@ class Store:
     # -- what I was not sure about ---------------------------------------------------------------
 
     def wonder(self, object_id, guess, other=""):
-        """Ask about a thing once for each guess."""
+        """Ask about a thing once for each guess. `other` is the second guess, or NO_IDEA if only the first is in doubt."""
         self._write("INSERT INTO doubts (object_id, guess, other, at) VALUES (?, ?, ?, ?) ON CONFLICT(object_id) DO UPDATE SET"
                     " guess = excluded.guess, other = excluded.other, at = excluded.at, answered = 0, asked = 0"
                     " WHERE guess != excluded.guess AND NOT (answered AND other = excluded.guess)", object_id, guess, other, time.time())
@@ -686,6 +687,10 @@ class Store:
         """Open questions, newest first."""
         return self._all("SELECT d.*, o.name FROM doubts d JOIN objects o ON o.id = d.object_id WHERE NOT d.answered"
                          " AND (d.guess != o.name OR d.other != '') AND o.snapshot IS NOT NULL ORDER BY d.at DESC LIMIT 60")
+
+    def unsure_of(self, row):
+        """Whether the word for this thing is only a guess, which nobody has confirmed yet."""
+        return self._one("SELECT 1 FROM doubts WHERE object_id = ? AND guess = ? AND NOT answered", row["id"], row["name"]) is not None
 
     def asked_about(self, object_id):
         """Claude was asked about this one. Counts towards today."""

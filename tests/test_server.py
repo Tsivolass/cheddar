@@ -102,6 +102,7 @@ def test_bad_requests_are_sentences(make_app):
         status, reply = web.post(path, body)
         assert status == 400 and reply["error"].endswith("."), (path, body)
     assert web.post("/api/say", "x" * 70000)[0] == 413
+    assert web.post("/api/say", "x" * 6_000_000)[0] == 413  # more than fits in the network's buffers: it has to be read, not cut off
     assert web.post("/api/audio", b"123", X_Rate="16000")[0] == 400
     assert web.post("/nope", {})[0] == 404 and web("GET", "/nope")[0] == 404
 

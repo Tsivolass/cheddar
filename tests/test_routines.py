@@ -418,3 +418,32 @@ def test_nonsense_is_not_kept(world):
         world.make("set a timer for 900 hours")
     for words in ("when was my wallet last here", "if I ask you something will you answer", "where are my keys", "my keys are in the drawer", "when", "every day"):
         assert world.make(words) is None
+
+
+def test_greetings_can_start_something(world):
+    assert world.say("good night") == "Good night."
+    for greeting in ("good night", "good morning"):
+        assert world.say(f"when I say {greeting}, turn everything off").startswith(f'Okay. When you say "{greeting}", ')
+    # A phrase that means something already is refused as a whole, not cut somewhere else.
+    before = len(world.r.rows())
+    world.say("when I say where are my keys, turn everything off")
+    assert len(world.r.rows()) == before == 2
+
+
+def test_every_example_in_the_guide_is_understood(world, monkeypatch):
+    """docs/control.md promises these, so none of them may need Claude."""
+    import re
+    from pathlib import Path
+
+    from cheddar import music
+    monkeypatch.setattr(music, "find_videos", lambda words: [("aaaaaaaaaaa", "A video", "Somebody")])
+    monkeypatch.setattr(world.assistant, "_ask_claude", lambda said, voice: pytest.fail(f"not understood: {said}"))
+    monkeypatch.setattr(world.assistant.hands, "places", lambda: {"here": ["main pc", "computer"], "a1": ["laptop"], "tv": ["tv"]})
+    monkeypatch.setattr(world.r.weather, "words", lambda *a: "Sunny.")
+    guide = (Path(__file__).parent.parent / "docs" / "control.md").read_text(encoding="utf-8")
+    said = re.findall(r'"([^"]+)"', guide.split("## What you can say")[1].split("If it doesn't understand")[0])
+    assert len(said) > 35
+    for words in said:
+        if not words.startswith("my city"):  # that asks the internet
+            world.assistant.pending = None
+            assert world.say(words), words

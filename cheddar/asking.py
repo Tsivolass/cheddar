@@ -10,7 +10,7 @@ import threading
 
 from . import CheddarError, text, training
 from .camera import decode_jpeg
-from .store import NOT_A_THING
+from .store import NO_IDEA, NOT_A_THING
 
 log = logging.getLogger("cheddar")
 
@@ -58,7 +58,7 @@ class SecondLook:
             row = self.store.object(doubt["object_id"])
             if doubt["asked"] or row is None or any(hidden(n) for n in (row["name"], row["label"], doubt["guess"], doubt["other"]) if n):
                 continue
-            return row, doubt["guess"], doubt["other"]
+            return row, doubt["guess"], doubt["other"].replace(NO_IDEA, "")
         return None
 
     def once(self):

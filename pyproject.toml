@@ -34,7 +34,7 @@ packages = ["cheddar"]
 version = { attr = "cheddar.__version__" }
 
 [tool.setuptools.package-data]
-cheddar = ["web/*"]
+cheddar = ["web/*", "words.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

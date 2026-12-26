@@ -2,16 +2,17 @@
 
 `Detector` says "there is a cup here". `Embedder` turns a crop into a vector so
 that a taught object ("my blue mug") can be told apart from other cups.
-Both run on the CPU through ONNX Runtime; nothing leaves the computer.
+Both run on this computer through ONNX Runtime, on the graphics card if `cheddar gpu` set that up.
 """
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
 
-from . import models
+from . import graphics, models
 
 PERSON = 1
 
@@ -122,10 +123,15 @@ def _session(path, threads):
     options.intra_op_num_threads = threads
     options.log_severity_level = 3
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")  # do not burn CPU between frames
-    # A GPU build of onnxruntime is used automatically if the user installed one.
-    wanted = ("CUDAExecutionProvider", "DmlExecutionProvider", "CPUExecutionProvider")
-    available = ort.get_available_providers()
-    return ort.InferenceSession(path, options, providers=[p for p in wanted if p in available])
+    providers = graphics.providers()
+    if providers[0] == "DmlExecutionProvider":
+        options.enable_mem_pattern = False  # DirectML can't have it
+    return ort.InferenceSession(path, options, providers=providers)
+
+
+def best_size():
+    """The detector that this computer is fast enough for."""
+    return "medium" if graphics.providers()[0] == "CPUExecutionProvider" else "large"
 
 
 def cpu_threads():
@@ -135,11 +141,20 @@ def cpu_threads():
 class Detector:
     SIZE = 640
 
-    def __init__(self, small=False):
-        name = "detector-small" if small else "detector"
-        self.session = _session(next(iter(models.fetch(name).values())), cpu_threads())
+    FILES = {"small": "detector-small", "medium": "detector", "large": "detector-large"}
+
+    def __init__(self, size=None):
+        """`size`: small, medium or large. None is large on a graphics card and medium on a processor, which would take a second for a picture."""
+        self.size = size or best_size()
+        self.session = self._load()
+        if size is None and self.size == "large" and not graphics.on_card(self.session):
+            self.size = "medium"
+            self.session = self._load()
         self.classes = np.array([PERSON, *NAMES])
         self.names = ["person", *NAMES.values()]
+
+    def _load(self):
+        return _session(next(iter(models.fetch(self.FILES[self.size]).values())), cpu_threads())
 
     def _run(self, bgr, minimum):
         x = cv2.resize(bgr, (self.SIZE, self.SIZE), interpolation=cv2.INTER_LINEAR)
@@ -190,6 +205,37 @@ def crop(bgr, box, margin=0.08):
     x1, x2 = int(max(0, box[0] - mx) * width), int(np.ceil(min(1, box[2] + mx) * width))
     y1, y2 = int(max(0, box[1] - my) * height), int(np.ceil(min(1, box[3] + my) * height))
     return bgr[y1:max(y2, y1 + 1), x1:max(x2, x1 + 1)]
+
+
+class Words:
+    """A second opinion about what the detector calls something, from the model that compares pictures.
+
+    On its own it is the worse of the two, so it never changes a name. But when it disagrees, there is good reason for doubt.
+    Measured on 767 things (no furniture) in 213 photos of homes, where the detector's word was right for 86 in 100: this doubts
+    74 in 100 of the wrong ones and 18 in 100 of the right ones, and of those that it doesn't doubt 95 in 100 are right.
+    The limit was chosen on half of the photos, and did as well on the other half.
+    """
+
+    LEAD = 0.08     # how far ahead another word may be of the detector's: this much for each point it is surer than 0.4
+
+    # Words that people use for the same thing don't count as disagreeing.
+    SAME = [{"shelf", "cabinet", "drawer", "storage box"}, {"bottle", "water bottle", "jar", "protein shaker"},
+            {"glasses", "sunglasses"}, {"clock", "alarm clock"}, {"handbag", "bag", "tote bag", "shopping bag"},
+            {"book", "magazine", "newspaper"}, {"stuffed toy", "toy", "doll"}]
+
+    def __init__(self):
+        with np.load(Path(__file__).parent / "words.npz") as kept:
+            self.words, self.vectors = kept["words"].tolist(), kept["vectors"].astype(np.float32)
+
+    def doubt(self, name, vector, score):
+        """Does another word suit this crop better than `name`, which the detector gave it with this score? Which one is
+        no use: that is the right word for only 1 in 10."""
+        if vector is None or name not in self.words or len(vector) != self.vectors.shape[1]:
+            return False
+        fits = self.vectors @ vector
+        same = {w for group in self.SAME if name in group for w in group} | {name}
+        best = max(fit for fit, w in zip(fits, self.words) if w not in same)
+        return bool(best - fits[self.words.index(name)] > self.LEAD * (score - 0.4))
 
 
 class Embedder:

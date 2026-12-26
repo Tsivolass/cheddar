@@ -21,9 +21,9 @@ CONFIRM_LOOKS = 3
 GONE_LOOKS = 3        # careful looks without it...
 GONE_SECONDS = 6.0    # ...spread over at least this long
 SAME_THING = 0.75     # embedding similarity to call it the same object seen earlier
-# Measured by teaching 17 household objects from three photos each and looking for
-# them in 64 other scenes: at 0.82 it found 63 and never named the wrong thing.
-TAUGHT_MATCH = 0.82
+# Measured by teaching 21 household objects from three photos each and looking for them in 80 other scenes: at 0.84 it found 76,
+# and gave a lookalike the name of something that wasn't there in 1. At 0.82 that was 78 and 4, which is too often.
+TAUGHT_MATCH = 0.84
 TAUGHT_LEAD = 0.03    # and this far ahead of the runner-up
 # Of 585 other things in those scenes, 1 in 20 came closer than this to something taught, and 1 in 100 closer than 0.78.
 TAUGHT_DOUBT = 0.76   # worth asking about
@@ -99,6 +99,7 @@ class Track:
     ignored: bool = False   # the user said this is not a thing
     double: str = ""        # ignored because there is only one thing of this name, and it is in view already
     doubt: str = ""         # a taught name it might deserve, though not surely
+    odd: bool = False       # it doesn't look like what the detector calls it
     checked: float = 0.0    # when it was last compared with what was taught
     object_id: int = None   # set once it is confirmed and stored
     anchor: tuple = None    # box at the time its place was last recorded

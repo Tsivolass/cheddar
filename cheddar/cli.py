@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import CheddarError, __version__, text
 
-ACTIONS = ("cameras", "camtest", "mics", "mictest", "teach", "look", "download", "doctor", "autostart", "backup", "restore", "phones")
+ACTIONS = ("cameras", "camtest", "mics", "mictest", "teach", "look", "download", "doctor", "autostart", "backup", "restore", "phones", "gpu")
 
 
 def parser():
@@ -33,10 +33,11 @@ commands:
   cheddar mictest         check that the microphone hears you (--keep saves the recording)
   cheddar teach --name "blue mug"      learn an object without the web page
   cheddar look photo.jpg  show what I recognise in a photo
-  cheddar download        fetch all the models now""")
+  cheddar download        fetch all the models now
+  cheddar gpu             use the graphics card, for better recognition (gpu off: use the processor again)""")
     p.add_argument("action", nargs="?", default="run",
                    choices=["run", *ACTIONS], metavar="command")
-    p.add_argument("file", nargs="?", help="for look, backup and restore: the file; for autostart: on or off")
+    p.add_argument("file", nargs="?", help="for look, backup and restore: the file; for autostart and gpu: on or off")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--text", action="store_true", help="typing only")
     p.add_argument("--camera", action="append", metavar="[ROOM[/NAME]=]SOURCE",
@@ -70,7 +71,7 @@ def main(argv=None):
     os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")  # its warnings mean nothing to anybody but its authors
     args = parser().parse_args(argv)
     try:
-        if args.action in ("run", "mictest", "teach", "doctor", "restore", "phones"):
+        if args.action in ("run", "mictest", "teach", "doctor", "restore", "phones", "gpu"):
             args = with_saved(args, argv)
     except OSError as error:
         print(f"I can't use the folder {data_folder(args)} ({error.strerror}).", file=sys.stderr)
@@ -266,7 +267,8 @@ def run(args):
             assistant.routines.stop()
             store.close()
 
-    from .detect import Detector, Embedder
+    from . import graphics
+    from .detect import Detector, Embedder, Words, best_size
     from .faces import Faces
     from .house import House
     from .alerts import Alerts
@@ -297,15 +299,17 @@ def run(args):
 
     alerts = Alerts(store)
     if args.camera != ["none"]:
-        load_models(["detector-small" if args.small else "detector", "embedder", "faces"])
-        detector = Detector(small=args.small)
+        size = "small" if args.small else None
+        load_models([Detector.FILES[size or best_size()], "embedder", "faces"])
+        detector = Detector(size)
+        print(f"I find things with the {detector.size} detector, on the {'graphics card' if graphics.on_card(detector.session) else 'processor'}.")
         if args.debug:
             detector = Chatty(detector)
-        embedder, one_at_a_time = Embedder(), Turns()
+        embedder, words, one_at_a_time = Embedder(), Words(), Turns()
 
         def make(source, room, name):
             return Watcher(store, make_camera(args, source), detector, embedder, room=room, announce=announce,
-                           model_lock=one_at_a_time, name=name, alert=alerts)
+                           model_lock=one_at_a_time, name=name, alert=alerts, words=words)
         house = House(store, [make(source, room, name) for room, name, source in args.cameras], Faces(), make,
                       lambda: remember(camera=[camera_option(w) for w in house.watchers] or ["browser"]))
         alerts.house = house
@@ -340,6 +344,8 @@ def run(args):
 
     app.listen_with = listen_with = microphone_chooser(app, assistant, speakers, args.quiet, done.set)
 
+    if house and graphics.advice():
+        print(graphics.advice())
     if not args.no_voice:
         try:
             print(f"Listening on {listen_with(args.mic or '')}. Say: hey Cheddar, where are my keys?")
@@ -405,7 +411,9 @@ class Chatty:
 
 def download(args):
     from . import models
-    load_models([n for n in models.MODELS if n != "detector-small" or args.small])
+    from .detect import Detector, best_size
+    unused = set(Detector.FILES.values()) - {Detector.FILES["small" if args.small else best_size()]}
+    load_models([n for n in models.MODELS if n not in unused])
     print(f"Everything is in {models.folder()}.")
 
 
@@ -417,6 +425,15 @@ def doctor(args):
         bad += fine is False
     print("Everything I need is here." if not bad else f"{text.pluralize(bad, 'problem')} to fix.")
     return 1 if bad else 0
+
+
+def gpu(args):
+    from . import computer, graphics
+    if args.file not in (None, "on", "off"):
+        raise CheddarError("Say: cheddar gpu, or: cheddar gpu off")
+    if computer.running(args.port):
+        raise CheddarError("I'm running at the moment. Stop me first (Ctrl and C in my window), then try again.")
+    print(graphics.switch(args.file != "off"))
 
 
 def autostart(args):
@@ -566,7 +583,7 @@ def teach(args):
     store = open_store(args)
     load_models(["detector", "embedder", "faces"])  # faces, to hide them in the picture that is kept
     room, source = the_camera(args)
-    watcher = Watcher(store, make_camera(args, source), Detector(small=args.small), Embedder(), room=room)
+    watcher = Watcher(store, make_camera(args, source), Detector("small" if args.small else None), Embedder(), room=room)
     watcher.camera.start()
     try:
         until = time.time() + 20
@@ -608,8 +625,7 @@ def look(args):
     frame = cv2.imread(args.file)
     if frame is None:
         raise CheddarError(f"I can't read {args.file} as a picture.")
-    load_models(["detector-small" if args.small else "detector"])
-    found = [d for d in Detector(small=args.small).careful(frame) if d.score >= (0.15 if args.debug else 0.4)]
+    found = [d for d in Detector("small" if args.small else None).careful(frame) if d.score >= (0.15 if args.debug else 0.4)]
     for d in found:
         print(f"{d.score:4.0%}  {d.name}")
         draw_box(frame, d.box, f"{d.name} {d.score:.0%}", (60, 190, 255))

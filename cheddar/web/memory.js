@@ -386,7 +386,7 @@ function showUnsure() {
     };
     const names = [...new Set([d.guess, d.other, d.name].filter(Boolean))];
     return el("li", { className: "card" }, el("span", { className: "thumb" }, el("img", { src: picturePath(d.snapshot, "crop"), alt: "", loading: "lazy" })),
-      el("strong", {}, `Is this ${/^\S+('s|s')\s/.test(d.guess) ? "" : "the "}${d.guess}?`), el("span", { className: "hint" }, sentence(lastPlace(d))),
+      el("strong", {}, d.guess === d.name ? `Is “${d.guess}” the right word?` : `Is this ${/^\S+('s|s')\s/.test(d.guess) ? "" : "the "}${d.guess}?`), el("span", { className: "hint" }, sentence(lastPlace(d))),
       el("div", { className: "row" }, names.map((name) => button(name === d.guess ? `Yes, ${name}` : `No, ${name}`, settle(name))),
         button("Something else", async () => {
           try {

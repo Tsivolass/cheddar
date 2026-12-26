@@ -59,13 +59,15 @@ new code. They have learned nothing: sharing starts switched off.
 
 ## 4. Choose what you share
 
-In **Settings**, **Friends**, there are three switches next to your friend's name. All start switched off.
+In **Settings**, **Friends**, there are five switches next to your friend's name. All start switched off.
 
 | Switch | Your friend can ask |
 |---|---|
 | Who is home | "Who is home at your place?" |
 | Where things are | "Where is your drill?", for anything your Cheddar remembers |
 | What things look like | Nothing in words. Their Cheddar can learn what you taught yours; see below |
+| Play and open things here | "Play some vsauce on Fame's PC". Programs, well-known sites, videos, music and volume, never your files. It is said out loud on your computer each time |
+| Turn this computer off and on | "Turn off Fame's PC". Also lock, sleep, restart, and closing programs. Whoever sits there has 15 seconds to stop it |
 
 Your switches decide what your friend can ask you, and theirs decide what you can ask them. They don't have to match.
 

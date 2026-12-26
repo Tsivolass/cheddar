@@ -202,6 +202,10 @@ def checkup(folder, port, sources):
     folder.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(folder).free / 1e9
     yield free > 2, f"{free:.0f} GB free where I keep things ({folder})." + ("" if free > 2 else " I need at least 2 GB.")
+    from . import graphics
+    advice = graphics.advice()
+    card = graphics.providers()[0] in graphics.PROVIDERS or type(graphics.providers()[0]) is tuple
+    yield (None, advice) if advice else (True, "The neural networks run on the graphics card." if card else "The neural networks run on the processor.")
     missing = models.missing([*models.VISION, *models.VOICE])
     yield not missing, "All models are here." if not missing else f"Not downloaded yet: {', '.join(missing)}. Run: cheddar download"
 

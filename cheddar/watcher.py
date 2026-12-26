@@ -16,7 +16,7 @@ from . import text
 from .camera import encode_jpeg, looks_broken
 from .detect import FURNITURE, WORN_ONCE, confusable, crop, iou, overlap
 from .faces import UNKNOWN, Sightings, blur, who
-from .store import GhostModeError, in_view
+from .store import NO_IDEA, GhostModeError, in_view
 from .visits import Visits
 from .world import APPEAR_SCORE, KEEP_SCORE, Match, Presence, Taught, World, describe_place, within_reach
 
@@ -163,9 +163,9 @@ class Watcher:
     """Watches through one camera."""
 
     def __init__(self, store, camera, detector, embedder, room="bedroom", announce=lambda message: None,
-                 taught=None, model_lock=None, faces=None, name=None, alert=lambda kind, message: None):
+                 taught=None, model_lock=None, faces=None, name=None, alert=lambda kind, message: None, words=None):
         self.store, self.camera = store, camera
-        self.detector, self.embedder = detector, embedder
+        self.detector, self.embedder, self.words = detector, embedder, words
         self.name, self.announce, self.alert = name or room, announce, alert
         self.world, self.gate = World(), MotionGate()
         self.model_lock = model_lock or Turns()
@@ -543,6 +543,7 @@ class Watcher:
             match = Match()  # it is in another room right now, so this is a lookalike
         track.taught, track.likeness, track.one = match.name, match.likeness, match.one
         track.doubt = "" if match else self.taught.doubt(track.embedding)
+        track.odd = bool(self.words and not match and self.words.doubt(track.label, track.embedding, track.score))
 
     def _wonder(self, track):
         """Put a thing on the list of what I'm not sure about, if there is something to ask."""
@@ -556,7 +557,14 @@ class Watcher:
         first, second = sorted([*track.votes.values(), 0.0], reverse=True)[:2]
         if track.looks >= 6 and second >= 0.6 * first:
             other = next(n for n, v in track.votes.items() if v == second and n != track.label)
-            self.store.wonder(track.object_id, track.label, other)
+            return self.store.wonder(track.object_id, track.label, other)
+        if track.odd:
+            self.store.wonder(track.object_id, track.label, NO_IDEA)
+
+    def doubtful(self, frame, detection):
+        """Is there reason to doubt the word that the detector has for this?"""
+        return bool(self.words and not detection.taught and self.words.doubt(
+            detection.name, self._embed([crop(frame, detection.box)])[0], detection.score))
 
     def _outrank(self, track):
         """There is only one of these and this is the one that was taught, so anything else that the

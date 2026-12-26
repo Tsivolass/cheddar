@@ -183,7 +183,7 @@ def test_teaching_from_the_command_line_hides_faces(tmp_path, monkeypatch):
     used, make = [], house.House.__init__
 
     class Detector(FakeDetector):
-        def __init__(self, small=False):
+        def __init__(self, size=None):
             self.things = [("cup", 0.7, (0.4, 0.4, 0.5, 0.55))]
     monkeypatch.setattr(detect, "Detector", Detector)
     monkeypatch.setattr(detect, "Embedder", FakeEmbedder)

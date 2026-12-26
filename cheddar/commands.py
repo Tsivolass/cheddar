@@ -247,8 +247,10 @@ class Assistant:
 
     def means_something(self, words):
         """Would I already understand these words as something else?"""
-        t = normalise(words)
-        return bool(self.route_of(t) or inventory.parse(t, words) or actions.understand(t, self.hands.places() if self.hands else {}))
+        t, route = normalise(words), self.route_of(words)
+        if route in ("_hello", "_good_night"):
+            return False  # a greeting, which a rule may well have more to say to
+        return bool(route or inventory.parse(t, words) or actions.understand(t, self.hands.places() if self.hands else {}))
 
     # -- doing things: programs, music, the TV, lights, power ----------------------------------------------------
 
@@ -412,6 +414,10 @@ class Assistant:
     @route(r"(?:hello|hi|hey|good (?:morning|afternoon|evening))(?: there)?")
     def _hello(self, voice):
         return "Hello. Ask me where something is."
+
+    @route(r"good ?night(?: cheddar)?|(?:i(?:'m| am)|we(?:'re| are)) going to (?:bed|sleep)")
+    def _good_night(self, voice):
+        return "Good night."   # there is usually a rule for these words, and that goes first
 
     @route(r"thanks|thank you|cheers|never mind|nothing|no|forget(?: about)? (?:it|that)")
     def _thanks(self, voice):
@@ -584,6 +590,14 @@ class Assistant:
         """Where a thing is, with the room if there is more than one."""
         return f"{row['place']} in the {row['room']}" if self._several_rooms and row["source"] == "seen" else row["place"]
 
+    def _can_see(self, rows, there=""):
+        """'I can see a laptop and 2 cups. I'm less sure of these: a belt and a hat.'"""
+        unsure = [r for r in rows if self.store.unsure_of(r)]
+        sure = [r for r in rows if r not in unsure]
+        if not sure:
+            return f"I'm not sure of what I see{there}. It could be {_counted(unsure)}."
+        return f"I can see {_counted(sure)}{there}." + (f" I'm less sure of {'this' if len(unsure) == 1 else 'these'}: {_counted(unsure)}." if unsure else "")
+
     def _seen_sentence(self, row):
         name, when = row["name"], text.humanize(row["last_seen"])
         verb = text.be(name)
@@ -591,6 +605,9 @@ class Assistant:
         if row["source"] == "told":
             return (f"You asked me to keep track of {your(name)} {text.humanize(row['first_seen'])}, "
                     f"but I haven't seen {them}.")
+        if self.store.unsure_of(row):
+            seen = "I can see something" if in_view(row) else f"{text.capitalize(when)} I saw something"
+            return f"{seen} {self._spot(row)}. It may be {your(name)}, but I'm not sure of it."
         if in_view(row):
             return f"{text.capitalize(your(name))} {verb} {self._spot(row)}. I can see {them} now."
         if row["visible"]:
@@ -973,7 +990,7 @@ class Assistant:
         sure = [d for d in hits if d.score >= 0.4]
         if len(sure) > 1 and not best.taught:
             return best.score, Reply(several(best.name, [watcher.describe(d.name, d.box, around) + room for d in sure]), snapshot)
-        if best.score >= 0.4:
+        if best.score >= 0.4 and not watcher.doubtful(frame, best):
             return best.score, Reply(f"Found {them}. {text.capitalize(your(best.name))} {text.be(best.name)} {place}.", snapshot)
         return best.score, Reply(f"I'm not certain, but that might be {your(best.name)} {place}.", snapshot)
 
@@ -1084,9 +1101,9 @@ class Assistant:
             by_room = {}
             for r in things:
                 by_room.setdefault(r["room"], []).append(r)
-            lines.append("I can see " + text.join(f"{_counted(rs)} in the {name}" for name, rs in by_room.items()) + ".")
+            lines += [self._can_see(rs, f" in the {name}") for name, rs in by_room.items()]
         elif things:
-            lines.append(f"I can see {_counted(things)}.")
+            lines.append(self._can_see(things))
         elif furniture:
             lines.append(f"I can only see furniture: {_counted(furniture)}.")
         else:
@@ -1560,7 +1577,7 @@ class Assistant:
                 and (prep != "on" or r["place"].startswith("on "))
                 and text.match_strength(place, re.split(r" the ", r["place"].split(",")[0])[-1]) == STRONG]
         if here:
-            lines.append(f"I can see {_counted(here)} there.")
+            lines.append(self._can_see(here, " there"))
         if lines:
             return " ".join(lines)
         if stash is not None:
@@ -1820,7 +1837,8 @@ class Assistant:
             if r["source"] == "seen":
                 now = "in view now" if in_view(r) else "not in view now"
                 kind = f" (a {known[r['name']]['category']})" if r["name"] in known and known[r["name"]]["category"] else ""
-                lines.append(f"- {r['name']}{kind}: {self._spot(r)}; last seen {text.humanize(r['last_seen'])}; {now}")
+                sure = "; NOT SURE that it is one" if self.store.unsure_of(r) else ""
+                lines.append(f"- {r['name']}{kind}: {self._spot(r)}; last seen {text.humanize(r['last_seen'])}; {now}{sure}")
             else:
                 lines.append(f"- {r['name']}: the user asked to track it, never seen")
         lines.append("TOLD BY THE USER (not seen):")

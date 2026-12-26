@@ -23,6 +23,11 @@ MODELS = {
     "detector": ("onnx-community/dfine_m_obj365-ONNX", "f78e69849ffb6dfacbc648b61a11b3af83a06204", {
         "onnx/model.onnx": ("detector-m.onnx", "2fb7d73e2df5be2b1032381d191d6d26d1bca44b23d3eb79af1cbd9e3b19356c"),
     }),
+    # The largest one. Of 213 photos of homes it got 46% of all things right at the usual confidence, and 12 words in 100 wrong; the
+    # medium one 42% and 15. It takes a second for a picture on a processor, so it is only used with a graphics card.
+    "detector-large": ("onnx-community/dfine_x_obj365-ONNX", "8b0ccdfc94d2a405acaaeceade13b6d2b4fccd16", {
+        "onnx/model.onnx": ("detector-x.onnx", "8499ca27e2ee289f0b664a2def6c3d574ae2765186460f18454969cf0d14e137"),
+    }),
     "detector-small": ("onnx-community/dfine_s_obj365-ONNX", "a61e4cdfe4f9d3188a305d91e37dbf38688ffbb8", {
         "onnx/model.onnx": ("detector-s.onnx", "372feaa33ac6ba67d7df8589628f6abc395b3c6981c4edc70dfcfe2949751120"),
     }),

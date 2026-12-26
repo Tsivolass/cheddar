@@ -285,6 +285,8 @@ class Routines:
             cuts = [m for m in re.finditer(r",? then |, | ", rest)]
             cuts.sort(key=lambda m: (m[0] == " ", m.start()))
             for cut in cuts:
+                if problem and cut[0] == " ":
+                    break  # the comma was the right place, and that part can't be done
                 try:
                     found = self._rule(rest[:cut.start()], rest[cut.end():], t)
                 except CheddarError as error:

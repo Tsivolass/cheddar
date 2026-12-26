@@ -515,6 +515,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._error(403, "Not allowed.")
         length = self.headers.get("Content-Length", "")
         if not length.isdecimal() or int(length) > LIMITS.get(url.path, 64 << 10):
+            # Hanging up on somebody who is still sending would lose the answer, so listen to a reasonable amount of it.
+            left = min(int(length), 16 << 20) if length.isdecimal() else 0
+            while left > 0 and (part := self.rfile.read(min(left, 64 << 10))):
+                left -= len(part)
             return self._error(413, "That is too big.")
         body = self.rfile.read(int(length))
         if url.path in api.WRITES:

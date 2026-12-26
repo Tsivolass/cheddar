@@ -1,15 +1,16 @@
 # Cheddar
 
 Cheddar watches your rooms through cameras and remembers where your things are. Ask "hey Cheddar, where are my keys?" and it
-tells you where it last saw them. Tell it what is in a drawer and it remembers that too. Seeing, listening and speaking all
-run on your own computer; only general questions, and looks you ask for, go to Claude.
+tells you where it last saw them. Tell it what is in a drawer and it remembers that too. It also does things: "open YouTube and play some
+vsauce", "turn off the lights", "when everyone leaves, turn off the TV". Seeing, listening and speaking all run on your own computer; only
+general questions, looks you ask for, and small cut-outs of things it isn't sure about go to Claude.
 
 It always says how it knows: *"your keys are on the desk, I can see them now"* is different from *"you told me they're in the
-drawer"* and from *"I haven't seen them"*.
+drawer"*, from *"it may be your keys, but I'm not sure of it"* and from *"I haven't seen them"*.
 
 ## Install
 
-You need Python 3.11 or newer. Any computer from the last few years with 8 GB of memory will do; no graphics card is needed.
+You need Python 3.11 or newer. Any computer from the last few years with 8 GB of memory will do. A graphics card is not needed, but it makes the seeing better: see below.
 
 ```
 pip install .
@@ -28,6 +29,18 @@ Other ways to start:
 | `cheddar --small` | A lighter detector for a slow computer, about 1.8 times as fast but worse at small things |
 | `cheddar --camera bedroom/desk=0 --camera bedroom/door=1 --camera kitchen=2` | Several cameras, as `ROOM/NAME=CAMERA`. Easier on the Settings page. Each extra one costs more processor time |
 | `cheddar --quiet`, `--no-voice` | Prints replies instead of speaking them; leaves the microphone alone |
+
+### With a graphics card
+
+A more accurate detector is too slow for a processor (a second for each look), but not for a graphics card. With Cheddar stopped, run this once:
+
+```
+cheddar gpu
+```
+
+It finds the card, downloads what is needed (about 1.3 GB for an NVIDIA card), tries it, and puts everything back if it doesn't work. From
+then on Cheddar uses the bigger detector by itself. On Windows, cards of other makers can work too, through DirectML. `cheddar gpu off` goes
+back to the processor. After updating Cheddar with `pip install .`, run `cheddar gpu` again.
 
 ### Setting it up to stay
 
@@ -85,6 +98,12 @@ pixels wide, which is near the limit, so put the camera closer or use a sharper 
    noisy. `--keep` saves the recording so you can listen to it yourself. Delete it afterwards.
 3. On the web page, the talk button takes your next sentence without "hey Cheddar". Typing always works.
 
+## Controlling things
+
+It can open programs and websites, play YouTube and Spotify, work an LG TV, lights and your other computers, set timers, and follow rules of
+your own. Programs, websites and YouTube work at once; the rest is connected on the **Control** page.
+[Everything you can say, and how to connect things](docs/control.md).
+
 ## Teaching it your things
 
 Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a lighter may be called a bottle. You fix that by showing it.
@@ -99,7 +118,9 @@ Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a li
   there is no limit.
 * **Teach from all angles** takes one picture from every camera in the room at the same moment, finds the thing in each, and learns from all
   the ones you tick.
-* **Not sure**, on the Memory page, lists things that look like something you taught, but not clearly enough. Your answer teaches it.
+* **Not sure**, on the Memory page, lists things that look like something you taught, but not clearly enough, and things whose word it doubts.
+  Your answer teaches it. If you have a Claude login, Claude gets to look at these first: at most 20 a day, only the part inside the box, with
+  faces hidden, and nothing marked private. Change the number, or switch it off, in **Settings**.
   **Check for mix-ups**, under Taught names, shows which names look alike and need more pictures.
 * **Categories** group things: *vape* can hold *father's blu pod*, *Tsiv's mod* and *Tsiv's Veev pod*. "Where are my vapes" answers for
   all of them. If Cheddar sees one but can't tell which, it says so instead of guessing.
@@ -121,6 +142,7 @@ Start with "hey Cheddar", or type without it.
 | Asking | "what's this?", "what does this say?" (reads a label, using Claude), "is anyone here", "status", or any general question |
 | Who was here | "remember my face", "who was here today", "is Maria here", "guard mode on" |
 | A friend's home | "is Fame home", "is my drill at Fame's" |
+| Doing | "open Unity", "play my chill playlist on Spotify", "turn off the lights", "wake me up at 7". [More](docs/control.md) |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
 | People | "this is Maria, she's trusted", "Maria is bypass" (by voice, see below) |
 
@@ -168,7 +190,10 @@ scan the code. The phone can then show the page, be a camera, listen, and get al
 * Sound is never saved. Sentences that don't start with "hey Cheddar" are forgotten again. The page shows the last one while it is open,
   so you can see what the microphone understands; it is never written down or sent to Claude. (`--debug` prints them
   to the terminal.)
-* Pictures go to Claude only when you ask something that needs one. `--no-cloud-pictures` forbids it entirely.
+* Pictures go to Claude when you ask something that needs one, and small cut-outs when it isn't sure what a thing is (at most 20 a day, faces
+  hidden; 0 in Settings switches it off). `--no-cloud-pictures` forbids both.
+* What you ask to play goes to YouTube or Spotify, as if you had typed it there. The weather comes from open-meteo.com, which gets the town you
+  set and nothing else. The TV and the lights are reached inside your own network.
 * Alerts, if you switch them on, go to your phone through its browser's message service (Google, Apple, Mozilla or Microsoft), encrypted so
   that the service can't read them.
 * If you share your training with a friend, their computer gets the names, and for each example the part of the picture inside the box, with
@@ -185,9 +210,11 @@ Measured on a 4-core cloud machine without a graphics card. These are photos and
 
 | What | Result |
 |---|---|
-| Household objects in 213 photos (LVIS) | Average precision 0.59 (IoU 0.5) with one look. On half of them, looking closely raised it from 0.58 to 0.61, and from 0.66 to 0.70 for small things |
+| Household objects in 213 photos (LVIS) | Average precision 0.59 (IoU 0.5) with one look; 0.64 with the detector for graphics cards. On half of them, looking closely raised the first from 0.58 to 0.61, and from 0.66 to 0.70 for small things |
+| Wrong words, same photos | Of the things both could be scored on, 15 in 100 had a wrong word; 12 with the detector for graphics cards |
+| Doubting its own words, 767 things in the same photos | It doubts 74 in 100 of the wrong words and 18 in 100 of the right ones. Of the words it states as a fact 95 in 100 are right, instead of 86 |
 | The usual 80-class kind of detector, same 213 photos | 0.36 (RF-DETR Medium). It has no word for keys, wallet or glasses |
-| Finding 20 taught objects in 76 new scenes | 87% found after one example picture, 94% after two, 97% after three. With three, nothing was given a wrong taught name; with fewer, 0.4% of scenes had one |
+| Finding 20 taught objects in 76 new scenes | 87% found after one example picture, 94% after two, 97% after three. With three, nothing was given a wrong taught name; with fewer, 0.4% of scenes had one. The limit is a little stricter now, because in a second test (21 other things, 80 scenes) lookalikes got a taught name in 4 scenes; now that is 1, and it finds 76 instead of 78 |
 | Hearing "hey Cheddar" (23 commands in synthetic, mostly accented voices) | 22 at a normal distance, 20 from far away with echo and noise. No false alarms in 21 similar sentences |
 | Words wrong, 11 real Greek speakers of English | 3 in 100; 26 in 100 with added echo and noise. The model used before got 11 and 64 |
 | Naming a face from one look, 10 people known | 97% at 100 pixels wide, 91% at 60, 77% at 40, 41% at 30. No wrong names, and none for 220 strangers. It takes three looks that agree before it says a name |
@@ -219,6 +246,9 @@ browser with a pretend camera and microphone. The automatic tests also run on Wi
 * `cheddar autostart` on real Windows and macOS
 * any network camera (the addresses follow the makers' documentation)
 * a live Claude account (a pretend server stood in for it)
+* a graphics card. Installing for one, and going back when it doesn't work, was tried on a computer without one
+* a real LG TV, real lamps, Spotify, YouTube and the weather service: pretend ones that follow the documentation stood in for them
+* opening programs, changing the volume and turning off on somebody's own Windows computer, and waking one up over the network
 * the whole program, with its models, on macOS or WSL
 
 Start with `cheddar doctor`, `cheddar camtest` and `cheddar mictest`.
@@ -242,14 +272,18 @@ ruff check .
 | `store.py` | The database, snapshots and ghost mode |
 | `commands.py`, `inventory.py`, `text.py` | Understanding what you say |
 | `brain.py` | Claude, and its budget |
+| `asking.py` | The second look by Claude at what it isn't sure about |
+| `actions.py`, `pc.py`, `music.py`, `tv.py`, `lights.py`, `lan.py` | Doing things: what is said for them, and each thing that can be controlled |
+| `routines.py`, `when.py`, `weather.py` | Timers, reminders, rules, who is home, the briefing |
+| `graphics.py` | Using a graphics card |
 | `voice.py` | Wake phrase, speech, who is speaking |
-| `server.py`, `api.py`, `web/` | The web pages |
+| `server.py`, `api.py`, `control.py`, `web/` | The web pages |
 | `link.py`, `friends.py`, `training.py` | Talking to a friend's Cheddar, what it is told, and learning from it |
 | `phones.py`, `alerts.py` | The page's private address for phones, and messages to them |
 | `computer.py`, `cli.py` | Commands, saved options, autostart, backups |
 
 `CHEDDAR_MODEL` and `CHEDDAR_VISION_MODEL` choose other Claude models; `CHEDDAR_HOME` and `CHEDDAR_MODELS` move the folders.
-`CHEDDAR_BUILD_SPEC.md` is the original plan. Where it and this file differ, this file is right.
+After changing the detector's words, run `tools/make_words.py`. `CHEDDAR_BUILD_SPEC.md` is the original plan. Where it and this file differ, this file is right.
 
 ## Licences
 

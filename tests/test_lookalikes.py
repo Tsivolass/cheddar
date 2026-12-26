@@ -165,3 +165,58 @@ def test_seen_in_another_room_is_not_gone(store):
     rooms.see("bedroom", looks=10)
     (row,) = store.objects()
     assert (row["room"], row["visible"]) == ("kitchen", 1)
+
+
+# -- a second opinion about words -------------------------------------------------------------------------
+
+
+class Doubter:
+    """Words that disagrees with the names it is told to."""
+
+    def __init__(self, *names):
+        self.names = names
+
+    def doubt(self, name, vector, score):
+        return name in self.names
+
+
+CUP = ("cup", 0.7, (0.4, 0.4, 0.5, 0.55))
+
+
+def test_a_word_that_is_only_a_guess_is_not_stated_as_a_fact(seeing, store):
+    seeing.watcher.words = Doubter("cup")
+    seeing.see(CUP)
+    said = seeing.handle("where is my cup").text
+    assert "may be your cup" in said and "not sure" in said and "I can see it now" not in said
+    [doubt] = store.doubts()
+    assert doubt["guess"] == "cup"
+    seeing.see(CUP, ("bottle", 0.7, (0.7, 0.4, 0.8, 0.55)))
+    assert seeing.handle("what's in the room").text == "I can see a bottle. I'm less sure of this: a cup."
+    assert "NOT SURE" in seeing.memory_text()
+    # Once someone has said that it is one, it is a fact.
+    seeing.house.correct(doubt["object_id"], "cup", one=False)
+    assert "not sure" not in seeing.handle("where is my cup").text and not store.doubts()
+
+
+def test_no_doubts_when_both_agree(seeing, store):
+    seeing.watcher.words = Doubter("bottle")
+    seeing.see(CUP)
+    assert "I can see it now" in seeing.handle("where is my cup").text and not store.doubts()
+
+
+def test_a_doubtful_find_in_the_live_picture(seeing):
+    seeing.watcher.words = Doubter("cup")
+    seeing.watcher.detector.things = [CUP]
+    assert "not certain" in seeing.handle("find my cup").text
+
+
+def test_the_words_that_are_shipped():
+    from cheddar.detect import NAMES, Words
+    words = Words()
+    assert set(NAMES.values()) <= set(words.words) and len(words.vectors) == len(words.words)
+    assert all(w in words.words for group in words.SAME for w in group)
+    np.testing.assert_allclose(np.linalg.norm(words.vectors, axis=1), 1, atol=0.01)
+    candle = words.vectors[words.words.index("candle")]
+    assert not words.doubt("candle", candle, 0.5) and words.doubt("cup", candle, 0.5)
+    assert words.doubt("cup", words.vectors[words.words.index("wall")], 0.5)
+    assert not words.doubt("blue mug", candle, 0.5) and not words.doubt("cup", None, 0.5)
