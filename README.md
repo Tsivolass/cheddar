@@ -73,8 +73,11 @@ Cameras and the microphone chosen on the Settings page are kept too. A camera pa
 
 ### Claude (optional)
 
-Without a login, everything about your things still works. Claude adds general questions, "what's this?" and a second look for
+Without it, everything about your things still works. Claude adds general questions, "what's this?" and a second look for
 things the local models can't find.
+
+Enter an API key on the **Settings** page, under **Claude**. It is kept in `~/.cheddar/claude-key`, readable only by you, and backups leave it
+out. Without a key there, Cheddar uses a login of the computer's own:
 
 ```
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart

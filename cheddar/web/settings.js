@@ -72,7 +72,14 @@ function show() {
   $("owner").value = settings.owner;
   $("voice-enough").checked = settings.voice_enough;
   if (document.activeElement !== $("asking-limit")) $("asking-limit").value = settings.asking.limit;
-  setText($("asking-now"), settings.asking.ready ? `Asked today: ${settings.asking.today}.` : "I can't ask Claude right now. I have no login for it, or I'm set not to send pictures.");
+  setText($("asking-now"), settings.asking.ready ? `Asked today: ${settings.asking.today}.` : "I can't ask Claude right now. I have no key for it, or I'm set not to send pictures.");
+  const claude = settings.claude;
+  $("claude").hidden = !claude;
+  if (claude) {
+    $("claude-has").hidden = !claude.key;
+    const spent = `I've spent about $${claude.spent.toFixed(2)} of $${claude.budget} this month.`;
+    setText($("claude-now"), claude.key ? `I use the key that ends in ${claude.key}. ${spent}` : claude.ready ? `I use the login of this computer. ${spent}` : "No key yet.");
+  }
   $("guard").checked = settings.guard;
   showAlerts();
 
@@ -347,6 +354,21 @@ $("face-form").onsubmit = async (event) => {
 $("owner").onchange = () => change("/api/owner", { name: $("owner").value });
 $("voice-enough").onchange = () => change("/api/owner/voice", { on: $("voice-enough").checked });
 $("asking-form").onsubmit = (event) => { event.preventDefault(); change("/api/asking", { limit: Math.round(Number($("asking-limit").value)) }); };
+async function claudeKey(key) {
+  $("claude-go").disabled = $("claude-remove").disabled = true;
+  setText($("claude-result"), key ? "Trying it" : "");
+  try {
+    setText($("claude-result"), (await call("/api/claude/key", { key })).text);
+    $("claude-key").value = "";
+  } catch (error) {
+    setText($("claude-result"), error.message);
+  }
+  $("claude-go").disabled = $("claude-remove").disabled = false;
+  reload();
+}
+$("claude-form").onsubmit = (event) => { event.preventDefault(); claudeKey($("claude-key").value.trim()); };
+$("claude-link").append(el("a", { href: "https://platform.claude.com/keys/api-keys", target: "_blank", rel: "noreferrer" }, "Anthropic's page for keys"));
+$("claude-remove").onclick = () => claudeKey("");
 $("guard").onchange = () => change("/api/guard", { on: $("guard").checked });
 $("friends-on").onchange = () => change("/api/friends/on", { on: $("friends-on").checked });
 $("backup").onclick = async () => {

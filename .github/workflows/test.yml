@@ -11,11 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    steps:
+    steps: &steps
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -32,6 +32,17 @@ jobs:
           python -m venv ${{ runner.temp }}/own
           python -c "import glob, subprocess; python = (glob.glob(r'${{ runner.temp }}/own/*/python.exe') or glob.glob(r'${{ runner.temp }}/own/bin/python'))[0]; subprocess.run([python, '-m', 'pip', 'install', '--quiet', '.'], check=True); subprocess.run(['python', 'tools/check_update.py', python], check=True)"
         if: runner.os != 'Windows'
+  # One after the other: GitHub often has no second Mac free, and gives up after a quarter of an hour.
+  mac:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        python: ["3.11", "3.13"]
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps: *steps
 
   windows-app:
     if: github.event_name == 'push'
@@ -54,7 +65,7 @@ jobs:
   # A version that isn't published yet is, as soon as it is on main and everything passed. Every Cheddar then finds it.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, windows-app]
+    needs: [test, mac, windows-app]
     runs-on: ubuntu-latest
     permissions:
       contents: write

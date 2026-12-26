@@ -237,9 +237,9 @@ def checkup(folder, port, sources):
         except CheddarError:
             yield None, f"No {word} on this computer. You can use the one in your browser or phone."
 
-    from .brain import Brain
-    yield (True, "There is a Claude login. (I haven't tried it: that would cost a little.)") if Brain(None).available else (
-        None, "No Claude login, so I only answer questions about your things. The README explains how to add one.")
+    from .brain import Brain, saved_key
+    yield (True, "There is a Claude login. (I haven't tried it: that would cost a little.)") if Brain(None, key=saved_key(folder)).available else (
+        None, "No Claude key, so I only answer questions about your things. You can enter one on the Settings page.")
 
     from .link import tailscale_address
     address = tailscale_address()

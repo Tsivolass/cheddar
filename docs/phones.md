@@ -18,7 +18,18 @@ Instead of step 3 you can also run `cheddar phones` while Cheddar is not running
 The code has your key in it. Don't post it or send it to anybody: whoever has it and is in your Tailscale network can see and change
 everything on the page.
 
-## Each time
+## As an app on the phone
+
+Cheddar isn't in an app store. Its page goes on the Home Screen instead, and then opens like an app.
+
+* **iPhone:** open the link in Safari, press **Share**, **Add to Home Screen**, and **Add**. If it offers **Open as Web App**, leave that on.
+* **Android:** open the link in Chrome, open the **⋮** menu, and choose **Add to Home screen**.
+
+Open **Control** in it and write what you want under **Tell me what to do**, or press the microphone on the phone's keyboard and say it. For a
+friend's computer or another one of yours, add its name: "play some vsauce on Fame's PC". The computer that runs Cheddar has to be on, and
+Tailscale has to be on on the phone.
+
+## Each time, for the camera
 
 1. Open the page on the phone and press **Use this device**.
 2. Give it a name and a room, and press **Start**. The browser asks for permission to use the camera.

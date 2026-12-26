@@ -168,3 +168,32 @@ def test_ghost_mode(web, store):
         assert web.post(f"/api/{path}", body) == (409, {"error": "Ghost mode is on."}), path
     assert web("GET", "/api/live")[0] == 409 and web("GET", f"/api/still/{live['still']}")[0] == 404
     assert ok(web("GET", "/api/memory"))["things"]  # looking at what is remembered is fine
+
+
+def test_a_key_for_claude(web, store, monkeypatch, tmp_path):
+    import zipfile
+
+    from cheddar import CheddarError, computer
+    from cheddar.brain import Brain, saved_key
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    key = "sk-ant-api03-" + "x" * 40 + "WXYZ"
+    assert web.post("/api/claude/key", {"key": key})[0] == 409     # typing only, without Claude
+    brain = web.rooms.assistant.brain = Brain(store)
+    assert ok(web("GET", "/api/settings"))["claude"]["ready"] is False
+
+    def refuse(key, client=None):
+        raise CheddarError("Claude doesn't accept that key.")
+    monkeypatch.setattr(brain, "use_key", refuse)
+    assert web.post("/api/claude/key", {"key": key})[0] != 200 and saved_key(store.folder) == ""
+    assert web.post("/api/claude/key", {"key": "two words that are long enough"})[0] == 400
+    monkeypatch.setattr(brain, "use_key", lambda key: brain.__dict__.update(key=key, _client=None))
+    ok(web.post("/api/claude/key", {"key": f" {key}\n"}))
+    assert saved_key(store.folder) == key
+    status, page = web("GET", "/api/settings")
+    assert page["claude"]["key"] == "WXYZ" and page["claude"]["ready"] and key not in str(page)
+    with zipfile.ZipFile(computer.backup(store.folder, tmp_path / "b.zip")) as archive:
+        assert "claude-key" not in archive.namelist() and not any(key.encode() in archive.read(n) for n in archive.namelist())
+    ok(web.post("/api/claude/key", {"key": ""}))
+    assert saved_key(store.folder) == "" and not ok(web("GET", "/api/settings"))["claude"]["ready"]

@@ -254,10 +254,10 @@ def microphone_chooser(app, assistant, speakers, quiet, on_quit):
 
 
 def run(args):
-    from .brain import Brain
+    from .brain import Brain, saved_key
     from .commands import Assistant
     store = open_store(args)
-    brain = Brain(store, budget=args.budget, send_pictures=not args.no_cloud_pictures)
+    brain = Brain(store, budget=args.budget, send_pictures=not args.no_cloud_pictures, key=saved_key(store.folder))
     from .actions import Hands
     from .routines import Routines
     from .weather import Weather
