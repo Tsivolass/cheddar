@@ -10,6 +10,16 @@ drawer"*, from *"it may be your keys, but I'm not sure of it"* and from *"I have
 
 ## Install
 
+### Windows
+
+Download [Cheddar-Setup.exe](https://github.com/Tsivolass/cheddar/releases/latest/download/Cheddar-Setup.exe) and open it. Nothing else is needed.
+Windows may warn that it doesn't know the program, because it isn't signed: choose **More info**, then **Run anyway**. Cheddar then opens in
+your browser and sits next to the clock, where you can also quit it. The first start downloads about 1.3 GB.
+
+Uninstalling leaves what Cheddar remembers in the folder `.cheddar` in your user folder. Delete that too if you want it gone.
+
+### Everything else, and with Python
+
 You need Python 3.11 or newer. Any computer from the last few years with 8 GB of memory will do. A graphics card is not needed, but it makes the seeing better: see below.
 
 ```
@@ -30,9 +40,16 @@ Other ways to start:
 | `cheddar --camera bedroom/desk=0 --camera bedroom/door=1 --camera kitchen=2` | Several cameras, as `ROOM/NAME=CAMERA`. Easier on the Settings page. Each extra one costs more processor time |
 | `cheddar --quiet`, `--no-voice` | Prints replies instead of speaking them; leaves the microphone alone |
 
+### Updates
+
+Cheddar looks at this project's releases on GitHub every few hours. It updates itself when it starts, or at night while nobody needs it, and
+goes back to the version before if the new one doesn't start. On the Settings page, under **Updates**, there is a button to do it now and a
+switch to turn the automatic part off. `cheddar update` does it from the command line. GitHub sees your internet address then, nothing else.
+
 ### With a graphics card
 
-A more accurate detector is too slow for a processor (a second for each look), but not for a graphics card. With Cheddar stopped, run this once:
+A more accurate detector is too slow for a processor (a second for each look), but not for a graphics card. Press **Use the graphics card** on the
+Settings page, or run this once with Cheddar stopped:
 
 ```
 cheddar gpu
@@ -40,7 +57,7 @@ cheddar gpu
 
 It finds the card, downloads what is needed (about 1.3 GB for an NVIDIA card), tries it, and puts everything back if it doesn't work. From
 then on Cheddar uses the bigger detector by itself. On Windows, cards of other makers can work too, through DirectML. `cheddar gpu off` goes
-back to the processor. After updating Cheddar with `pip install .`, run `cheddar gpu` again.
+back to the processor. Updates keep it. After `pip install .` or installing again, do it once more.
 
 ### Setting it up to stay
 
@@ -243,7 +260,8 @@ browser with a pretend camera and microphone. The automatic tests also run on Wi
 * a real phone as a camera, and alerts arriving on one: a Chromium browser with a pretend camera stood in for it, and the messages were
   checked against the example in the standard
 * one room seen by several real cameras. How alike a thing looks from two sides was measured on photos
-* `cheddar autostart` on real Windows and macOS
+* starting at sign-in on real Windows and macOS
+* the installer and the updates on somebody's own computer. They are tried on a Windows machine of GitHub's for every version
 * any network camera (the addresses follow the makers' documentation)
 * a live Claude account (a pretend server stood in for it)
 * a graphics card. Installing for one, and going back when it doesn't work, was tried on a computer without one
@@ -260,6 +278,9 @@ pip install -e ".[dev]"
 pytest          # add the real models with: cheddar download
 ruff check .
 ```
+
+To publish a version, change `__version__` in `cheddar/__init__.py`, describe it in `NEWS.md`, and get it onto `main`. When all tests have
+passed there, GitHub builds the installer and publishes it, and every Cheddar finds it.
 
 | File | Job |
 |---|---|
@@ -280,6 +301,8 @@ ruff check .
 | `server.py`, `api.py`, `control.py`, `web/` | The web pages |
 | `link.py`, `friends.py`, `training.py` | Talking to a friend's Cheddar, what it is told, and learning from it |
 | `phones.py`, `alerts.py` | The page's private address for phones, and messages to them |
+| `update.py`, `keeper.py` | New versions: finding, installing, going back. The keeper is the process that starts Cheddar again |
+| `windows/` | `Cheddar.exe`, the installer, and how both are tried |
 | `computer.py`, `cli.py` | Commands, saved options, autostart, backups |
 
 `CHEDDAR_MODEL` and `CHEDDAR_VISION_MODEL` choose other Claude models; `CHEDDAR_HOME` and `CHEDDAR_MODELS` move the folders.

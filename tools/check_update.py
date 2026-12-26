@@ -24,7 +24,7 @@ from pathlib import Path
 from release import describe
 
 CODE = Path(__file__).resolve().parent.parent
-PORT = 8765
+PORT = 8791
 BROKEN = '\n\ndef run(args):\n    raise CheddarError("I am broken.")\n'
 
 

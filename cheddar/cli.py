@@ -282,8 +282,19 @@ def run(args):
     from .server import App
     from .watcher import Turns, Watcher
 
-    done, again = threading.Event(), threading.Event()
+    done, again, started = threading.Event(), threading.Event(), threading.Event()
     speakers = []
+    reader, terminal = None, terminal_state()
+
+    def until_quit():
+        """Cheddar.exe started us, and closes this when somebody chooses Quit."""
+        sys.stdin.read()
+        done.set()
+        if not started.is_set():    # still downloading, perhaps. Nothing is lost
+            os._exit(0)
+    if os.environ.get("CHEDDAR_WINDOW"):
+        reader = threading.Thread(target=until_quit, daemon=True)
+        reader.start()
 
     def announce(message, quiet=False):
         """Say something that nobody asked for just now, or only write it down if `quiet`."""
@@ -370,10 +381,10 @@ def run(args):
     from .keeper import left_alone
     alone = left_alone()
     signal.signal(signal.SIGTERM, lambda *_: done.set())
-    if os.environ.get("CHEDDAR_WINDOW"):    # Cheddar.exe started us, and closes this when somebody chooses Quit
-        threading.Thread(target=lambda: (sys.stdin.read(), done.set()), daemon=True).start()
-    if sys.stdin and sys.stdin.isatty():
-        threading.Thread(target=lambda: (type_loop(app.ask, done), done.set()), daemon=True).start()
+    if reader is None and sys.stdin and sys.stdin.isatty():
+        reader = threading.Thread(target=lambda: (type_loop(app.ask, done), done.set()), daemon=True)
+        reader.start()
+    started.set()
     try:
         while not done.wait(0.5) and not alone():
             pass
@@ -389,7 +400,24 @@ def run(args):
             house.stop()
         app.stop()
         store.close()
-    return AGAIN if again.is_set() else 0
+    code = AGAIN if again.is_set() else 0
+    if reader and reader.is_alive():    # it waits for a line, and Python would wait for it before it ends
+        terminal_state(terminal)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    return code
+
+
+def terminal_state(put_back=None):
+    """How the terminal behaves now, or put it back to how it was. Nothing on Windows, or without a terminal."""
+    try:
+        import termios
+        if put_back is None:
+            return termios.tcgetattr(sys.stdin)
+        termios.tcsetattr(sys.stdin, termios.TCSANOW, put_back)
+    except Exception:   # termios has an error of its own, and doesn't exist on Windows
+        return None
 
 
 def type_loop(handle, done=None):
