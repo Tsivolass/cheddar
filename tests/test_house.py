@@ -181,7 +181,7 @@ def test_someone_close_by_probably_took_it(one, store):
     assert store.events()[0]["who"] == "someone"
     assert "probably took it" in one.say("where is my cup")
     store.log_presence("left", store.events()[0]["at"] + 20, "bedroom")
-    assert "left the room just after" in one.say("where is my cup")
+    assert "probably took it along" in one.say("where is my cup")
     paint(room, OTHER, BLUE)
     one.see("bedroom", ("remote", 0.7, OTHER))
     one.see("bedroom", looks=12)
@@ -209,9 +209,9 @@ def test_words_for_putting_things_right(one, store):
     room = one.watchers["bedroom"]
     paint(room, MUG, RED)
     one.see("bedroom", ("bottle", 0.7, MUG))
-    assert "I'll call that a lighter" in one.say("that's not a bottle, it's a lighter")
+    assert "That's a lighter" in one.say("that's not a bottle, it's a lighter")
     assert one.names() == ["lighter"]
-    assert "I'll call that Tsiv's lighter" in one.say("that lighter is actually Tsiv's lighter")
+    assert "That's Tsiv's lighter" in one.say("that lighter is actually Tsiv's lighter")
     assert one.names() == ["Tsiv's lighter"]
     assert "Tsiv's zippo" in one.say("rename Tsiv's lighter to Tsiv's zippo")
     assert "filed under lighter" in one.say("Tsiv's zippo is a lighter")

@@ -1,5 +1,6 @@
 """Things that look like other things. Whatever goes wrong with the lookalike must not cost the real one anything."""
 
+import re
 import time
 
 import numpy as np
@@ -187,15 +188,15 @@ def test_a_word_that_is_only_a_guess_is_not_stated_as_a_fact(seeing, store):
     seeing.watcher.words = Doubter("cup")
     seeing.see(CUP)
     said = seeing.handle("where is my cup").text
-    assert "may be your cup" in said and "not sure" in said and "I can see it now" not in said
+    assert said.startswith("I think your cup is ")
     [doubt] = store.doubts()
     assert doubt["guess"] == "cup"
     seeing.see(CUP, ("bottle", 0.7, (0.7, 0.4, 0.8, 0.55)))
-    assert seeing.handle("what's in the room").text == "I can see a bottle. I'm less sure of this: a cup."
+    assert seeing.handle("what's in the room").text == "I can see a bottle, and maybe a cup."
     assert "NOT SURE" in seeing.memory_text()
     # Once someone has said that it is one, it is a fact.
     seeing.house.correct(doubt["object_id"], "cup", one=False)
-    assert "not sure" not in seeing.handle("where is my cup").text and not store.doubts()
+    assert "I think" not in seeing.handle("where is my cup").text and not store.doubts()
 
 
 def test_several_of_which_some_are_doubtful(seeing, store):
@@ -203,21 +204,21 @@ def test_several_of_which_some_are_doubtful(seeing, store):
     seeing.watcher.words = Doubter("cup")
     seeing.see(CUP, ("cup", 0.7, (0.7, 0.4, 0.8, 0.55)))
     said = seeing.handle("where is my cup").text
-    assert said.startswith("Your cup is ") and "I can also see something that may be a cup, but I'm not sure" in said
+    assert said.startswith("Your cup is ") and said.count("Maybe also ") == 1
     seeing.see(CUP, ("cup", 0.7, (0.7, 0.4, 0.8, 0.55)), ("cup", 0.7, (0.1, 0.7, 0.2, 0.85)))
-    assert "2 things that may be a cup" in seeing.handle("where is my cup").text or "two things that may be a cup" in seeing.handle("where is my cup").text
+    assert re.search(r"Maybe also .+ and .+\.$", seeing.handle("where is my cup").text)
 
 
 def test_no_doubts_when_both_agree(seeing, store):
     seeing.watcher.words = Doubter("bottle")
     seeing.see(CUP)
-    assert "I can see it now" in seeing.handle("where is my cup").text and not store.doubts()
+    assert seeing.handle("where is my cup").text.startswith("Your cup is ") and not store.doubts()
 
 
 def test_a_doubtful_find_in_the_live_picture(seeing):
     seeing.watcher.words = Doubter("cup")
     seeing.watcher.detector.things = [CUP]
-    assert "not certain" in seeing.handle("find my cup").text
+    assert "I think your cup is" in seeing.handle("find my cup").text
 
 
 def test_the_words_that_are_shipped():

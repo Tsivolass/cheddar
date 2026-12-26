@@ -196,7 +196,9 @@ def _one(t, places):
     found = go(r"(?P<way>mute|unmute)(?: (?:it|yourself|the (?:sound|volume|music|pc|computer|video)))?", rf"(?P<way>mute|unmute) {place}")
     if found:
         return {"do": "volume", "way": found["way"], **({"on": at(found)} if "on" in found.groupdict() else where)}
-    if go(r"what is (?:this (?:song|music)|playing)", r"what (?:song|track|music) is (?:this|playing|on)", r"who (?:sings|is singing) this"):
+    if go(r"what is (?:this (?:song|music|track)(?: called)?|playing|the (?:song|track)(?: called)?|the name of (?:this|the) (?:song|track))",
+          r"(?:tell me )?(?:what|which) (?:song|track|music) (?:is (?:this|it|that|playing|on)|this is|it is)", r"name this (?:song|track)",
+          r"what am i listening to", r"who (?:sings|is singing|made) this(?: song| track)?", r"who is this (?:song |track )?by"):
         return {"do": "playing"}
     found = go(r"(?:play|watch|queue)(?: up)? (?P<x>.+)", r"put on (?P<x>.+)") or (service or on) and go(r"(?:put|stick|throw) (?P<x>(?!my |the |your |it$).+)")
     if found and not re.match(r"(?:hide and seek|(?:a |the )?(?:game|trick|joke)\b)", found["x"]):
@@ -562,7 +564,7 @@ class Hands:
             self.computer.media(way)
         else:
             return self._there(on, {**action, "do": "media"})
-        return {"play": "Playing.", "pause": "Paused.", "stop": "Stopped.", "next": "Next one.", "previous": "Going back."}[way]
+        return {"play": "Playing.", "pause": "Paused.", "stop": "Stopped.", "next": "Skipped.", "previous": "Going back."}[way]
 
     @staticmethod
     def _quiet(work):
@@ -669,7 +671,8 @@ class Hands:
         now = self.spotify.now()
         if not now:
             return "Nothing is playing on Spotify."
-        return f"{'This is' if now['playing'] else 'It was'} {_shown(now['title'])}{' by ' + _shown(now['by'], 60) if now['by'] else ''}."
+        title = re.sub(r"\s*[(\[](?:feat|ft|with)\b[^)\]]*[)\]]", "", now["title"], flags=re.IGNORECASE) or now["title"]  # they are in "by" too
+        return f"{'' if now['playing'] else 'It was '}{_shown(title)}{', by ' + _shown(now['by'], 60) if now['by'] else ''}."
 
     def _everything_off(self, on, action):
         """The music, the TV and the lights, as far as there are any."""

@@ -122,7 +122,7 @@ def test_a_face_forgotten_while_old_pictures_are_being_done_gets_its_own_round(r
 def test_other_ways_to_ask_and_tell_still_work(rooms, store):  # noqa: F811
     learned(rooms, store, ("maria", MARIA))
     rooms.people("bedroom", {LEFT: MARIA}, ("keys", 0.7, MUG))
-    assert "I can see them" in rooms.say("see if my keys are there") or "Found them" in rooms.say("see if my keys are there")
+    assert rooms.say("see if my keys are there").startswith("Your keys are ")
     assert rooms.say("I'm looking for Maria").startswith("Maria is here")
     assert "I haven't seen Maria's mug" in rooms.say("I'm looking for Maria's mug")
     rooms.say("my umbrella is on the floor again")

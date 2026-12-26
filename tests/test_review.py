@@ -203,7 +203,7 @@ def test_a_phone_charger_is_not_a_phone(cheddar, store):
     say(cheddar, "forget my phone")
     say(cheddar, "I took my phone")
     assert len(store.stash_items()) == 1
-    assert "You told me" in say(cheddar, "where is my phone charger")
+    assert "You have 1 phone charger" in say(cheddar, "where is my phone charger")
 
 
 @pytest.mark.parametrize("words", [
@@ -331,7 +331,7 @@ def test_telling_it_you_moved_something(seeing, store):
         "Got it. I've noted your 2 necklaces under the bed."
     assert [(i["name"], i["quantity"], i["place"]) for i in store.stash_items()] == [("necklace", 2, "under the bed")]
     seeing.watcher.detector.things = [DESK, ("necklace", 0.8, KEYS[2])]
-    assert say(seeing, "i moved my necklace") == "Thanks for telling me. Found it. Your necklace is on the desk."
+    assert say(seeing, "i moved my necklace") == "Thanks for telling me. Your necklace is on the desk."
 
 
 def test_moving_takes_it_out_of_the_old_place(cheddar, store):

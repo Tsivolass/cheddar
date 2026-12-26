@@ -34,6 +34,9 @@ PLACES = {"here": ["main pc", "pc", "computer", "this pc"], "a1": ["laptop"], "b
     ("open skroutz dot gr", [{"do": "visit", "what": "https://skroutz.gr"}]),
     ("close Discord", [{"do": "close", "what": "discord"}]),
     ("take a screenshot", [{"do": "screenshot"}]),
+    ("what song is this", [{"do": "playing"}]), ("what's this song called?", [{"do": "playing"}]), ("which song is playing", [{"do": "playing"}]),
+    ("who sings this song", [{"do": "playing"}]), ("what am I listening to", [{"do": "playing"}]), ("who is this", None), ("what is this", None),
+    ("skip to the next track", [{"do": "media", "way": "next"}]),
     ("put my keys on the TV", None), ("turn off", None), ("where is my phone", None), ("switch to ghost mode", None),
     ("play hide and seek", None), ("start a timer for ten minutes", None),
 ])
@@ -238,3 +241,14 @@ def test_claude_cannot_be_talked_into_opening_a_strange_site(jarvis):
     jarvis._claude_does({"do": "visit", "what": "skroutz.gr"}, None, "show me a shop")
     jarvis._claude_does({"do": "visit", "what": "example.com"}, None, "could you get example.com on my screen")
     assert [d[1] for d in jarvis.hands.computer.done] == ["https://skroutz.gr", "https://example.com"]
+
+
+def test_a_song_is_only_the_song(hands):
+    """As short as it goes: whoever asks is listening to it."""
+    now = {"playing": True, "title": "Timeless (feat. Playboi Carti)", "by": "The Weeknd and Playboi Carti", "device": "", "volume": 50}
+    hands.spotify = type("Playing", (), {"connected": True, "now": lambda self: now})()
+    assert hands._playing(None, {"do": "playing"}) == "Timeless, by The Weeknd and Playboi Carti."
+    now.update(title="With or Without You", by="U2")
+    assert hands._playing(None, {"do": "playing"}) == "With or Without You, by U2."
+    now["playing"] = False
+    assert hands._playing(None, {"do": "playing"}) == "It was With or Without You, by U2."
