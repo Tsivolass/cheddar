@@ -252,7 +252,8 @@ often, and relatives were not tested. The settings for hearing its name were cho
 ### Not tested yet
 
 There was no hardware where this was built. It was tested with photos, generated video, synthetic speech, and a real Chromium
-browser with a pretend camera and microphone. The automatic tests also run on Windows and macOS, without the models. **Not** tested:
+browser with a pretend camera and microphone. The automatic tests also run on Windows and macOS; on Windows the installed program and its
+models are tried too. **Not** tested:
 
 * a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
 * faces of people who move about in a real room: the face numbers come from published photos
