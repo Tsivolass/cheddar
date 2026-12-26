@@ -13,6 +13,7 @@ import cv2
 
 from . import CheddarError, __version__, text
 from .asking import MOST_ASKED
+from .brain import save_key
 from .camera import decode_jpeg, encode_jpeg, redact
 from .detect import FURNITURE, NAMES, crop
 from .link import SWITCHES
@@ -670,6 +671,7 @@ def settings(app, query):
         "owner": text.capitalize(app.store.get_state("owner", "")), "voice_enough": app.store.get_state("voice_is_enough", False),
         "asking": {"limit": app.store.get_state("ask_limit", MOST_ASKED), "today": app.store.asked_today(),
                    "ready": bool(brain and brain.send_pictures and brain.available)},
+        "claude": brain and {"key": brain.key[-4:], "ready": brain.available, "spent": round(app.store.spend(), 2), "budget": brain.budget},
         "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url, "boot": app.boot, "update": _update(app)}
 
 
@@ -765,6 +767,19 @@ def owner(app, data):
 def owner_voice(app, data):
     app.store.set_state("voice_is_enough", bool(_switch(data, "on")))
     return {}
+
+
+@write("/api/claude/key")
+def claude_key(app, data):
+    """An API key for Claude, or "" to remove it. It is never given out again, not even to the page."""
+    brain, key = app.assistant.brain, _text(data, "key", 400, required=False)
+    if brain is None:
+        raise Refused(409, "I can't do that in this mode.")
+    if key and not re.fullmatch(r"[\x21-\x7e]{20,300}", key):
+        raise Refused(400, "That doesn't look like a key. It is one long word that starts with sk-ant.")
+    brain.use_key(key)
+    save_key(app.store.folder, key)
+    return {"text": "Claude accepts it. I'll use it from now on." if key else "I've removed the key."}
 
 
 @write("/api/asking")

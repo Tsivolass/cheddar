@@ -2,6 +2,9 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.2
+- Enter your Claude API key on the Settings page, under Claude. No Windows menus needed.
+
 ## 3.1.1
 - Shorter answers: just the answer, without how I know it. I only say "I think" when I'm not sure.
 - "What song is this" and similar questions are answered straight from Spotify.

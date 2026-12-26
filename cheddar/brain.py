@@ -24,8 +24,8 @@ PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.0, 10.0)}
 UNKNOWN_PRICE = (10.0, 50.0)  # guess high, so the budget errs towards stopping early
 SEARCH_PRICE = 0.01
 
-SETUP_HINT = ("I need a Claude login for that. Run `ant auth login` or set ANTHROPIC_API_KEY, "
-              "then ask me again. The README explains how.")
+SETUP_HINT = "I need a Claude key for that. You can enter one on my Settings page, under Claude."
+KEY_FILE = "claude-key"     # in the data folder, by itself: backups leave it out
 
 PERSONALITY = """You are Cheddar, a home assistant that watches the home through its cameras, remembers where things are, and can \
 do things: open programs, play music and videos, and control the TV, the lights and the computers. Your manner is that of a \
@@ -79,9 +79,31 @@ def _reason(error):
     return str(detail.get("message") or error)[:300]
 
 
+def saved_key(folder):
+    """The API key from the Settings page, or ""."""
+    try:
+        return (folder / KEY_FILE).read_text("utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def save_key(folder, key):
+    """Readable only by whoever runs Cheddar. An empty key removes it."""
+    if not key:
+        (folder / KEY_FILE).unlink(missing_ok=True)
+        return
+    part = folder / (KEY_FILE + ".part")
+    part.unlink(missing_ok=True)
+    part.touch(mode=0o600)
+    part.write_text(key, "utf-8")
+    part.replace(folder / KEY_FILE)
+
+
 class Brain:
-    def __init__(self, store, budget=5.0, send_pictures=True, client=None):
-        self.store, self.budget, self.send_pictures = store, budget, send_pictures
+    """`key`: an API key. Without one the client looks for a login of its own: ANTHROPIC_API_KEY, or `ant auth login`."""
+
+    def __init__(self, store, budget=5.0, send_pictures=True, client=None, key=""):
+        self.store, self.budget, self.send_pictures, self.key = store, budget, send_pictures, key
         self._client = client
         self.lock = threading.Lock()
         self.can_search = True  # until Claude refuses the web search tool
@@ -105,13 +127,30 @@ class Brain:
             except ImportError:
                 raise CheddarError("The anthropic package isn't installed, so I can't reach Claude.") from None
             try:
-                client = anthropic.Anthropic(timeout=60.0, max_retries=2)
+                client = anthropic.Anthropic(api_key=self.key or None, timeout=60.0, max_retries=2)
             except anthropic.AnthropicError:
                 raise CheddarError(SETUP_HINT) from None
             if not (client.api_key or client.auth_token or getattr(client, "credentials", None)):
                 raise CheddarError(SETUP_HINT)
             self._client = client
         return self._client
+
+    def use_key(self, key, client=None):
+        """Change the key from now on. A new one is tried first, with a request that costs nothing."""
+        if key:
+            import anthropic
+            try:
+                (client or anthropic.Anthropic(api_key=key, timeout=20.0, max_retries=1)).models.list(limit=1)
+            except anthropic.AuthenticationError:
+                raise CheddarError("Claude doesn't accept that key. Copy the whole key, or make a new one.") from None
+            except anthropic.APIConnectionError:
+                raise CheddarError("I can't reach Claude to try the key, so I didn't save it. Is there internet?") from None
+            except anthropic.APIStatusError as error:
+                if "workspace" in str(error).lower():
+                    raise CheddarError("That key is for a whole organization. Make one with a workspace as its scope.") from None
+                raise CheddarError(f"I tried the key, but Claude said: {_reason(error)}") from None
+        with self.lock:
+            self.key, self._client = key, client
 
     def _charge(self, message, model):
         usage = message.usage
@@ -135,7 +174,7 @@ class Brain:
             with self.lock:
                 return work(client)
         except anthropic.AuthenticationError:
-            raise CheddarError("Claude didn't accept my login. Check it, then restart me.") from None
+            raise CheddarError("Claude doesn't accept my key any more. You can enter another one on my Settings page.") from None
         except anthropic.PermissionDeniedError:
             raise CheddarError("My Claude account isn't allowed to do that.") from None
         except anthropic.RateLimitError:

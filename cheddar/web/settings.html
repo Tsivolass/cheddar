@@ -79,6 +79,22 @@
       <p class="hint under">Easier, but a voice can be recorded or sound alike.</p>
     </section>
 
+    <section id="claude" class="panel" hidden>
+      <h2>Claude</h2>
+      <p>For general questions and "what is this?" I ask Claude, made by Anthropic. That needs an API key and costs a little each time. Everything about your things works without it.</p>
+      <p id="claude-now" class="hint"></p>
+      <form id="claude-form" class="row"><label for="claude-key">API key</label><input id="claude-key" type="password" class="wide" maxlength="300" required autocomplete="off" spellcheck="false" placeholder="sk-ant-"><button type="submit" id="claude-go">Save</button></form>
+      <div class="row" id="claude-has" hidden><button type="button" id="claude-remove">Remove the key</button></div>
+      <p id="claude-result" class="hint" role="status"></p>
+      <details><summary>Where do I get a key?</summary>
+        <ol>
+          <li>Open <span id="claude-link"></span> and press <strong>Create key</strong>.</li>
+          <li>As its scope, choose a workspace, not the whole organization.</li>
+          <li>Copy the key and paste it here. It stays on this computer, and backups leave it out.</li>
+        </ol>
+      </details>
+    </section>
+
     <section id="asking" class="panel">
       <h2>Second look by Claude</h2>
       <p>When I'm not sure what something is, I can ask Claude. I send only the part inside the box, never the room. Faces in it are hidden, and private things are never sent. What you taught me goes along only as cut-outs to compare with, without its name.</p>

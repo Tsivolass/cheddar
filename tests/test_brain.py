@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from cheddar import CheddarError
-from cheddar.brain import CHAT_MODEL, VISION_MODEL, Brain, speakable
+from cheddar.brain import CHAT_MODEL, KEY_FILE, VISION_MODEL, Brain, save_key, saved_key, speakable
 
 FRAME = np.full((1080, 1920, 3), 90, np.uint8)
 
@@ -27,7 +27,7 @@ class Server:
         self.replies, self.requests = list(replies), []
 
     def __call__(self, request):
-        self.requests.append(json.loads(request.content))
+        self.requests.append(json.loads(request.content or b"{}"))
         self.requests[-1]["_beta"] = request.headers.get("anthropic-beta", "")
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -102,7 +102,7 @@ def test_identify_and_locate(brain):
 
 
 @pytest.mark.parametrize("reply, expected", [
-    ((401, {"type": "error", "error": {"type": "authentication_error", "message": "x"}}), "didn't accept my login"),
+    ((401, {"type": "error", "error": {"type": "authentication_error", "message": "x"}}), "doesn't accept my key any more"),
     ((429, {"type": "error", "error": {"type": "rate_limit_error", "message": "x"}}), "Try again in a minute"),
     ((400, {"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low"}}), "out of credit"),
     ((529, {"type": "error", "error": {"type": "overloaded_error", "message": "x"}}), "error 529"),
@@ -155,9 +155,47 @@ def test_no_login(store, monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     b = Brain(store)
     assert not b.available
-    with pytest.raises(CheddarError, match="ant auth login"):
+    with pytest.raises(CheddarError, match="Settings page"):
         ask(b)
 
 
 def test_speakable():
     assert speakable("## Hi\n- **one** [link](http://x.y)\n- two https://a.b/c") == "Hi one link two"
+
+
+def error(status, words):
+    return status, {"type": "error", "error": {"type": "invalid_request_error", "message": words}}
+
+
+def test_a_key_is_tried_before_it_is_used(brain):
+    page = {"data": [], "has_more": False, "first_id": None, "last_id": None}
+    b = brain(page, error(401, "invalid x-api-key"), error(400, "anthropic-workspace-id header is required"), error(400, "something else"))
+    client = b._client
+    b.use_key("sk-ant-good", client)
+    assert b.key == "sk-ant-good" and b.store.spend() == 0
+    for wanted in ("doesn't accept", "with a workspace as its scope", "something else"):
+        with pytest.raises(CheddarError, match=wanted):
+            b.use_key("sk-ant-other", client)
+    assert b.key == "sk-ant-good"
+
+
+def test_the_key_wins_and_can_be_removed(store, monkeypatch, tmp_path):
+    for name in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-of-the-computer")
+    assert Brain(store, key="sk-mine")._connect().api_key == "sk-mine"
+    b = Brain(store, key="sk-mine")
+    b.use_key("")
+    assert b._connect().api_key == "sk-of-the-computer"
+
+
+def test_where_the_key_is_kept(tmp_path):
+    import os
+    assert saved_key(tmp_path) == ""
+    save_key(tmp_path, "sk-ant-one")
+    save_key(tmp_path, "sk-ant-two")
+    assert saved_key(tmp_path) == "sk-ant-two" and [f.name for f in tmp_path.iterdir()] == [KEY_FILE]
+    assert os.name == "nt" or (tmp_path / KEY_FILE).stat().st_mode & 0o777 == 0o600
+    save_key(tmp_path, "")
+    assert saved_key(tmp_path) == "" and not list(tmp_path.iterdir())

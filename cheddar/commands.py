@@ -1400,7 +1400,7 @@ class Assistant:
         if frame is None:
             return NO_CAMERA
         if not self.brain:
-            return "I can't read by myself. I need a Claude login for that."
+            return "I need Claude for that. You can enter a key on my Settings page."
         answer = self.brain.read(frame)
         if not answer["text"]:
             return "I can't make out any writing. Hold it closer to the camera, flat and well lit."
