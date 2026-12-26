@@ -251,3 +251,5 @@ input.wide { flex: 1; min-width: 200px; }
   dd { margin-bottom: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { #level i { transition: none; } }
+
+.notes { white-space: pre-line; }

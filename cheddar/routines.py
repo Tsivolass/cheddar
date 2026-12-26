@@ -78,6 +78,7 @@ class Routines:
         self.ringing = None         # {"id", "say", "next", "left"} of an alarm or timer that goes off
         self.home = None            # is anybody here? None until that is known
         self.last_person = 0.0
+        self.last_asked = 0.0       # when somebody last wanted something from me
         self.leaving = None         # when the rules for leaving will run, after the notice
         self._going = None          # when somebody said they are leaving
         self._arrival = None        # (when, ids of the rules that ran for it)
@@ -519,10 +520,16 @@ class Routines:
 
     def heard(self):
         """Somebody just talked to me, so somebody is here. Returns True if that also ended an alarm."""
-        self.last_person = self.clock()
+        self.last_person = self.last_asked = self.clock()
         with self._lock:
             rang, self.ringing = self.ringing, None
         return rang is not None
+
+    def busy(self):
+        """Would it be a bad moment to restart?"""
+        now = self.clock()
+        return bool(self.ringing or self.leaving or now - self.last_asked < 1800 or
+                    any(r["on"] and r["when"]["kind"] == "once" and r["when"]["at"] < now + 180 for r in self.rows()))
 
     def tick(self):
         now = self.clock()

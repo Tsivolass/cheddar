@@ -11,7 +11,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import CheddarError, actions, inventory, pc, text, when
+from . import CheddarError, __version__, actions, inventory, pc, text, when
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
 from .text import STRONG
@@ -56,7 +56,7 @@ my city is Athens / will it rain today / give me the briefing / I'm leaving / I'
 when did I last use my camera / what's gathering dust / is anyone here
 teach blue mug (hold it up first) / what have I taught you / unlearn blue mug
 this is Maria, she's trusted / this is Maria, she's bypass (by voice) / Maria is bypass
-ghost mode on / ghost mode off / status / quit
+ghost mode on / ghost mode off / status / are you up to date / update yourself / quit
 Anything else goes to Claude, if you have set up a login."""
 
 
@@ -149,6 +149,7 @@ class Assistant:
         self.pending = None  # a question we asked and are waiting on: (kind, expires, data)
         self.on_forget = []  # called when something is deleted
         self.routines = None # set by the program: timers, reminders and rules
+        self.updates = None  # set by the program: new versions of me
         self.hands = None    # set by the program: what does things, such as opening programs
         self.announce = lambda words: None  # says something that nobody asked for just now
         self._talking = threading.local()  # .stranger: is the voice of this thread's sentence unknown?
@@ -451,6 +452,22 @@ class Assistant:
         if self.brain:
             parts.append(f"Claude has cost about {self.store.spend():.2f} dollars this month.")
         return " ".join(parts)
+
+    @route(r"(?:(?:please|can you) )?(?:update|upgrade)(?: yourself| cheddar)?(?: now)?|(?:install|get) (?:the |your )?(?:new(?:est)? |latest )?(?:update|version)")
+    def _update(self, voice):
+        if self.updates is None:
+            return "I can't update myself in this mode."
+        self._need_owner(voice, "update myself")
+        return self.updates.go()
+
+    @route(r"(?:are you up to date|is there (?:an update|a new version)|check for updates?|(?:what|which) version are you(?: on)?|what(?:'s| is) your version)")
+    def _version(self, voice):
+        if self.updates is None:
+            return f"I'm version {__version__}."
+        found = self.updates.look()
+        if self.updates.problem:
+            return f"I'm version {__version__}. {self.updates.problem}"
+        return f"I'm version {__version__}, and version {found['version']} is out. Say update yourself to get it." if found else f"I'm version {__version__}, the newest."
 
     @route(r"how much (?:have you cost|did you cost|have you spent|are you costing)(?: me)?(?: this month)?")
     def _cost(self, voice):

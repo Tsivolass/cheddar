@@ -1,3 +1,4 @@
+import os
 import time
 
 import cv2
@@ -8,6 +9,8 @@ from cheddar.commands import Assistant, Voice
 from cheddar.detect import Detection
 from cheddar.house import House
 from cheddar.store import Store
+
+os.environ["CHEDDAR_KEPT"] = str(os.getppid())      # `cheddar` runs right here, not in a process of its own
 
 
 @pytest.fixture

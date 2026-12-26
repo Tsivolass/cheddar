@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import CheddarError, __version__, text
 
-ACTIONS = ("cameras", "camtest", "mics", "mictest", "teach", "look", "download", "doctor", "autostart", "backup", "restore", "phones", "gpu")
+ACTIONS = ("cameras", "camtest", "mics", "mictest", "teach", "look", "download", "doctor", "autostart", "backup", "restore", "phones", "gpu", "update")
 
 
 def parser():
@@ -34,7 +34,8 @@ commands:
   cheddar teach --name "blue mug"      learn an object without the web page
   cheddar look photo.jpg  show what I recognise in a photo
   cheddar download        fetch all the models now
-  cheddar gpu             use the graphics card, for better recognition (gpu off: use the processor again)""")
+  cheddar gpu             use the graphics card, for better recognition (gpu off: use the processor again)
+  cheddar update          get the newest version (or press the button on the Settings page)""")
     p.add_argument("action", nargs="?", default="run",
                    choices=["run", *ACTIONS], metavar="command")
     p.add_argument("file", nargs="?", help="for look, backup and restore: the file; for autostart and gpu: on or off")
@@ -70,8 +71,9 @@ commands:
 def main(argv=None):
     os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")  # its warnings mean nothing to anybody but its authors
     args = parser().parse_args(argv)
+    keep = args.action == "run" and not args.text and not os.environ.get("CHEDDAR_KEPT")
     try:
-        if args.action in ("run", "mictest", "teach", "doctor", "restore", "phones", "gpu"):
+        if not keep and args.action in ("run", "mictest", "teach", "doctor", "restore", "phones", "gpu", "update"):
             args = with_saved(args, argv)
     except OSError as error:
         print(f"I can't use the folder {data_folder(args)} ({error.strerror}).", file=sys.stderr)
@@ -85,6 +87,11 @@ def main(argv=None):
         sys.stdout.reconfigure(line_buffering=True, errors="replace")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     try:
+        if keep:    # the real one runs in a process of its own, so that it can be updated and started again
+            from . import computer, keeper
+            folder = data_folder(args)
+            port = computer.load_settings(folder).get("port", args.port) if args.port == parser().get_default("port") else args.port
+            return keeper.keep(sys.argv[1:] if argv is None else argv, folder, port)
         args.cameras = cameras_given(args)
         return globals()[args.action](args) or 0
     except CheddarError as error:
@@ -275,7 +282,7 @@ def run(args):
     from .server import App
     from .watcher import Turns, Watcher
 
-    done = threading.Event()
+    done, again = threading.Event(), threading.Event()
     speakers = []
 
     def announce(message, quiet=False):
@@ -325,6 +332,8 @@ def run(args):
     from .asking import SecondLook
     second_look = SecondLook(store, house, brain, lambda line: app.note(f"cheddar: {line}"))
     app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address, remember=remember, alerts=alerts)
+    from .update import AGAIN, Updates, say_up, told
+    updates = assistant.updates = app.updates = Updates(folder, lambda: (again.set(), done.set()), assistant.routines.busy)
     try:
         app.start()
     except OSError as error:
@@ -352,16 +361,27 @@ def run(args):
         except CheddarError as error:
             print(f"No voice on this computer: {error} You can choose another microphone on the Settings page.")
 
+    say_up(folder)
+    updates.start()
+    news = told(folder)
+    if news:
+        app.note(f"cheddar: {news}")
+        print(news)
+    from .keeper import left_alone
+    alone = left_alone()
     signal.signal(signal.SIGTERM, lambda *_: done.set())
+    if os.environ.get("CHEDDAR_WINDOW"):    # Cheddar.exe started us, and closes this when somebody chooses Quit
+        threading.Thread(target=lambda: (sys.stdin.read(), done.set()), daemon=True).start()
     if sys.stdin and sys.stdin.isatty():
         threading.Thread(target=lambda: (type_loop(app.ask, done), done.set()), daemon=True).start()
     try:
-        while not done.wait(0.5):
+        while not done.wait(0.5) and not alone():
             pass
-        time.sleep(0.5)  # let the last reply reach the web page
+        time.sleep(1)  # let the last reply reach the web page
     except KeyboardInterrupt:
         print()
     finally:
+        updates.stop()
         second_look.stop()
         assistant.routines.stop()
         assistant.friends.stop()
@@ -369,7 +389,7 @@ def run(args):
             house.stop()
         app.stop()
         store.close()
-    return 0
+    return AGAIN if again.is_set() else 0
 
 
 def type_loop(handle, done=None):
@@ -434,6 +454,24 @@ def gpu(args):
     if computer.running(args.port):
         raise CheddarError("I'm running at the moment. Stop me first (Ctrl and C in my window), then try again.")
     print(graphics.switch(args.file != "off"))
+
+
+def update(args):
+    from . import computer
+    from . import update as new
+    folder = data_folder(args)
+    if computer.running(args.port):
+        raise CheddarError("I'm running at the moment. Press Update on my Settings page, or stop me first.")
+    if new.impossible():
+        raise CheddarError(new.impossible())
+    found, here = new.look(), new.current()[0]
+    if new.number(found["version"]) <= new.number(here):
+        print(f"Version {here} is the newest.")
+        return
+    print(f"Updating from version {here} to {found['version']}.")
+    new.install(folder, new.fetch(found, folder / "update"), found["version"])
+    new.tidy(folder)
+    print("Done.")
 
 
 def autostart(args):

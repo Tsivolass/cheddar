@@ -91,7 +91,7 @@ def folder():
 def _download(url, target, sha256, label):
     part = target.with_suffix(target.suffix + ".part")
     digest, done = hashlib.sha256(), 0
-    show = sys.stderr.isatty()
+    show, window, told = sys.stderr.isatty(), os.environ.get("CHEDDAR_WINDOW"), -1
     try:
         with urllib.request.urlopen(url, timeout=60) as response, open(part, "wb") as out:
             total = int(response.headers.get("Content-Length") or 0)
@@ -101,6 +101,9 @@ def _download(url, target, sha256, label):
                 done += len(chunk)
                 if show and total:
                     print(f"\r  {label}: {done * 100 // total}% of {total >> 20} MB ", end="", file=sys.stderr)
+                elif window and total > 5 << 20 and done * 100 // total > told:
+                    told = done * 100 // total
+                    print(f"Downloading what I need ({label}): {told}% of {total >> 20} MB")
     except (urllib.error.URLError, OSError) as error:
         part.unlink(missing_ok=True)
         raise CheddarError(f"I couldn't download the {label} model ({error}). "

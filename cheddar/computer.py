@@ -46,6 +46,17 @@ def _start_file():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user/cheddar.service"
 
 
+def starts_itself():
+    return _start_file().exists()
+
+
+def window_script(exe, folder):
+    """The same for Cheddar.exe, which needs no console."""
+    quote = lambda path: '"' + str(path).replace("%", "%%") + '"'
+    elsewhere = "" if folder == (Path.home() / ".cheddar").resolve() else f" --data {quote(folder)}"
+    return f'@chcp 65001 >nul\r\n@start "" {quote(exe)} --tray{elsewhere}\r\n'
+
+
 def start_script(python, folder, system):
     """What goes into the file that starts Cheddar, for "windows", "mac" or "linux"."""
     if system == "windows":
@@ -68,7 +79,8 @@ def autostart(folder, turn=None):
     file = _start_file()
     if turn == "on":
         file.parent.mkdir(parents=True, exist_ok=True)
-        script = start_script(sys.executable, folder.resolve(), "windows" if WINDOWS else "mac" if MAC else "linux")
+        exe = os.environ.get("CHEDDAR_EXE")
+        script = window_script(exe, folder.resolve()) if WINDOWS and exe else start_script(sys.executable, folder.resolve(), "windows" if WINDOWS else "mac" if MAC else "linux")
         file.write_bytes(script.encode("utf-8"))
         if not (WINDOWS or MAC) and not _systemctl("daemon-reload", "enable cheddar"):
             return f"I wrote {file}, but systemd wouldn't take it. Try: systemctl --user enable cheddar"

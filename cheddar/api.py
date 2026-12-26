@@ -670,7 +670,58 @@ def settings(app, query):
         "owner": text.capitalize(app.store.get_state("owner", "")), "voice_enough": app.store.get_state("voice_is_enough", False),
         "asking": {"limit": app.store.get_state("ask_limit", MOST_ASKED), "today": app.store.asked_today(),
                    "ready": bool(brain and brain.send_pictures and brain.available)},
-        "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url}
+        "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url, "boot": app.boot, "update": _update(app)}
+
+
+# -- new versions, and other things about the program itself ---------------------------------------------------------
+
+
+def _update(app):
+    from . import computer, graphics, update
+    if app.updates is None:
+        return None
+    if app.card is None:
+        app.card = graphics.card() or {}
+    u = app.updates
+    return {
+        "found": u.found and {"version": u.found["version"], "notes": u.found["notes"]}, "problem": u.problem, "why_not": u.why_not(),
+        "checked": text.humanize(u.checked) if u.checked else "", "auto": update.automatic(u.folder), "news": update.news(u.folder).get("text", ""),
+        "autostart": computer.starts_itself(), "card": app.card.get("name", ""),
+        "card_used": any(name != graphics.USUAL for name, _ in graphics.installed())}
+
+
+def _updates(app):
+    if app.updates is None:
+        raise Refused(409, "I can't do that in this mode.")
+    return app.updates
+
+
+@write("/api/update/check")
+def update_check(app, data):
+    _updates(app).look()
+    return {}
+
+
+@write("/api/update")
+def update_now(app, data):
+    return {"text": _updates(app).go()}
+
+
+@write("/api/update/auto")
+def update_auto(app, data):
+    app.remember(auto_update=bool(_switch(data, "on")))
+    return {}
+
+
+@write("/api/gpu")
+def gpu(app, data):
+    return {"text": _updates(app).use_card(_switch(data, "on") is not False)}
+
+
+@write("/api/autostart")
+def autostart(app, data):
+    from . import computer
+    return {"text": computer.autostart(app.store.folder, "on" if _switch(data, "on") else "off")}
 
 
 @write("/api/guard")

@@ -119,6 +119,26 @@
       </div>
     </section>
 
+    <section id="update" class="panel">
+      <h2>Updates</h2>
+      <p id="update-now" role="status"></p>
+      <details id="update-notes" hidden><summary>What is new</summary><p id="update-new" class="notes"></p></details>
+      <div class="row"><button type="button" id="update-go">Update</button><button type="button" id="update-check">Check for updates</button></div>
+      <p id="update-result" class="hint" role="status"></p>
+      <label class="switch"><input type="checkbox" id="update-auto"><span>Update by myself</span></label>
+      <p class="hint under">When I'm started, or at night while nobody needs me. If a new version doesn't start, I go back to the one before.</p>
+    </section>
+
+    <section id="computer" class="panel">
+      <h2>This computer</h2>
+      <label class="switch"><input type="checkbox" id="autostart"><span>Start me when you sign in to this computer</span></label>
+      <div id="card">
+        <p id="card-now"></p>
+        <div class="row"><button type="button" id="card-go"></button></div>
+      </div>
+      <p id="computer-result" class="hint" role="status"></p>
+    </section>
+
     <section class="panel">
       <h2>Backup</h2>
       <p>Saves a copy of everything I remember, with the pictures, on this computer.</p>

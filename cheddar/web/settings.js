@@ -86,11 +86,78 @@ function show() {
   $("asked").replaceChildren(...friends.asked.map((a) => el("li", {}, el("div", {},
     el("span", {}, `${a.friend} asked ${a.what}`), el("span", { className: "hint" }, `${sentence(a.when)}. ${a.answered ? "I answered." : "I didn't answer."}`)))));
 
+  showUpdate();
   $("about").replaceChildren(...[["Version", settings.version], ["Everything is kept in", settings.folder],
     ["Rooms", names.map(sentence).join(", ") || "None"],
   ]
     .flatMap(([term, words]) => [el("dt", {}, term), el("dd", {}, words)]));
 }
+
+// ---- new versions, and this computer ------------------------------------------------------
+
+function showUpdate() {
+  const u = settings.update;
+  $("update").hidden = $("computer").hidden = !u;
+  if (!u) return;
+  const problem = u.why_not || u.problem;
+  setText($("update-now"), u.found ? `Version ${u.found.version} is out. You have ${settings.version}.`
+    : `This is version ${settings.version}. ${problem || (u.checked ? `It was the newest when I looked ${u.checked}.` : "I haven't looked for a newer one yet.")}`);
+  $("update-notes").hidden = !u.found?.notes;
+  setText($("update-new"), u.found?.notes || "");
+  $("update-go").hidden = !u.found || Boolean(u.why_not);
+  $("update-check").hidden = Boolean(u.why_not);
+  $("update-auto").checked = u.auto;
+  $("update-auto").disabled = Boolean(u.why_not);
+  if (!$("update-result").textContent) setText($("update-result"), u.news);
+  $("autostart").checked = u.autostart;
+  $("card").hidden = !u.card && !u.card_used;
+  setText($("card-now"), u.card_used ? "I use the graphics card, with the more accurate detector." : `There is a ${u.card} in here. With it I recognise more. Setting it up downloads about 1.3 GB, and I'm away for some minutes.`);
+  setText($("card-go"), u.card_used ? "Use the processor again" : "Use the graphics card");
+}
+
+/** Do something that restarts Cheddar, and open the page again when it is back. */
+async function restarting(button, result, path, data = {}) {
+  const boot = settings.boot;
+  button.disabled = true;
+  setText(result, "One moment");
+  try {
+    const { text } = await call(path, data);
+    setText(result, text);
+  } catch (error) {
+    setText(result, error.message);
+    button.disabled = false;
+    return;
+  }
+  const began = Date.now(), wait = setInterval(async () => {
+    try {
+      const now = await call("/api/settings");
+      if (now.boot !== boot) location.reload();
+      else if (Date.now() - began > 60000) {  // it had nothing to do after all
+        clearInterval(wait);
+        button.disabled = false;
+      }
+    } catch { /* still away */ }
+  }, 2000);
+}
+
+$("update-go").onclick = () => restarting($("update-go"), $("update-result"), "/api/update");
+$("update-check").onclick = async () => {
+  $("update-check").disabled = true;
+  setText($("update-result"), "Looking");
+  await change("/api/update/check", {});
+  setText($("update-result"), settings.update.problem ? "" : settings.update.found ? "" : "You have the newest version.");
+  $("update-check").disabled = false;
+};
+$("update-auto").onchange = () => change("/api/update/auto", { on: $("update-auto").checked });
+$("card-go").onclick = () => restarting($("card-go"), $("computer-result"), "/api/gpu", { on: !settings.update.card_used });
+$("autostart").onchange = async () => {
+  try {
+    setText($("computer-result"), (await call("/api/autostart", { on: $("autostart").checked })).text);
+  } catch (error) {
+    setText($("computer-result"), error.message);
+  }
+  reload();
+};
 
 // ---- alerts ------------------------------------------------------------------------------
 

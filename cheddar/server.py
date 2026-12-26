@@ -195,6 +195,9 @@ class App:
         self.remember = remember        # keeps an option for the next start
         self.alerts = alerts or Alerts(self.store, self.house)
         self.listen_with = None         # changes this computer's microphone
+        self.updates = None             # new versions
+        self.card = None                # the graphics card, once somebody wanted to know
+        self.boot = secrets.token_hex(4)    # tells a page that I was started again
         self.feeds = {}                 # Watcher: Feed
         self.no_feed = Feed(self.store, None)
         self.stills = {}                # pictures frozen while somebody draws on them
