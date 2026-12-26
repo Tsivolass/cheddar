@@ -1,5 +1,7 @@
 """Changing the build of ONNX Runtime, with a pretend pip."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from cheddar import CheddarError, detect, graphics
@@ -9,22 +11,27 @@ class Computer:
     """Which builds are installed, and which of them work here."""
 
     def __init__(self, monkeypatch, card=True, windows=True, works=()):
-        self.builds, self.works, self.fails, self.done = ["onnxruntime"], works, (), []
+        self.builds, self.works, self.fails, self.done, self.parts, self.free = ["onnxruntime"], works, (), [], [], 50e9
         monkeypatch.setattr(graphics, "WINDOWS", windows)
         monkeypatch.setattr(graphics, "card", lambda: {"name": "NVIDIA GeForce RTX 3070", "memory": 8192, "driver": "580.1"} if card else None)
         monkeypatch.setattr(graphics, "installed", lambda: [(b, "1.32.0") for b in self.builds])
+        monkeypatch.setattr(graphics, "parts", lambda: self.parts)
+        monkeypatch.setattr(graphics.shutil, "disk_usage", lambda path: SimpleNamespace(free=self.free))
+        monkeypatch.setattr(graphics.importlib.util, "find_spec", lambda name: name)
         monkeypatch.setattr(graphics, "_pip", self.pip)
         monkeypatch.setattr(graphics, "_try", self.attempt)
 
     def pip(self, verb, *words, quiet=True):
-        packages = [w.split("[")[0].split(">")[0] for w in words if w.startswith("onnxruntime")]
+        packages = [w.split("[")[0].split(">")[0] for w in words if w.startswith(("onnxruntime", "nvidia-"))]
         self.done.append((verb, *packages))
         if any((verb, p) in self.fails for p in packages):
             return False
         if verb == "uninstall":
             self.builds = [b for b in self.builds if b not in packages]
+            self.parts = [p for p in self.parts if p not in packages]
         elif verb == "install":
             self.builds += packages
+            self.parts = self.parts + ["nvidia-cublas"] * ("onnxruntime-gpu" in packages)
         return True
 
     def attempt(self):
@@ -45,11 +52,19 @@ def test_a_card_that_is_too_old_for_cuda_uses_directml(monkeypatch):
 
 def test_everything_goes_back_when_nothing_works(monkeypatch):
     pc = Computer(monkeypatch)
-    assert "put everything back" in graphics.switch() and pc.builds == ["onnxruntime"]
+    assert "put everything back" in graphics.switch() and pc.builds == ["onnxruntime"] and pc.parts == []
     pc = Computer(monkeypatch, card=False, windows=False)
     with pytest.raises(CheddarError, match="can't find an NVIDIA card"):
         graphics.switch()
     assert pc.builds == ["onnxruntime"]
+
+
+def test_no_room_on_the_disk(monkeypatch):
+    pc = Computer(monkeypatch, works=("onnxruntime-gpu",))
+    pc.free = 3e9
+    with pytest.raises(CheddarError, match="free space"):
+        graphics.switch()
+    assert pc.done == []
 
 
 def test_without_internet_nothing_changes(monkeypatch):

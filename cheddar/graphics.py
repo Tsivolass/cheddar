@@ -6,6 +6,7 @@ anything, tries it with a real model, and puts the usual one back if it doesn't 
 """
 
 import importlib.metadata
+import importlib.util
 import json
 import os
 import shutil
@@ -105,6 +106,12 @@ def _try():
         return None
 
 
+def parts():
+    """The pieces of CUDA that came with the build for NVIDIA. Together a few gigabytes, so they go when it goes."""
+    names = {(d.metadata["Name"] or "").lower() for d in importlib.metadata.distributions()}
+    return [] if "torch" in names else sorted(n for n in names if n.startswith("nvidia-"))
+
+
 def _pip(*words, quiet=True):
     done = subprocess.run([sys.executable, "-m", "pip", *words, "--disable-pip-version-check", *(["--quiet"] if quiet else [])])
     return done.returncode == 0
@@ -112,7 +119,7 @@ def _pip(*words, quiet=True):
 
 def _swap(folder, new):
     """Replace what is installed by `new` (names of packages), from files in `folder`."""
-    names = [name for name, _ in installed()]
+    names = [name for name, _ in installed()] + (parts() if NVIDIA not in new[0] else [])
     if names and not _pip("uninstall", "-y", *names):
         raise CheddarError("I couldn't remove the old build. Is Cheddar still running? Stop it first, then try again.")
     return _pip("install", "--no-index", "--find-links", folder, *new)
@@ -120,7 +127,7 @@ def _swap(folder, new):
 
 def switch(on=True):
     """Install the build for the card in this computer, or go back to the processor. Returns a sentence."""
-    if not _pip("--version"):
+    if importlib.util.find_spec("pip") is None:
         raise CheddarError("This Python has no pip, so I can't install anything. Use the Python in Cheddar's own folder.")
     before = installed()
     found = card()
@@ -132,6 +139,8 @@ def switch(on=True):
             print(f"Found {found['name']} with {found['memory'] // 1000} GB, driver {found['driver']}.")
     else:
         plans = []
+    if NVIDIA in plans and min(shutil.disk_usage(p).free for p in (tempfile.gettempdir(), sys.prefix)) < 8e9:
+        raise CheddarError("That needs 8 GB of free space while installing, and there is less. I changed nothing.")
     with tempfile.TemporaryDirectory(prefix="cheddar-gpu-", ignore_cleanup_errors=True) as folder:
         print("Downloading the usual build first, to be able to go back.")
         if not _pip("download", "--dest", folder, "--only-binary", ":all:", USUAL + ">=1.30"):

@@ -198,6 +198,16 @@ def test_a_word_that_is_only_a_guess_is_not_stated_as_a_fact(seeing, store):
     assert "not sure" not in seeing.handle("where is my cup").text and not store.doubts()
 
 
+def test_several_of_which_some_are_doubtful(seeing, store):
+    seeing.see(CUP)
+    seeing.watcher.words = Doubter("cup")
+    seeing.see(CUP, ("cup", 0.7, (0.7, 0.4, 0.8, 0.55)))
+    said = seeing.handle("where is my cup").text
+    assert said.startswith("Your cup is ") and "I can also see something that may be a cup, but I'm not sure" in said
+    seeing.see(CUP, ("cup", 0.7, (0.7, 0.4, 0.8, 0.55)), ("cup", 0.7, (0.1, 0.7, 0.2, 0.85)))
+    assert "2 things that may be a cup" in seeing.handle("where is my cup").text or "two things that may be a cup" in seeing.handle("where is my cup").text
+
+
 def test_no_doubts_when_both_agree(seeing, store):
     seeing.watcher.words = Doubter("bottle")
     seeing.see(CUP)

@@ -704,7 +704,16 @@ class Assistant:
         if strength == STRONG:
             twins = [r for r in self.store.in_view() if r["name"] == row["name"]]
             if len(twins) > 1:
-                sentences.append(several(row["name"], [self._spot(r) for r in twins]))
+                sure = [r for r in twins if not self.store.unsure_of(r)]
+                if len(sure) > 1:
+                    sentences.append(several(row["name"], [self._spot(r) for r in sure]))
+                elif sure:
+                    sentences.append(self._seen_sentence(sure[0]))
+                maybe = [r for r in twins if r not in sure]
+                if maybe:
+                    start = "I can also see" if sure else "I can see"
+                    what = "something" if len(maybe) == 1 else f"{text.number(len(maybe))} things"
+                    sentences.append(f"{start} {what} that may be {text.a(row['name'])}, but I'm not sure: {text.join(self._spot(r) for r in maybe)}.")
             else:
                 sentences.append(self._seen_sentence(row))
             snapshot = row["snapshot"]
