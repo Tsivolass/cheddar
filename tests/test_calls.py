@@ -210,6 +210,32 @@ def test_both_hear_each_other_and_then_hang_up(two):
     assert not fame.said[1:] and not fame.quiet
 
 
+def test_hanging_up_while_it_still_connects_stops_the_ringing_there(two):
+    tsiv, fame = two
+    dial = tsiv.link.call
+    tsiv.link.call = lambda *a: (dial(*a), soon(lambda: fame.calls.call), tsiv.calls.hang_up())[0]     # just after it began to ring there
+    assert tsiv.calls.start(tsiv.friend) == "Call ended."
+    soon(lambda: fame.calls.call is None)
+    assert tsiv.calls.call is None and not tsiv.said
+
+
+def test_answering_before_the_line_is_there(two, monkeypatch):
+    tsiv, fame = two
+    connect = Calls._connected
+    monkeypatch.setattr(fame.calls, "_connected", lambda call, wire: (soon(lambda: call.state == "talking"), connect(call, wire)))
+    connected(tsiv, fame)
+    tsiv.voice.say(speech(0.4))
+    soon(lambda: fame.speakers[0].playing.count)
+
+
+def test_a_call_whose_line_breaks_at_once_doesnt_keep_me_busy(two, monkeypatch):
+    tsiv, fame = two
+    monkeypatch.setattr(calls, "LINKED_IN", 0.1)
+    assert fame.calls.ring({"id": "x", "name": "Tsiv"}, {"id": "ab" * 16, "kind": "ring", "video": False})[0] == "ringing"
+    soon(lambda: fame.calls.call is None)
+    assert fame.quiet == ["You missed a call from Tsiv."] and not fame.said
+
+
 @pytest.mark.parametrize("how", ["hang up", "decline"])
 def test_ending_it_myself_is_not_a_lost_connection(two, how, monkeypatch):
     """The other side closes the line as soon as it hears that it ends, often before I got that far."""

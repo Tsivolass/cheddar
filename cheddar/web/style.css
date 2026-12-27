@@ -229,6 +229,7 @@ input.wide { flex: 1; min-width: 200px; }
 .row.tight { margin-top: 0; }
 .remote { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .remote button { padding: 10px 4px; min-height: 50px; }
+.row + .lines, .hint + .lines { margin-top: 10px; }
 .lines .lamp { flex-wrap: wrap; }
 .lines .lamp > div:first-child { min-width: 150px; }
 .lines .lamp > .row { flex: 0 1 auto; }

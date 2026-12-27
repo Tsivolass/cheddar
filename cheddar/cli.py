@@ -262,15 +262,19 @@ def run(args):
     from .routines import Routines
     from .weather import Weather
     if args.text:
+        from .agenda import Agenda
         store.nothing_visible()
         assistant = Assistant(store, brain=brain, room=args.room)
         say = lambda message, quiet=False: print(f"\ncheddar: {message}")
         assistant.hands, assistant.announce = Hands(store), say
         assistant.routines = Routines(assistant, Weather(store), say)
+        assistant.agenda = Agenda(store, say, quiet=assistant.routines.quiet)
         assistant.routines.start()
+        assistant.agenda.start()
         try:
             return type_loop(assistant.handle)
         finally:
+            assistant.agenda.stop()
             assistant.routines.stop()
             store.close()
 

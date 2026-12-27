@@ -16,6 +16,8 @@ Opening programs, websites and YouTube on this computer works at once. The rest 
 | Everything | "turn everything off" |
 | Timers | "set a timer for 10 minutes", "wake me up at 7", "remind me to call Fame at 6", "turn off the TV in 30 minutes" |
 | Rules | "when I sit at my desk after 6 pm, open Unity", "when I say movie time, dim the lights and turn on the TV", "every weekday at 8 turn on the lights" |
+| Games | "when a game starts, turn off the lights", "gaming mode", "gaming mode off" |
+| Friends | "call Fame", "video call Fame", "tell Fame dinner is ready". [Allow it first](two-houses.md#6-call-each-other) |
 | Coming and going | "when everyone leaves turn off the TV", "I'm leaving", "I'm home", "good night" |
 | Morning | "give me the briefing", "will it rain today", "my city is Athens" |
 

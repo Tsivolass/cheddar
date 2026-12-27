@@ -1,7 +1,7 @@
 # Connecting two homes
 
-Two friends who each run Cheddar can let their Cheddars ask each other two things: **who is home** and **where a thing is**.
-Those answers are words only, never pictures. They can also **learn from each other what things look like**. Nothing is shared until each of you switches it on, for your own home.
+Two friends who each run Cheddar can **call each other**, with voice and video, and send messages that are said out loud. Their Cheddars can ask
+each other **who is home** and **where a thing is**; those answers are words only, never pictures. They can also **learn from each other what things look like**. Nothing is shared until each of you switches it on, for your own home.
 
 The two computers talk through [Tailscale](https://tailscale.com), a free app that makes a private, encrypted connection
 between them. You don't change anything on your router, and nothing is opened to the internet.
@@ -59,12 +59,13 @@ new code. They have learned nothing: sharing starts switched off.
 
 ## 4. Choose what you share
 
-In **Settings**, **Friends**, there are five switches next to your friend's name. All start switched off.
+In **Settings**, **Friends**, there are six switches next to your friend's name. All start switched off.
 
 | Switch | Your friend can ask |
 |---|---|
 | Who is home | "Who is home at your place?" |
 | Where things are | "Where is your drill?", for anything your Cheddar remembers |
+| Call you, and speak out loud here | "Call Fame", "video call Fame", "tell Fame dinner is ready"; see below |
 | What things look like | Nothing in words. Their Cheddar can learn what you taught yours; see below |
 | Play and open things here | "Play some vsauce on Fame's PC". Programs, well-known sites, videos, music and volume, never your files. It is said out loud on your computer each time |
 | Turn this computer off and on | "Turn off Fame's PC". Also lock, sleep, restart, and closing programs. Whoever sits there has 15 seconds to stop it |
@@ -90,10 +91,27 @@ off. Changes and deletions follow. The Memory page shows it under **Taught names
 * **To stop:** switch off either switch. When the other side stops learning, everything it fetched is deleted there. When you stop sharing, it
   is deleted the next time their Cheddar asks yours, but you can't check that, so share only what you don't mind them having.
 
+## 6. Call each other
+
+1. Both of you need version 3.1.3 or newer: **Settings**, **Updates**.
+2. Whoever wants to **be called** switches on **Call you, and speak out loud here** next to the other's name. For both directions, both do it.
+
+Then:
+
+* "Hey Cheddar, call Fame", or "video call Fame". There are buttons on the Control page too.
+* At Fame's it rings, and Cheddar says "Tsiv is calling. Say answer to answer, or decline to decline." Fame says "answer" or "decline", without
+  "hey Cheddar", or gives a thumbs up or down, or presses a button.
+* During the call: "hey Cheddar, mute me", "unmute me", "camera off", "louder", "hang up". Anything else waits until after the call.
+* "Hey Cheddar, tell Fame dinner is ready" is said out loud at Fame's. No call needed.
+
+You talk through the computer where Cheddar runs, with its microphone, speaker and camera, also when you press the button on a phone. In quiet
+hours it doesn't ring unless somebody was in view in the last ten minutes; the call is noted instead. If you hear yourself, turn the speakers down a little
+at the *other* end, or use headphones there.
+
 ## What each side can and can't see
 
 * To a question, your friend's Cheddar gets a short answer, such as "on the desk, seen 10 minutes ago". It never gets pictures of your rooms,
-  video or sound. With **What things look like** it also gets the names you taught.
+  video or sound, except in a call that one of you answered. With **What things look like** it also gets the names you taught.
 * If a switch is off, your friend is told only that you haven't shared it.
 * "Where things are" covers everything Cheddar remembers, so your friend can ask about any one thing by guessing its name.
 * You can see the last 100 questions your friend asked, and when, in **Settings**, **Friends**.
@@ -117,6 +135,8 @@ off. Changes and deletions follow. The Memory page shows it under **Taught names
 | Tailscale isn't running on this computer | Open Tailscale and check it says it is connected. Cheddar looks again every half minute |
 | Your friend's Cheddar isn't answering | Check that their computer is on and awake, Cheddar is running, and Tailscale is connected on both sides |
 | I couldn't reach your friend's Cheddar | With way A, check that you *both* shared your computer. If it still fails, use way B |
+| Your friend hasn't allowed calls from you | The switch is on *their* side: Settings, Friends, **Call you, and speak out loud here** |
+| I need a microphone on this computer for calls | Choose one in **Settings**, **Microphone of this computer** |
 | The clocks disagree | On both computers, set the time to be set automatically |
 | That code doesn't work | Make a new one. It may be older than 15 minutes, already used, or from before Cheddar restarted |
 

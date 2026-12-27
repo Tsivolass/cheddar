@@ -26,6 +26,7 @@ log = logging.getLogger("cheddar")
 RING_FOR = 40           # seconds
 AGAIN = 5               # seconds between two rings
 PING = 3
+LINKED_IN = 10          # seconds for the line to be there after a call came in
 PICTURES = 12           # a second
 WIDE = 640
 FAINT = 0.0004
@@ -88,6 +89,7 @@ class Call:
         self.muted = self.leaving = False       # leaving: I just told them that it ends
         self.began, self.answered = time.time(), None
         self.wire = self.pictures = self.speaker = self.watcher = None
+        self.linked, self.unsent = threading.Event(), []        # is there a line yet, and what happened before that
         self.echo, self.level, self.step = Echo(), Level(), InStep()
         self.playing = 0.0                      # how loud the friend was just now
         self.out, self.some = deque(maxlen=40), threading.Condition()       # sound on its way out, newest last
@@ -132,21 +134,43 @@ class Calls:
             call = self.call = Call(friend, secrets.token_hex(16), True, video)
         name = friend["name"]
         try:
-            status, call.wire = self.link.call(friend["id"], {"id": call.id, "kind": "ring", "video": video})
+            status, wire = self.link.call(friend["id"], {"id": call.id, "kind": "ring", "video": video})
         except BaseException:
-            self.call = None
+            self._drop(call)
             raise
-        if call.wire is None:
-            self.call = None
+        if wire is None:
+            self._drop(call)
             raise CheddarError({"busy": f"{name} is on another call.",
                                 "not_shared": f"{name} hasn't allowed calls from you. It's a switch in their Cheddar: Settings, Friends.",
                                 "asleep": f"It's quiet time at {name}'s, so it didn't ring. I left word that you called.",
                                 "no_mic": f"{name}'s Cheddar has no microphone, so you can't talk through it."}.get(
                                     status, f"{name}'s Cheddar couldn't take the call."))
+        self._connected(call, wire)
+        if call.state == "over":        # they thought better of it meanwhile
+            return "Call ended."
         self._go(self._listen, call)
         self._go(self._send, call)
         self._go(self._wait, call)
         return f"Calling {name}."
+
+    def _drop(self, call):
+        with self.lock:
+            call.state = "over"
+            if self.call is call:
+                self.call = None
+
+    @staticmethod
+    def _connected(call, wire):
+        with call.some:
+            call.wire, events = wire, call.unsent
+        try:
+            for event in events:
+                wire.send(b"E", json.dumps({"event": event}).encode())
+        except OSError:
+            pass        # `_listen` will notice
+        call.linked.set()
+        if call.state == "over":
+            wire.close()
 
     @staticmethod
     def _go(work, *given):
@@ -184,10 +208,10 @@ class Calls:
             call = self.call = Call(friend, asked["id"], False, asked["video"])
 
         def then(wire):
-            call.wire = wire
+            self._connected(call, wire)
             self._go(self._send, call)
-            self._go(self._announce, call)
             self._listen(call)
+        self._go(self._announce, call)
         return "ringing", then
 
     def _missed(self, name):
@@ -196,6 +220,8 @@ class Calls:
 
     def _announce(self, call):
         """While it rings here."""
+        if not call.linked.wait(LINKED_IN):     # their computer went away just now
+            return self._over(call, "")
         words = f"{call.name} is {'video calling' if call.asked_for_video else 'calling'}."
         self.alert(words)
         self.chime(RING)
@@ -313,6 +339,10 @@ class Calls:
 
     def _event(self, call, event):
         call.leaving = call.leaving or event in ("end", "decline")
+        with call.some:
+            if call.wire is None:
+                call.unsent.append(event)
+                return
         try:
             call.wire.send(b"E", json.dumps({"event": event}).encode())
         except OSError:
