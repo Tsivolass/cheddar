@@ -1,6 +1,6 @@
 import time
 import urllib.error
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import numpy as np
@@ -158,8 +158,9 @@ def test_since_when(words, hours):
 
 def test_since_i_left():
     now = datetime(2027, 1, 6, 20)
-    assert changes.since("i left", now, {"here": True, "at": 500, "was": 100}).timestamp() == 100
-    assert changes.since("i left", now, {"here": False, "at": 500, "was": 100}).timestamp() == 500
+    left, back = now.timestamp() - 9000, now.timestamp() - 600
+    assert changes.since("i left", now, {"here": True, "at": back, "was": left}).timestamp() == left
+    assert changes.since("i left", now, {"here": False, "at": back, "was": left}).timestamp() == back
 
 
 class Watcher:
@@ -307,6 +308,18 @@ def starts(words, days=60):
     return [datetime.fromtimestamp(e["start"]) for e in read(words, NOW) if e["start"] < (NOW + timedelta(days=days)).timestamp()]
 
 
+@pytest.mark.parametrize("year", [1931, 1958, 1969, 1970, 1971, 2020])
+def test_a_birthday_that_began_long_ago(year):
+    """Windows can't convert times before 1970, and one such event mustn't take the others away."""
+    lines = ["BEGIN:VCALENDAR"]
+    for i, start in enumerate((f"DTSTART:{year}0503T170000Z", f"DTSTART;TZID=Europe/Athens:{year}0503T200000")):
+        lines += ["BEGIN:VEVENT", f"UID:{i}", start, "RRULE:FREQ=YEARLY", f"SUMMARY:Birthday {i}", "END:VEVENT"]
+    lines += ["BEGIN:VEVENT", "UID:x", "DTSTART:99991231T235959Z", "SUMMARY:Never", "END:VEVENT", "END:VCALENDAR"]
+    found = agenda.read("\r\n".join(lines), datetime(2027, 1, 6, 20))
+    assert {e["title"] for e in found} >= {"Birthday 0", "Birthday 1"}
+    assert all(datetime.fromtimestamp(e["start"]).strftime("%Y%m") == "202705" for e in found if e["title"] != "Never")
+
+
 def test_reading_a_calendar():
     found = read(ics("SUMMARY:Dentist\\, again\r\nLOCATION:Main\r\n  Street 5\r\nDTSTART:20270108T170000\r\nDTEND:20270108T180000",
                      "SUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270112", "SUMMARY:Broken\r\nDTSTART:soon",
@@ -326,7 +339,7 @@ def test_time_zones():
 
 @pytest.mark.parametrize("rule, days", [
     ("FREQ=WEEKLY;BYDAY=MO,WE", [(1, 6), (1, 11), (1, 13), (1, 18)]), ("FREQ=WEEKLY;INTERVAL=2", [(1, 6), (1, 20), (2, 3), (2, 17)]),
-    ("FREQ=DAILY;COUNT=2", [(1, 6), (1, 7)]), ("FREQ=DAILY;UNTIL=20270108T235959Z", [(1, 6), (1, 7), (1, 8)]),
+    ("FREQ=DAILY;COUNT=2", [(1, 6), (1, 7)]), ("FREQ=DAILY;UNTIL=20270108T235959", [(1, 6), (1, 7), (1, 8)]),
     ("FREQ=MONTHLY;BYDAY=1WE", [(1, 6), (2, 3), (3, 3)]), ("FREQ=MONTHLY;BYDAY=-1FR", [(1, 29), (2, 26)]), ("FREQ=MONTHLY;BYMONTHDAY=31", [(1, 31)]),
     ("FREQ=MONTHLY;BYMONTHDAY=-1", [(1, 31), (2, 28)]), ("FREQ=YEARLY", [(1, 6)]), ("FREQ=SOMETIMES", [(1, 6)])])
 def test_what_comes_back(rule, days):
@@ -335,6 +348,15 @@ def test_what_comes_back(rule, days):
     assert all(d.hour == 17 for d in found)
     if "COUNT" in rule or "UNTIL" in rule:
         assert len(found) == len(days)
+
+
+@pytest.mark.parametrize("until, last", [("20270108T170000", 8), ("20270108T165959", 7), ("20270108", 8)])
+def test_the_last_one_of_a_series(until, last):
+    assert starts(ics(f"UID:x\r\nSUMMARY:A\r\nDTSTART:20270106T170000\r\nRRULE:FREQ=DAILY;UNTIL={until}"))[-1].day == last
+    exactly = datetime(2027, 1, 8, 17).astimezone(timezone.utc)
+    for ends, day in ((exactly, 8), (exactly - timedelta(seconds=1), 7)):
+        assert starts(ics(f"UID:x\r\nSUMMARY:A\r\nDTSTART:20270106T170000\r\nRRULE:FREQ=DAILY;UNTIL={ends:%Y%m%dT%H%M%SZ}"))[-1].day == day
+    assert starts(ics("UID:x\r\nSUMMARY:A\r\nDTSTART;VALUE=DATE:20270106\r\nRRULE:FREQ=DAILY;UNTIL=20270108T000000Z"))[-1].day == 8
 
 
 def test_one_of_a_series_that_moved_or_was_cancelled():

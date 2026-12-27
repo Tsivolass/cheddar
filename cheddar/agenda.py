@@ -44,6 +44,14 @@ def _plain(value):
     return re.sub(r"\s+", " ", re.sub(r"\\(.)", lambda m: " " if m[1] in "nN" else m[1], value)).strip()
 
 
+def _here(then):
+    """The same moment on the clocks here. Windows can't do that before 1970, where many birthdays begin, so those borrow a later year
+    with the same days of the week."""
+    later = 28 * max(0, -((then.year - 1971) // 28))
+    here = then.replace(year=then.year + later).astimezone().replace(tzinfo=None)
+    return here.replace(year=here.year - later)
+
+
 def _moment(value, zone):
     """A date, or a datetime in this computer's time zone (without saying so)."""
     value = value.strip()
@@ -51,11 +59,11 @@ def _moment(value, zone):
         return datetime.strptime(value, "%Y%m%d").date()
     then = datetime.strptime(value[:15], "%Y%m%dT%H%M%S")
     if value.endswith("Z"):
-        return then.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+        return _here(then.replace(tzinfo=timezone.utc))
     if zone:
         name = zone.strip('"')
         try:
-            return then.replace(tzinfo=ZoneInfo(WINDOWS_ZONES.get(name.lower(), name))).astimezone().replace(tzinfo=None)
+            return _here(then.replace(tzinfo=ZoneInfo(WINDOWS_ZONES.get(name.lower(), name))))
         except (KeyError, ValueError, OSError):
             pass            # a name nobody knows: most likely it's where the user lives
     return then
@@ -79,8 +87,10 @@ def _repeats(start, rule, until_day):
     first = start.date() if isinstance(start, datetime) else start
     until = parts.get("UNTIL")
     if until:
-        end = _moment(until, None)
-        until_day = min(until_day, end.date() if isinstance(end, datetime) else end)
+        end = _moment(until if isinstance(start, datetime) else until[:8], None)
+        if isinstance(end, datetime):       # the last one may begin at this moment, not just on this day
+            end = end.date() - timedelta(days=start.time() > end.time())
+        until_day = min(until_day, end)
     by_day = [(int(m[1] or 0), DAYS.index(m[2])) for m in re.finditer(r"([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)", parts.get("BYDAY", ""))]
     by_date = [int(d) for d in parts.get("BYMONTHDAY", "").split(",") if d]
     months = [int(m) for m in parts.get("BYMONTH", "").split(",") if m]
@@ -155,12 +165,12 @@ def read(words, now):
         if "RECURRENCE-ID" in e:
             try:
                 changed.add((e.get("UID", ("",))[0], _moment(*e["RECURRENCE-ID"])))
-            except ValueError:
+            except (ValueError, OSError, OverflowError):
                 continue
     for e in events:
         try:
             out += _occurrences(e, changed, horizon, now)
-        except (ValueError, KeyError, IndexError, OverflowError):
+        except (ValueError, KeyError, IndexError, OverflowError, OSError):
             continue            # one that nobody can read must not hide the others
     return sorted(out, key=lambda e: e["start"])
 
