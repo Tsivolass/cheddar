@@ -28,6 +28,7 @@ AGAIN = 5               # seconds between two rings
 PING = 3
 PICTURES = 12           # a second
 WIDE = 640
+FAINT = 0.0004
 ON_THE_LINE = "You're on the line."     # shown, not said: the friend is talking already
 AWAKE = 600             # in quiet hours it rings only if somebody was here within this many seconds
 
@@ -84,10 +85,11 @@ class Call:
         self.asked_for_video = video
         self.state = "calling" if outgoing else "ringing"       # then talking, then over
         self.camera = video and outgoing        # are my pictures sent?
-        self.muted = False
+        self.muted = self.leaving = False       # leaving: I just told them that it ends
         self.began, self.answered = time.time(), None
         self.wire = self.pictures = self.speaker = self.watcher = None
         self.echo, self.level, self.step = Echo(), Level(), InStep()
+        self.playing = 0.0                      # how loud the friend was just now
         self.out, self.some = deque(maxlen=40), threading.Condition()       # sound on its way out, newest last
         self.picture, self.number, self.picture_at = None, 0, 0.0           # what the friend's camera sees
 
@@ -116,7 +118,7 @@ class Calls:
     def _chime(self, notes):
         voice = self.voice()
         if voice:
-            voice.play(tones(notes, 24000), 24000)
+            voice.play(tones(notes, 24000), 24000, listening=notes is RING)     # they may answer while it rings
 
     # -- calling somebody ---------------------------------------------------------------------------
 
@@ -276,12 +278,15 @@ class Calls:
         if not call or call.state != "talking" or not call.speaker:
             return sound
         played = call.from_speaker(call.speaker.playing.just_played())
-        clean = call.echo.clean(sound, call.step(played, len(sound)))
+        near, played = call.step(sound, played)
+        clean = call.echo.clean(near, played)
+        call.playing = max(0.9 * call.playing, float(np.mean(played ** 2)))
         if not call.muted:
             with call.some:
                 call.out.append((np.clip(call.level(clean), -1, 1) * 32767).astype("<i2").tobytes())
                 call.some.notify()
-        return clean
+        # What is this faint next to the friend's voice is what is left of it. I shouldn't take orders from that.
+        return clean if float(np.mean(clean ** 2)) > FAINT * call.playing else np.zeros_like(clean)
 
     def _send(self, call):
         """Everything that goes to the other side, except pictures."""
@@ -307,6 +312,7 @@ class Calls:
         return any(f["id"] == call.friend["id"] and f["share"]["calls"] for f in self.link.friends())
 
     def _event(self, call, event):
+        call.leaving = call.leaving or event in ("end", "decline")
         try:
             call.wire.send(b"E", json.dumps({"event": event}).encode())
         except OSError:
@@ -421,7 +427,8 @@ class Calls:
         return "Call ended."
 
     def _lost(self, call):
-        self._over(call, f"I lost the connection to {call.name}.")
+        if not call.leaving:        # otherwise they hung up as well because I did, and `_over` is on its way
+            self._over(call, f"I lost the connection to {call.name}.")
 
     def _over(self, call, words, missed=True, chime=True):
         with self.lock:

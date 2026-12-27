@@ -32,7 +32,8 @@ class Echo:
         self.last, self.last_echo, self.tail = (np.zeros(STEP, np.float32) for _ in range(3))
         self.gain = np.ones(bins, np.float32)
         self.left = np.full(bins, 0.3, np.float32)                  # how much of the guessed echo is still there afterwards
-        self.loud = 0.0
+        self.loud, self.was, self.became = 0.0, 1e-9, 1e-9
+        self.alike, self.looked, self.at, self.moved = np.zeros((PARTS, bins), np.complex64), 0, None, None     # to find how late the echo is
         self.sure, self.through, self.silent, self.duck = False, 1.0, 0, 1.0
 
     def clean(self, heard, played):
@@ -52,10 +53,15 @@ class Echo:
         self.loud = max(float(np.mean(played ** 2)), self.loud * 0.93)
         echo = np.fft.irfft((self.learned * self.past).sum(0))[STEP:].astype(np.float32)
         rest = heard - echo
+        if self.loud > QUIET:
+            self._find(heard)
         if self.loud > QUIET * 0.1:
             self._learn(rest)
-        if np.mean(rest ** 2) > 2 * np.mean(heard ** 2) + 1e-9:     # what I learned makes it worse: the room or the volume changed
-            self.unsure = np.maximum(self.unsure, 0.02)
+        before, after = float(np.mean(heard ** 2)), float(np.mean(rest ** 2))
+        self.was, self.became = 0.97 * self.was + 0.03 * before, 0.97 * self.became + 0.03 * after
+        if self.became > 2 * self.was + 1e-9:       # what I learned makes it worse: the room or the volume changed
+            self.unsure, self.became = np.maximum(self.unsure, 0.02), self.was
+        if after > 2 * before + 1e-9:
             rest, echo = heard.copy(), np.zeros(STEP, np.float32)
         self._judge(float(np.mean(heard ** 2)), float(np.mean(rest ** 2)))
         return self._quieten(rest, echo) * self._ducked()
@@ -72,13 +78,33 @@ class Echo:
         before, self.duck = self.duck, 0.04 if not self.sure and self.loud > QUIET else 1.0
         return np.linspace(before, self.duck, STEP, dtype=np.float32)
 
+    def _find(self, heard):
+        """Which part of the last half second does the echo begin in? Knowing that, it has far less to learn."""
+        now = np.fft.rfft(np.concatenate([np.zeros(STEP, np.float32), heard]))
+        self.alike = (0.995 * self.alike + np.conj(self.past) * now / (np.abs(self.past).mean(0) + 1e-3) ** 2).astype(np.complex64)
+        self.looked += 1
+        if self.looked % 20:
+            return
+        peaks = np.abs(np.fft.irfft(self.alike)[:, :STEP])
+        best, at = peaks.max(1), int(peaks.max(1).argmax())
+        if best[at] < 12 * np.median(peaks) or self.at is not None and (abs(at - self.at) < 2 or best[at] < 2 * best[self.at]):
+            self.moved = None
+        elif self.at is None or self.moved == at:       # twice in a row, or it is only chance
+            after = np.arange(PARTS) - at
+            likely = np.where(after >= 0, 0.5 * np.exp(-0.25 * np.maximum(after, 0)), np.where(after == -1, 0.12, 0)) + 1e-4
+            self.learned[likely < 0.01 if self.at is None else slice(None)] = 0
+            self.unsure[:] = likely[:, None]
+            self.at, self.moved = at, None
+        else:
+            self.moved = at
+
     def _learn(self, rest):
         """Adjust what I know of the room (a Kalman filter for each frequency). When somebody here is talking as well, `other` grows,
         so it learns less from that moment."""
         wrong = np.fft.rfft(np.concatenate([np.zeros(STEP, np.float32), rest]))
         self.other = 0.8 * self.other + 0.2 * np.abs(wrong) ** 2
         size = np.abs(self.past) ** 2
-        step = self.unsure / ((size * self.unsure).sum(0) + 2 * self.other + 1e-6)
+        step = self.unsure / ((size * self.unsure).sum(0) + 0.5 * self.other + 1e-6)
         change = np.fft.irfft(step * np.conj(self.past) * wrong)
         change[:, STEP:] = 0                                        # an echo can't come before its sound
         self.learned = (self.learned + np.fft.rfft(change)).astype(np.complex64)
@@ -178,17 +204,47 @@ class Playing:
 
 
 class InStep:
-    """Hands out what was played in pieces as long as what was heard, so that `Echo` can compare them."""
+    """Lines up what was heard with what was played, so that `Echo` can compare them: `(heard, played)` of the same length come out, a
+    little late. What was played is reported in fits and starts, so some is kept in store. Which sample belongs to which must
+    not change because of that, or `Echo` has to learn the room again, and an echo must never seem to come before its sound."""
+
+    HOLD = RATE * 60 // 1000        # samples kept in store, and how late everything comes out
 
     def __init__(self):
-        self.store = np.zeros(0, np.float32)
+        self.heard, self.store = np.zeros(self.HOLD, np.float32), None
+        self.owed = 0               # silence handed out for something that was late. It is left out when it comes
+        self.level, self.count = 0.0, 0
 
-    def __call__(self, played, n):
-        self.store = np.concatenate([self.store, played])
-        if len(self.store) > n + RATE // 4:         # the two sound cards don't keep the same time
-            self.store = self.store[-(n + RATE // 10):]
+    def __call__(self, heard, played):
+        n = len(heard)
+        if self.store is None:      # just now begins now: the newest of what was played belongs to the newest of what was heard
+            self.store = np.concatenate([np.zeros(self.HOLD + n, np.float32), played])[-(self.HOLD + n):]
+        else:
+            self.store = np.concatenate([self.store, played])
+        late = min(self.owed, max(0, len(self.store) - n))
+        self.store, self.owed = self.store[late:], self.owed - late
         out, self.store = self.store[:n], self.store[n:]
-        return np.concatenate([out, np.zeros(n - len(out), np.float32)])
+        self.owed += n - len(out)
+        out = np.concatenate([out, np.zeros(n - len(out), np.float32)])
+        self._keep_time(n)
+        self.heard = np.concatenate([self.heard, heard])
+        heard, self.heard = self.heard[:n], self.heard[n:]
+        return heard, out
+
+    def _keep_time(self, n):
+        """The microphone and the speaker each have a clock of their own, and one of them is a little faster."""
+        self.level += len(self.store) - self.owed
+        self.count += 1
+        if self.count * n < 3 * RATE:
+            return
+        level, self.level, self.count = int(self.level / self.count), 0.0, 0
+        if level > self.HOLD + RATE // 40:
+            self.store = self.store[level - self.HOLD:]
+        elif level < self.HOLD // 4:
+            missing = self.HOLD - level
+            paid = min(self.owed, missing)
+            self.owed -= paid
+            self.store = np.concatenate([np.zeros(missing - paid, np.float32), self.store])
 
 
 def tones(notes, rate=RATE, each=0.22, loud=0.12):

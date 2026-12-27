@@ -9,7 +9,8 @@ import pytest
 from cheddar import CheddarError, calls, text
 from cheddar.calls import Calls
 from cheddar.link import CALL, Link, Wire
-from cheddar.sound import RATE, STEP, Echo, InStep, Level, Playing, tones
+from cheddar.sound import RATE, RING, STEP, WAIT, Echo, InStep, Level, Playing, tones
+from cheddar.voice import Conversation
 
 from test_link import State, raw
 
@@ -20,7 +21,7 @@ class FakeVoice:
     def __init__(self):
         self.passes, self.chimes, self.heard = None, 0, []
 
-    def play(self, samples, rate):
+    def play(self, samples, rate, listening=False):
         self.chimes += 1
 
     def on_call(self, passes, aside=None):
@@ -209,6 +210,49 @@ def test_both_hear_each_other_and_then_hang_up(two):
     assert not fame.said[1:] and not fame.quiet
 
 
+@pytest.mark.parametrize("how", ["hang up", "decline"])
+def test_ending_it_myself_is_not_a_lost_connection(two, how, monkeypatch):
+    """The other side closes the line as soon as it hears that it ends, often before I got that far."""
+    tsiv, fame = two
+    if how == "decline":
+        tsiv.calls.start(tsiv.friend)
+        soon(lambda: fame.said)
+    else:
+        connected(tsiv, fame)
+    over = fame.calls._over
+    monkeypatch.setattr(fame.calls, "_over", lambda *a, **k: (time.sleep(0.2) if a[1] == "" else None, over(*a, **k)))
+    fame.calls.handle(how, "somebody")
+    soon(lambda: fame.calls.call is None)
+    time.sleep(0.1)
+    assert not [w for w in fame.said + fame.quiet if "lost" in w or "missed" in w]
+    assert not [w for w in tsiv.said if "lost" in w]
+
+
+@pytest.mark.parametrize("sentence, command", [
+    ("Yes, I hear you very well. Hey Cheddar, hang up.", "hang up."), ("Hey Cheddar mute me. Hello my friend. Hey Cheddar, unmute me.", "unmute me."),
+    ("I told Cheddar about it.", None)])
+def test_a_command_can_come_right_after_what_was_said_to_the_friend(sentence, command):
+    asked = []
+    store = SimpleNamespace(ghost=False, people=lambda: [])
+    assistant = SimpleNamespace(calls=SimpleNamespace(call=object(), expects=lambda s: False), on_forget=[], store=store, pending=None,
+                                handle=lambda c, voice: asked.append(c) or SimpleNamespace(text="", spoken="", quit=False))
+    ears = SimpleNamespace(transcribe=lambda samples: sentence, voiceprint=lambda samples: None)
+    Conversation(assistant, ears, lambda words: 0).hear(np.zeros(RATE, np.float32))
+    assert asked == ([command] if command else [])
+
+
+def test_an_answer_is_heard_while_it_still_rings(monkeypatch):
+    from cheddar import voice
+    open_while_playing = []
+    mic = SimpleNamespace(muted=False)
+    me = SimpleNamespace(aside=None, output=threading.Lock(), mic=mic, log=print, _flush=lambda: None, ears=SimpleNamespace(reset=lambda: None))
+    monkeypatch.setattr(voice, "_sounddevice", lambda: SimpleNamespace(play=lambda s, r: open_while_playing.append(not mic.muted), wait=lambda: None))
+    calls = Calls(SimpleNamespace(), voice=lambda: SimpleNamespace(play=lambda *a, **k: voice.LocalVoice.play(me, *a, **k)))
+    calls.chime(RING)
+    calls.chime(WAIT)
+    assert open_while_playing == [True, False] and not mic.muted
+
+
 def test_muted_means_nothing_is_sent(two):
     tsiv, fame = two
     connected(tsiv, fame)
@@ -390,10 +434,52 @@ def test_level_makes_a_quiet_voice_louder_but_not_the_noise():
     assert np.abs(np.concatenate([Level()(np.ones(640, np.float32) * 5) for _ in range(5)])).max() <= 1
 
 
-def test_in_step_and_tones():
-    step = InStep()
-    assert len(step(np.ones(100), 640)) == 640
-    assert len(step(np.ones(20000), 640)) == 640 and len(step.store) <= RATE // 10
+def in_step(played_in, seconds=20, latency=800, block=640, faster=0.0):
+    """Runs a sound through a pretend speaker and microphone. Returns how much later each heard sample came out than the same played one."""
+    n = seconds * RATE
+    sound, step, out = np.arange(1, n + RATE, dtype=np.float32), InStep(), []
+    told = begin = 5000         # it was already playing for a while
+    first = sound[:begin]
+    for i, at in enumerate(range(0, n - block, block)):
+        now = begin + int((at + block) * (1 + faster))
+        upto = max(told, now - played_in(i))
+        heard = np.maximum(0, begin + np.arange(at, at + block) * (1 + faster) - latency + 1)      # each sample is its own number
+        a, b = step(heard, np.concatenate([first, sound[told:upto]]))
+        first, told = sound[:0], upto
+        good = (a > 0) & (b > 0)
+        out.append((b - a)[good])
+    return np.concatenate(out[25:])
+
+
+def test_what_was_played_stays_in_step_when_it_is_reported_in_fits_and_starts():
+    steady = in_step(lambda i: 0)
+    assert np.ptp(steady) <= 2 and 700 < steady.mean() < 900
+    late = np.random.default_rng(3).integers(0, 1200, 1000)        # up to 75 ms late, each time different
+    uneven = in_step(lambda i: late[i])
+    assert abs(np.median(uneven) - np.median(uneven[:RATE])) <= 2 and np.percentile(np.abs(uneven - np.median(uneven)), 99) < 2
+    assert uneven.min() > 0             # never an echo before its sound
+
+
+@pytest.mark.parametrize("faster", [3e-4, -3e-4])
+def test_two_sound_cards_that_dont_keep_the_same_time(faster):
+    delay = in_step(lambda i: (i * 7 % 5) * 100, seconds=400, faster=faster)
+    assert delay.min() > 0 and delay.max() < RATE // 5
+    assert (np.abs(np.diff(delay)) > 50).sum() < 12         # it learns the room again only now and then
+
+
+def test_nothing_is_obeyed_that_is_only_left_of_the_friends_voice(two):
+    tsiv, fame = two
+    connected(tsiv, fame)
+    call = fame.calls.call
+    soon(lambda: fame.voice.passes)
+    voice = speech(1.0)[:RATE // 640 * 640]
+    call.echo.clean = lambda heard, played: heard
+    call.step = lambda heard, played: (heard, voice[:len(heard)])
+    assert not np.any(fame.calls.heard(voice[:640] * 0.01))
+    assert np.any(fame.calls.heard(voice[:640] * 0.2))
+
+
+def test_tones():
     assert 0 < np.abs(tones((440, 0, 880))).max() < 0.3
 
 

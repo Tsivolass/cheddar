@@ -227,15 +227,16 @@ class Conversation:
         if not sentence:
             return None
         command = after_wake(sentence)
-        if command is None and self.assistant.calls and self.assistant.calls.expects(sentence):
+        calls = self.assistant.calls
+        if command is None and calls and calls.expects(sentence):
             command = sentence      # it rings, and somebody said answer
+        if calls and calls.call and re.search(r"\bhey ched+[ae]r\b", sentence, re.I):     # on a call it can come right after what was said to the friend
+            command = re.split(r"\bhey ched+[ae]r\b\W*", sentence, flags=re.I)[-1]
         if command is None:
             if started > self.listening_until:
                 self.last_heard = "" if self.assistant.store.ghost else sentence
                 return None
             command = sentence
-        elif self.assistant.calls and self.assistant.calls.expects(command):
-            pass
         pressed = self.pressed and started <= self.listening_until
         self.listening_until, self.last_heard, self.pressed = 0.0, "", False
         if not re.search(r"\w", command):
@@ -479,23 +480,25 @@ class LocalVoice(threading.Thread):
             except queue.Empty:
                 break
 
-    def play(self, samples, rate):
-        """Play some sound and wait for it to finish, with the microphone closed meanwhile, except on a call."""
+    def play(self, samples, rate, listening=False):
+        """Play some sound and wait for it to finish, with the microphone closed meanwhile, except on a call or if `listening`."""
         aside = self.aside
         if aside:
             return aside(samples, rate)
         with self.output:
-            self.mic.muted = True
+            self.mic.muted = not listening
             try:
                 sd = _sounddevice()
                 sd.play(samples, rate)
                 sd.wait()
-                time.sleep(0.25)  # let the room's echo die down
+                if not listening:
+                    time.sleep(0.25)  # let the room's echo die down
             except Exception as error:
                 self.log(f"(I couldn't use the speaker: {error})")
             finally:
-                self._flush()
-                self.ears.reset()
+                if not listening:
+                    self._flush()
+                    self.ears.reset()
                 self.mic.muted = False
 
     def stop(self):
