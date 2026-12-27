@@ -19,6 +19,12 @@
 </header>
 <main>
   <section class="view" aria-label="Live picture">
+    <div id="call" hidden>
+      <p id="call-now" role="status"></p>
+      <img id="call-picture" alt="What your friend's camera sees" hidden>
+      <div class="row" id="call-buttons"></div>
+      <p class="hint">You talk through the computer where Cheddar runs.</p>
+    </div>
     <div id="cameras" class="switcher" role="group" aria-label="Cameras" hidden></div>
     <p id="no-cameras" class="note" hidden>No camera yet. <a href="/camera">Use this device</a>, or add a camera or a phone in <a href="/settings#cameras">Settings</a>.</p>
     <div id="wall" hidden></div>

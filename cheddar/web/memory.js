@@ -5,7 +5,7 @@ let ghost = false;
 let doubts = [];       // things whose name I'm not sure of
 let picked = null;     // a Set of ids while selecting several
 
-const TABS = ["things", "unsure", "taught", "later", "drawers", "ignored"];
+const TABS = ["things", "unsure", "taught", "later", "drawers", "ignored", "you"];
 const where = () => {
   const [, tab, value] = location.hash.match(/^#(\w+)(?:=(.*))?$/) || [];
   return { tab: tab || "things", value: decodeURIComponent(value || "") };
@@ -44,7 +44,7 @@ async function show() {
   if (tab === "thing") thing = await call("/api/thing?id=" + encodeURIComponent(value));
   const view = tab === "thing" ? "thing" : TABS.includes(tab) ? tab : "things";
   for (const name of [...TABS, "thing"]) $(name + "-view").hidden = name !== view;
-  ({ things: showThings, unsure: showUnsure, thing: showThing, taught: showTaught, later: showLater, drawers: showDrawers, ignored: showIgnored })[view]();
+  ({ things: showThings, unsure: showUnsure, thing: showThing, taught: showTaught, later: showLater, drawers: showDrawers, ignored: showIgnored, you: showYou })[view]();
 }
 
 async function go() {
@@ -509,6 +509,17 @@ $("stash").onsubmit = async (event) => {
   $("stash-name").focus();
   reload();
 };
+
+// ---- what you told me about yourself ------------------------------------------------------------------------
+
+function showYou() {
+  $("no-you").hidden = memory.facts.length > 0;
+  keyed($("you"), memory.facts, (f) => f.id, (f) => el("li", {}, el("div", {}, el("strong"), el("span", { className: "hint" })),
+    button("Forget", async () => { if (await attempt(() => call("/api/fact/remove", { id: f.id }))) reload(); }, { className: "danger", "aria-label": `Forget: ${f.words}` })), (node, f) => {
+    setText(node.firstChild.firstChild, f.words);
+    setText(node.firstChild.lastChild, `You told me ${f.when}`);
+  });
+}
 
 // ---- ignored ----------------------------------------------------------------------------------------------
 

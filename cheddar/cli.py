@@ -262,15 +262,19 @@ def run(args):
     from .routines import Routines
     from .weather import Weather
     if args.text:
+        from .agenda import Agenda
         store.nothing_visible()
         assistant = Assistant(store, brain=brain, room=args.room)
         say = lambda message, quiet=False: print(f"\ncheddar: {message}")
         assistant.hands, assistant.announce = Hands(store), say
         assistant.routines = Routines(assistant, Weather(store), say)
+        assistant.agenda = Agenda(store, say, quiet=assistant.routines.quiet)
         assistant.routines.start()
+        assistant.agenda.start()
         try:
             return type_loop(assistant.handle)
         finally:
+            assistant.agenda.stop()
             assistant.routines.stop()
             store.close()
 
@@ -298,9 +302,10 @@ def run(args):
 
     def announce(message, quiet=False):
         """Say something that nobody asked for just now, or only write it down if `quiet`."""
+        message = assistant.in_my_language(message)
         app.note(f"cheddar: {message}")
         print(f"\ncheddar: {message}")
-        if quiet:
+        if quiet or assistant.gaming and assistant.gaming.on and not (assistant.calls.call or assistant.routines.ringing):
             return
         for speak in speakers:
             threading.Thread(target=speak, args=(message,), daemon=True).start()
@@ -340,6 +345,27 @@ def run(args):
     assistant.hands, assistant.announce = Hands(store, friends=assistant.friends), announce
     assistant.friends.hands, assistant.friends.tell = assistant.hands, announce
     assistant.routines = Routines(assistant, Weather(store), announce, lambda message: alerts("rules", message))
+    from .agenda import Agenda
+    from .changes import Scenes
+    from .habits import Habits, Outings
+    routines, push = assistant.routines, lambda message: alerts("rules", message)
+    assistant.agenda = Agenda(store, announce, push, routines.quiet)
+    assistant.habits = Habits(store, routines)
+    from .gaming import Gaming
+    from .watcher import RESTFUL
+    assistant.gaming = Gaming(store, routines.gaming)
+    Watcher.slower = staticmethod(lambda: RESTFUL if assistant.gaming.on else 1.0)
+    from .voice import Ears, Mouth
+    Ears.language, Mouth.choice = staticmethod(lambda: store.get_state("language", "en")), staticmethod(lambda: store.get_state("voice number", 0))
+    from .gestures import Gestures
+    gestures = Gestures(assistant, lambda line: app.note(line))
+    if house:
+        assistant.outings, assistant.scenes = Outings(store, house, assistant._spot), Scenes(store, house)
+    from .calls import AWAKE, Calls
+    asleep = lambda: assistant.routines.quiet() and time.time() - assistant.routines.last_person > AWAKE
+    assistant.friends.asleep = asleep
+    assistant.calls = Calls(assistant.friends.link, house, lambda: app.local_voice, announce, lambda message: alerts("rules", message),
+                            lambda: not asleep(), lambda: app.show("call"), ghost=lambda: store.ghost)
     from .asking import SecondLook
     second_look = SecondLook(store, house, brain, lambda line: app.note(f"cheddar: {line}"))
     app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address, remember=remember, alerts=alerts)
@@ -360,6 +386,12 @@ def run(args):
 
     assistant.friends.start()
     assistant.routines.start()
+    assistant.agenda.start()
+    assistant.gaming.start()
+    if house:
+        gestures.start()
+    if assistant.scenes:
+        assistant.scenes.start()
     second_look.start()
 
     app.listen_with = listen_with = microphone_chooser(app, assistant, speakers, args.quiet, done.set)
@@ -395,6 +427,12 @@ def run(args):
         updates.stop()
         second_look.stop()
         assistant.routines.stop()
+        assistant.agenda.stop()
+        assistant.gaming.stop()
+        gestures.stop()
+        if assistant.scenes:
+            assistant.scenes.stop()
+        assistant.calls.stop()
         assistant.friends.stop()
         if house:
             house.stop()

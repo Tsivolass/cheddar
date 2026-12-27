@@ -213,6 +213,9 @@ class Routines:
             return None
         if re.fullmatch(_GONE, t):
             return {"kind": "leave"}, window
+        game = re.fullmatch(r"(?:i|we) (?P<way>start|begin|am|stop|finish|quit|close|am done|'m done)(?: (?:playing|gaming))?(?: (?:a |any |the |my |with a |with the )?(?:game|games|gaming|playing))?|(?:a|the|my) game (?P<b>starts|begins|ends|stops|is over)", t)
+        if game and re.search(r"gam|play", t):
+            return {"kind": "game", "way": "stop" if re.search(r"stop|finish|quit|close|done|ends|over", game["way"] or game["b"]) else "start"}, window
         phrase = re.fullmatch(r"(?:i|someone|somebody|anyone|we) (?:say|says)(?: to you)? ['\"]?(?P<x>.+?)['\"]?|you hear (?P<y>.+)", t)
         if phrase:
             words = re.sub(r"['\",.!?]", "", phrase["x"] or phrase["y"]).strip()
@@ -385,6 +388,8 @@ class Routines:
         elif kind == "seen":
             words = f"when {who} {be if w['way'] == 'there' else 'leave' if who == 'you' else 'leaves'}{' at' if w['way'] == 'there' else ''} {text.the(w['where'])}"
             words = words.replace(" at the ", " in the ") if self.house and w["where"] in [r.name for r in self.house.rooms] else words
+        elif kind == "game":
+            words = f"when you {'start' if w['way'] == 'start' else 'stop'} playing a game"
         elif kind == "phrase":
             words = f'when you say "{w["words"]}"'
         else:
@@ -548,7 +553,7 @@ class Routines:
                 if due and row["last"] < due.timestamp() <= now < due.timestamp() + LATE:
                     self._change(row["id"], last=now)
                     self._fire(row, now)
-            elif kind != "phrase" and self._event(row, now, moment):
+            elif kind not in ("phrase", "game") and self._event(row, now, moment):
                 self._change(row["id"], last=now)
                 self._fire(row, now)
 
@@ -611,6 +616,10 @@ class Routines:
         seen = any(r.presence.here and r.lit for r in rooms)
         idle = self.assistant.hands.computer.idle() if self.assistant.hands else None
         used = idle is not None and idle < 60
+        if self.home and seen and self.assistant.outings:
+            said = self.assistant.outings.at_the_door(now)
+            if said:
+                self.tell(said)
         if self._going:             # they said so, but are still tying their shoes
             if now - self._going < 300 and (seen or used or now - self._going < 30):
                 return
@@ -641,6 +650,12 @@ class Routines:
 
     def _set_home(self, here, now):
         before = self.store.get_state("home", {})
+        outings = self.assistant.outings
+        if outings and not here:
+            left_behind = [r for r in outings.forgotten() if not r["important"]]    # an alert about those comes by itself
+            outings.left(now)
+            if left_behind and before.get("here", True):
+                self.alert(outings.words(left_behind))
         self.home = here
         self.store.set_state("home", {"here": here, "at": now, "was": before.get("at", 0.0)})
         self._arrival = (now, set()) if here else None
@@ -660,6 +675,14 @@ class Routines:
         self._set_home(False, now)
         for row in rules:
             self._fire(row, now)
+
+    def gaming(self, on):
+        """A game started, or it is over."""
+        now = self.clock()
+        for row in self.rows():
+            if row["on"] and row["when"]["kind"] == "game" and row["when"]["way"] == ("start" if on else "stop") and self._allowed(row, datetime.fromtimestamp(now)):
+                self._change(row["id"], last=now)
+                self._fire(row, now)
 
     def goodbye(self):
         """Somebody said they are leaving."""
@@ -845,6 +868,13 @@ class Routines:
         today = sorted((r for r in self.rows() if r["when"]["kind"] == "once" and r["sort"] == "reminder" and r["when"]["at"] <= end), key=lambda r: r["when"]["at"])
         if today:
             out.append("Today: " + "; ".join(f"at {text.clock(datetime.fromtimestamp(r['when']['at']))}, {flip(re.sub(r'^remind me (?:to|about|that|of) ', '', r['said']))}" for r in today[:4]) + ".")
+        agenda = self.assistant.agenda
+        if agenda:
+            events = [agenda.words(e) for e in agenda.between(self.clock(), end)]
+            if events:
+                out.append("On your calendar: " + "; ".join(events[:4]) + ("." if len(events) <= 4 else f"; and {len(events) - 4} more."))
+        born = [f["who"] for f in self.store.facts() if f["day"] == now.strftime("%m-%d")]
+        out += ["Happy birthday!" if who == "you" else f"It's {who if who[:1].isupper() else 'your ' + who}'s birthday." for who in born]
         if not self.store.ghost:
             out.append(self._strangers(now.replace(hour=0, minute=0, second=0).timestamp()))
             keep = [r for r in self.store.objects() if r["important"] and r["place"]][:3]

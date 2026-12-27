@@ -273,6 +273,7 @@ def memory(app, query):
         "taught": [{"name": n, "category": k["category"], "one": bool(k["one"]), "private": bool(k["private"]),
                     "examples": examples.get(n, [])} for n, k in known.items() if n not in only_theirs or n in examples],
         "borrowed": _borrowed(app, known),
+        "facts": [{"id": f["id"], "words": f["words"], "when": text.humanize(f["at"])} for f in store.facts()],
         "ignored": examples.get(NOT_A_THING, []),
         "sorts": sorted(set(NAMES.values())),
         "cameras": [w.name for w in (app.house.watchers if app.house else ())],
@@ -649,6 +650,7 @@ def alerts_test(app, data):
 
 @read("/api/settings")
 def settings(app, query):
+    from .everyday import manner
     faces, friends, brain = app.store.faces(), app.assistant.friends, app.assistant.brain
     link = {"on": False, "text": "", "listening": False, "friends": [], "asked": []}
     if friends:
@@ -672,7 +674,8 @@ def settings(app, query):
         "asking": {"limit": app.store.get_state("ask_limit", MOST_ASKED), "today": app.store.asked_today(),
                    "ready": bool(brain and brain.send_pictures and brain.available)},
         "claude": brain and {"key": brain.key[-4:], "ready": brain.available, "spent": round(app.store.spend(), 2), "budget": brain.budget},
-        "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url, "boot": app.boot, "update": _update(app)}
+        "can_add": bool(app.house and app.house.make), "address": app.also, "url": app.other_url, "boot": app.boot, "update": _update(app),
+        "manner": manner(app)}
 
 
 # -- new versions, and other things about the program itself ---------------------------------------------------------

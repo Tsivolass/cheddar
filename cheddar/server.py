@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 import numpy as np
 
-from . import api, control
+from . import api, control, everyday  # noqa: F401  (each adds what the pages can ask for)
 from .camera import decode_jpeg, encode_jpeg
 from .alerts import Alerts
 from .detect import FURNITURE
@@ -35,7 +35,7 @@ from .watcher import draw_box
 MAX_FPS = 15
 TILE = 640       # width of the small pictures
 MOST_STILLS = 24
-LIMITS = {"/api/frame": 8 << 20, "/api/audio": 1 << 20}
+LIMITS = {"/api/frame": 8 << 20, "/api/fridge": 8 << 20, "/api/audio": 1 << 20}
 # Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
 PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html"), "/settings": ("settings.html", "text/html"),
          "/control": ("control.html", "text/html"), "/control.js": ("control.js", "text/javascript"),
@@ -291,6 +291,12 @@ class App:
             host = "localhost" if self.host in ("127.0.0.1", "localhost") else f"[{self.host}]" if ":" in self.host else self.host
         return f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key and self.host not in LOOPBACK else "")
 
+    def show(self, part=""):
+        """Open my page on this computer's screen."""
+        from .pc import Computer
+        host = "localhost" if self.host in ("127.0.0.1", "localhost", "0.0.0.0", "::") else self.host
+        Computer._hand_over(f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key and self.host not in LOOPBACK else "") + (f"#{part}" if part else ""))
+
     @property
     def other_url(self):
         """The address for elsewhere, if there is one."""
@@ -366,6 +372,7 @@ class App:
             "ghost": ghost, "cameras": cameras, "rooms": rooms, "can_join": bool(self.house and self.house.make),
             "things": things, "furniture": sorted(set(furniture)), "lines": lines,
             "problem": next(filter(None, [*problems, self.voice.problem if self.voice else None]), None), **api.summary(self),
+            "call": self.assistant.calls.status() if self.assistant.calls else None, "gaming": bool(self.assistant.gaming and self.assistant.gaming.on),
             "voice": ears and {"level": round(float(ears.level), 2), "heard": ears.last_heard, "addressed": False},
         }
 
@@ -475,6 +482,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(control.spotify_back(self.app, first), "text/html; charset=utf-8")
         if path == "/stream":
             return self._stream(self.app.feed(first.get("camera"), first.get("room")))
+        if path == "/call.jpg":
+            return self._call_pictures()
         if path == "/view":
             feed = self.app.feed(first.get("camera"))
             jpeg = feed.tile() if feed.watcher else None
@@ -509,6 +518,18 @@ class _Handler(BaseHTTPRequestHandler):
             key, jpeg = feed.next(key)
             self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg) + jpeg + b"\r\n")
             time.sleep(max(0.0, 1 / MAX_FPS - (time.time() - started)))
+
+    def _call_pictures(self):
+        """What the friend's camera sees, for as long as the call lasts."""
+        calls = self.app.assistant.calls
+        number, jpeg = calls.next_picture(0) if calls else (0, None)
+        if jpeg is None:
+            return self._error(404, "There are no pictures.")
+        self._headers(200, "multipart/x-mixed-replace; boundary=frame", extra=[("Connection", "close")])
+        self.close_connection = True
+        while jpeg:
+            self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg) + jpeg + b"\r\n")
+            number, jpeg = calls.next_picture(number)
 
     # -- POST --------------------------------------------------------------------------------------
 

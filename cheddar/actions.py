@@ -26,10 +26,10 @@ WAYS = {
 KINDS = {
     "open": ("what", "on"), "close": ("what", "on"), "switch": ("what", "on"), "visit": ("what", "on"), "search": ("what", "on"),
     "youtube": ("what", "on"), "music": ("what", "kind", "device", "on"), "media": ("way", "on"), "volume": ("way", "level", "on"), "power": ("way", "on"),
-    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "minimise": ("on",), "screenshot": ("on",),
+    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "say": ("what", "on"), "minimise": ("on",), "screenshot": ("on",),
     "playing": (), "health": ("on",), "everything off": (),
 }
-NEEDS_WHAT = {"open", "close", "switch", "visit", "search", "input", "show"}
+NEEDS_WHAT = {"open", "close", "switch", "visit", "search", "input", "show", "say"}
 MUSIC = ("", "playlist", "song", "artist", "album", "liked")
 FOR_FRIENDS = {"open", "visit", "media", "volume", "show", "youtube"}   # what "play and open things" lets another Cheddar do here
 REMEMBER_LAST = 3 * 3600
@@ -304,6 +304,7 @@ class Hands:
         self.last, self.last_at = None, 0.0     # where something was played last: "it" in "turn it up"
         self._counting = None, 0.0              # the place that is about to turn off, and until when that can be stopped
         self._name, self._battery = "", None
+        self.playing_since, self.paused = 0.0, False
         self._locks, self._asking = defaultdict(threading.RLock), threading.local()     # one thing at a time in each place
 
     @property
@@ -379,7 +380,14 @@ class Hands:
             raise CheddarError("I don't know that computer any more.")
         with self._locks[on or "here"]:
             self._asking.trusted = trusted
-            return getattr(self, "_" + action["do"].replace(" ", "_"))(on, action)
+            said = getattr(self, "_" + action["do"].replace(" ", "_"))(on, action)
+        way = action.get("way")
+        if action["do"] in ("youtube", "music") or action["do"] == "media" and way == "play":
+            self.playing_since, self.paused = time.time(), False
+        elif action["do"] == "media" and way in ("pause", "stop") or action["do"] == "everything off":
+            self.paused = way == "pause"
+            self.playing_since = self.playing_since if self.paused else 0.0
+        return said
 
     def do_all(self, actions, trusted=True):
         """Do them in order, as far as it goes. Returns what to say."""
@@ -652,6 +660,10 @@ class Hands:
         if on in (None, "here"):
             return action["what"]
         return self._there(on, action)
+
+    def _say(self, on, action):
+        """Out loud, at another Cheddar. Here it is `friends` that says it."""
+        return action["what"] if on in (None, "here", "tv") else self._there(on, action)
 
     def _minimise(self, on, action):
         if on not in (None, "here"):

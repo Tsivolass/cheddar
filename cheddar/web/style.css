@@ -229,6 +229,7 @@ input.wide { flex: 1; min-width: 200px; }
 .row.tight { margin-top: 0; }
 .remote { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .remote button { padding: 10px 4px; min-height: 50px; }
+.row + .lines, .hint + .lines { margin-top: 10px; }
 .lines .lamp { flex-wrap: wrap; }
 .lines .lamp > div:first-child { min-width: 150px; }
 .lines .lamp > .row { flex: 0 1 auto; }
@@ -253,3 +254,9 @@ input.wide { flex: 1; min-width: 200px; }
 @media (prefers-reduced-motion: reduce) { #level i { transition: none; } }
 
 .notes { white-space: pre-line; }
+
+/* A call */
+#call { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--cheddar); border-radius: 10px; padding: 14px 18px; margin-bottom: 14px; scroll-margin-top: 12px; }
+#call-now { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#call-picture { display: block; width: 100%; max-height: 62vh; object-fit: contain; background: #000; border-radius: 8px; margin-top: 10px; }
+button.go { background: var(--cheddar); border-color: var(--cheddar); color: #24262a; }

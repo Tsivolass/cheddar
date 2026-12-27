@@ -4,6 +4,7 @@ let settings = null;
 const SHARES = [
   ["home", "Who is home", (name) => `${name} can ask how many people are in view, the names of the people I know, and when someone was last seen.`],
   ["things", "Where things are", (name) => `${name} can ask where a thing is by naming it. Things you marked as private are never told.`],
+  ["calls", "Call you, and speak out loud here", (name) => `${name} can call this Cheddar, with voice or video, and send you a message that I say out loud. They hear and see nothing until you answer. At night only the message is kept.`],
   ["training", "What things look like", (name) => `${name}'s Cheddar gets the names you taught yours, and for each picture only the part inside the box you drew, never the room. Faces in it are hidden, and private things are left out.`],
   ["control", "Play and open things here", (name) => `${name} can open programs and well-known sites on this computer, play videos and music, change the volume and show a message. Never your files. I say it out loud here each time.`],
   ["power", "Turn this computer off and on", (name) => `${name} can also lock it, put it to sleep, restart it, turn it off, wake it, and close programs. Whoever sits here has 15 seconds to stop it.`],
@@ -81,6 +82,7 @@ function show() {
     setText($("claude-now"), claude.key ? `I use the key that ends in ${claude.key}. ${spent}` : claude.ready ? `I use the login of this computer. ${spent}` : "No key yet.");
   }
   $("guard").checked = settings.guard;
+  showManner();
   showAlerts();
 
   $("friends-on").checked = friends.on;
@@ -219,6 +221,40 @@ $("alerts-here").onclick = async () => {
     setText($("alerts-result"), error.name === "AbortError" ? "This browser couldn't reach its message service. Is it online?" : error.message);
   }
   reload();
+};
+
+// ---- how it sounds and behaves, and the calendar ------------------------------------------------
+
+const STYLES = { butler: "Polite, like a butler", friendly: "Friendly, like a good friend", dry: "Dry humour", cheeky: "Cheeky" };
+function showManner() {
+  const m = settings.manner, calendar = m.calendar;
+  keyed($("style"), m.styles, (s) => s, (s) => el("option", { value: s }, STYLES[s] || s));
+  keyed($("sound"), [...Array(10).keys()], (n) => n, (n) => el("option", { value: n }, `Voice ${n + 1}`));
+  $("style").value = m.style;
+  $("sound").value = m.voice;
+  $("language").value = m.language;
+  $("greek").hidden = m.language !== "el";
+  $("gestures").checked = m.gestures;
+  $("gaming").checked = m.gaming;
+  setText($("gaming-now"), m.playing ? "Gaming mode is on right now." : "");
+  $("calendar").hidden = !calendar;
+  if (!calendar) return;
+  setText($("calendar-now"), calendar.on ? calendar.problem || "Connected. I look at it every fifteen minutes." : "Not connected.");
+  $("calendar-off").hidden = !calendar.on;
+  if (document.activeElement !== $("travel")) $("travel").value = calendar.travel;
+}
+$("style").onchange = () => change("/api/manner", { style: $("style").value });
+$("sound").onchange = () => change("/api/manner", { voice: Number($("sound").value) });
+$("language").onchange = () => change("/api/manner", { language: $("language").value });
+$("gestures").onchange = () => change("/api/manner", { gestures: $("gestures").checked });
+$("gaming").onchange = () => change("/api/manner", { gaming: $("gaming").checked });
+$("travel").onchange = () => change("/api/calendar/travel", { minutes: Math.round(Number($("travel").value)) });
+$("calendar-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (await change("/api/calendar", { address: $("calendar-address").value.trim() })) $("calendar-address").value = "";
+};
+$("calendar-off").onclick = async () => {
+  if (await confirmFirst("Disconnect the calendar?", "I forget its address. The calendar itself stays as it is.", "Disconnect", () => call("/api/calendar", { address: "" }))) reload();
 };
 
 // ---- cameras ---------------------------------------------------------------------------

@@ -2,6 +2,20 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.3
+- Call a friend: "hey Cheddar, call Fame", or "video call Fame". They say "answer" or "decline". You both need this version, and each of you allows it for the other: Settings, Friends, "Call you, and speak out loud here".
+- Spoken messages: "tell Fame dinner is ready".
+- "What changed while I was out?", with pictures of before and after.
+- Tells you when you leave without what you always take.
+- Remembers what you tell it: "I'm allergic to nuts", "Maria's birthday is May 3".
+- Calendar: connect yours in Settings. It says when it's time to go.
+- Kitchen: a shopping list, a look in the fridge, and "what can I cook?".
+- Hand signs: an open palm pauses music, thumbs up means yes, thumbs down no.
+- Gaming mode: starts with a game, uses less of the graphics card and keeps quiet.
+- Greek: say "speak Greek". English still works then.
+- Suggests a rule when it sees you do the same thing every day.
+- Another voice and character, in Settings under "How I am".
+
 ## 3.1.2
 - Enter your Claude API key on the Settings page, under Claude. No Windows menus needed.
 

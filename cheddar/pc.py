@@ -540,6 +540,24 @@ def _windows():
     return found
 
 
+def in_front():
+    """(path of the program in front, does something fill the whole screen?) on Windows, elsewhere None."""
+    if not WINDOWS:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    kernel32.OpenProcess.restype, user32.GetForegroundWindow.restype = wintypes.HANDLE, wintypes.HWND
+    owner, path, size, state = wintypes.DWORD(), ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024), ctypes.c_int(0)
+    user32.GetWindowThreadProcessId(wintypes.HWND(user32.GetForegroundWindow()), ctypes.byref(owner))
+    process = kernel32.OpenProcess(0x1000, False, owner.value)
+    if process:
+        kernel32.QueryFullProcessImageNameW(wintypes.HANDLE(process), 0, path, ctypes.byref(size))
+        kernel32.CloseHandle(wintypes.HANDLE(process))
+    ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+    return path.value, state.value == 3         # 3: a program draws straight to the screen, as games do
+
+
 # -- games ------------------------------------------------------------------------------------------------------------
 
 

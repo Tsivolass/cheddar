@@ -17,7 +17,7 @@ import time
 
 import numpy as np
 
-from . import CheddarError, models
+from . import CheddarError, greek, models
 from .commands import Voice
 
 RATE = 16000
@@ -118,14 +118,37 @@ class Ears:
             self.vad.reset()
             self._forget()
 
+    language = staticmethod(lambda: "en")       # set by the program; "el" if Greek is expected as well
+
     def transcribe(self, samples):
+        heard = self._hear(samples)
+        if self.language() != "el":
+            return heard.text.strip()
+        return self._greek(samples, heard)
+
+    def _hear(self, samples, hint="Hey Cheddar"):
         # A little silence either side stops the first word being clipped.
         pad = np.zeros(RATE // 5, np.float32)
         samples = samples * (0.5 / max(0.001, float(np.abs(samples).max(initial=0))))
-        stream = self.asr.create_stream(hotwords="Hey Cheddar")
+        stream = self.asr.create_stream(hotwords=hint) if hint else self.asr.create_stream()
         stream.accept_waveform(RATE, np.concatenate([pad, samples, pad]))
         self.asr.decode_stream(stream)
-        return stream.result.text.strip()
+        return stream.result
+
+    def _greek(self, samples, heard):
+        """The first words decide which language it hears, so after "hey Cheddar" it takes Greek for nonsense. The rest gets a try of its own."""
+        words, before = heard.text.strip(), after_wake(heard.text)
+        rest = before if before is not None else greek.after_wake(words)
+        if not rest:
+            return words if rest is None else "Hey Cheddar"
+        skip, starts = len(words.split()) - len(rest.split()), [t for piece, t in zip(heard.tokens, heard.timestamps) if piece[:1] in (" ", "\u2581")]
+        if heard.tokens and heard.tokens[0][:1] not in (" ", "\u2581"):
+            starts.insert(0, heard.timestamps[0])
+        if not 0 < skip < len(starts):
+            return f"Hey Cheddar, {rest}"
+        # The first letters of a word come a little before the moment it is written at.
+        again = self._hear(samples[max(0, int((starts[skip] - 0.2 - 0.12) * RATE)):], hint="").text.strip()
+        return f"Hey Cheddar, {again if greek.is_greek(again) or greek.command(again) else rest}"
 
     def voiceprint(self, samples):
         """A unit vector for the speaker, or None if there was too little speech."""
@@ -147,9 +170,11 @@ def identify(vector, people):
 
 
 class Mouth:
-    """Text to speech. `voice` is 0 to 9."""
+    """Text to speech. `voice` is 0 to 9, or None for the one that was chosen."""
 
-    def __init__(self, voice=0):
+    choice = staticmethod(lambda: 0)            # set by the program
+
+    def __init__(self, voice=None):
         import sherpa_onnx as s
         files = models.fetch("mouth")
         self._config = s.GenerationConfig
@@ -164,8 +189,8 @@ class Mouth:
     def say(self, text):
         """(samples, rate)"""
         config = self._config()
-        config.sid, config.speed, config.num_steps = self.voice, 1.05, 5
-        config.extra["lang"] = "en"
+        config.sid, config.speed, config.num_steps = self.choice() if self.voice is None else self.voice, 1.05, 5
+        config.extra["lang"] = "el" if greek.is_greek(text) else "en"
         return np.array(self.tts.generate(text, config).samples, np.float32), self.rate
 
 
@@ -202,6 +227,11 @@ class Conversation:
         if not sentence:
             return None
         command = after_wake(sentence)
+        calls = self.assistant.calls
+        if command is None and calls and calls.expects(sentence):
+            command = sentence      # it rings, and somebody said answer
+        if calls and calls.call and re.search(r"\bhey ched+[ae]r\b", sentence, re.I):     # on a call it can come right after what was said to the friend
+            command = re.split(r"\bhey ched+[ae]r\b\W*", sentence, flags=re.I)[-1]
         if command is None:
             if started > self.listening_until:
                 self.last_heard = "" if self.assistant.store.ghost else sentence
@@ -211,7 +241,7 @@ class Conversation:
         self.listening_until, self.last_heard, self.pressed = 0.0, "", False
         if not re.search(r"\w", command):
             self.log("(heard: hey Cheddar)")
-            self._say_and_listen("Yes?", True)
+            self._say_and_listen(self.assistant.in_my_language("Yes?"), True)
             return None
         vector = self.ears.voiceprint(samples)
         voice = Voice(vector, *identify(vector, self.assistant.store.people()), pressed=pressed)
@@ -223,7 +253,7 @@ class Conversation:
         return reply
 
     def _say_and_listen(self, text, expect_answer):
-        left = self.speak(text) or 0.0
+        left = text and self.speak(text) or 0.0
         if expect_answer:
             self.listening_until = time.time() + left + FOLLOW_UP
 
@@ -325,7 +355,7 @@ class Microphone:
     def __init__(self, wanted=None):
         self.device = find_device("input", wanted)
         self.name, self.rate = self.device["name"], int(self.device["default_samplerate"])
-        self.blocks = queue.Queue(maxsize=300)
+        self.blocks = queue.Queue(maxsize=750)
         self.muted = False
         self.stream = None
 
@@ -340,7 +370,7 @@ class Microphone:
         wasapi = "WASAPI" in sd.query_hostapis(device["hostapi"])["name"]
         rate = int(device["default_samplerate"])
         stream = sd.InputStream(
-            device=device["index"], channels=channels, samplerate=rate, dtype="float32", blocksize=rate // 10,
+            device=device["index"], channels=channels, samplerate=rate, dtype="float32", blocksize=rate // 25,
             callback=self._callback, extra_settings=sd.WasapiSettings(auto_convert=True) if wasapi else None)
         try:
             stream.start()
@@ -417,6 +447,8 @@ class LocalVoice(threading.Thread):
         self.output = threading.Lock()
         self.talk = Conversation(assistant, ears, self.speak, log)
         self.stopping = threading.Event()
+        self.call = self.aside = None       # while on a call: what takes the friend's voice out of the sound and sends it on, and what plays mine
+        self.heard = queue.Queue(maxsize=750)
 
     @property
     def level(self):
@@ -433,19 +465,40 @@ class LocalVoice(threading.Thread):
         """Say something and wait for it to finish, with the microphone closed meanwhile."""
         if self.quiet or self.mouth is None:
             return
+        self.play(*self.mouth.say(text))
+
+    def on_call(self, passes, aside=None):
+        """`passes(sound)` gets everything from the microphone at once and returns what I should listen to. `aside(samples, rate)`
+        plays something along with the friend's voice. None: no call any more."""
+        self.call, self.aside = passes, aside
+
+    def _flush(self):
+        self.mic.flush()
+        while not self.heard.empty():
+            try:
+                self.heard.get_nowait()
+            except queue.Empty:
+                break
+
+    def play(self, samples, rate, listening=False):
+        """Play some sound and wait for it to finish, with the microphone closed meanwhile, except on a call or if `listening`."""
+        aside = self.aside
+        if aside:
+            return aside(samples, rate)
         with self.output:
-            samples, rate = self.mouth.say(text)
-            self.mic.muted = True
+            self.mic.muted = not listening
             try:
                 sd = _sounddevice()
                 sd.play(samples, rate)
                 sd.wait()
-                time.sleep(0.25)  # let the room's echo die down
+                if not listening:
+                    time.sleep(0.25)  # let the room's echo die down
             except Exception as error:
                 self.log(f"(I couldn't use the speaker: {error})")
             finally:
-                self.mic.flush()
-                self.ears.reset()
+                if not listening:
+                    self._flush()
+                    self.ears.reset()
                 self.mic.muted = False
 
     def stop(self):
@@ -459,6 +512,9 @@ class LocalVoice(threading.Thread):
         super().start()
 
     def run(self):
+        """Two threads: working out what was said takes a moment, and on a call the sound can't wait for that."""
+        listener = threading.Thread(target=self._listen, name="listening", daemon=True)
+        listener.start()
         try:
             while not self.stopping.is_set():
                 block = self.mic.read()
@@ -467,13 +523,32 @@ class LocalVoice(threading.Thread):
                         self.log("(The microphone stopped. Restart me when it's plugged in again.)")
                         return
                     continue
+                passes = self.call
                 try:
-                    for sentence in self.ears.feed(block):
-                        self.talk.hear(sentence)
-                except Exception as error:  # never let one bad sentence make Cheddar deaf
-                    print(f"(voice problem: {type(error).__name__}: {error})", file=sys.stderr)
-                if self.talk.quit:
-                    self.on_quit()
-                    return
+                    block = passes(block) if passes else block
+                    self.heard.put_nowait(block)
+                except queue.Full:
+                    pass
+                except Exception as error:
+                    print(f"(call problem: {type(error).__name__}: {error})", file=sys.stderr)
         finally:
+            self.stopping.set()
             self.mic.__exit__()
+            if listener is not threading.current_thread():
+                listener.join(timeout=5)
+
+    def _listen(self):
+        while not self.stopping.is_set():
+            try:
+                block = self.heard.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                for sentence in self.ears.feed(block):
+                    self.talk.hear(sentence)
+            except Exception as error:  # never let one bad sentence make Cheddar deaf
+                print(f"(voice problem: {type(error).__name__}: {error})", file=sys.stderr)
+            if self.talk.quit:
+                self.stopping.set()
+                self.on_quit()
+                return

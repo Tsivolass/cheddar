@@ -161,7 +161,12 @@ Start with "hey Cheddar", or type without it.
 | Correcting | "that's not a bottle, it's a lighter", "that's not a necklace", "rename blue mug to Tsiv's mug", "Tsiv's mod is a vape" |
 | Asking | "what's this?", "what does this say?" (reads a label, using Claude), "is anyone here", "status", or any general question |
 | Who was here | "remember my face", "who was here today", "is Maria here", "guard mode on" |
-| A friend's home | "is Fame home", "is my drill at Fame's" |
+| A friend's home | "is Fame home", "is my drill at Fame's", "call Fame", "video call Fame", "tell Fame dinner is ready" |
+| Being out | "what changed while I was out", "I always take my keys and my wallet", "do I have everything" |
+| About you | "remember that I'm allergic to nuts", "Maria's birthday is May 3", "what do you know about me" |
+| Your day | "what do I have tomorrow", "add dentist to my calendar tomorrow at 5", "what's next" |
+| Kitchen | "add milk to the shopping list", "we're out of eggs", "what's in the fridge", "what can I cook" |
+| How it is | "gaming mode", "be more cheeky", "use another voice", "speak Greek" |
 | Doing | "open Unity", "play my chill playlist on Spotify", "turn off the lights", "wake me up at 7". [More](docs/control.md) |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
 | People | "this is Maria, she's trusted", "Maria is bypass" (by voice, see below) |
@@ -190,10 +195,45 @@ angles, including a little from the left and the right. For someone else, say "r
 * If something disappears while somebody was right next to it, it says they *probably* took it. That is a guess, and it says so.
 * Like voices, this is a convenience and not a lock: a photo of you could pass. A face never gives anyone permissions.
 
+### Hand signs
+
+Hold a hand up to a camera for a moment. An open palm pauses the music and stops an alarm. Thumbs up means yes and answers a call, thumbs down means
+no. Cheddar only looks for hands while one of these could mean something, and keeps nothing of it. The switch is in Settings, under **How I am**.
+
+### Before you leave
+
+Tell it "I always take my keys and my wallet". It also learns by itself what you usually take. If one of them is still in view when you say "I'm
+leaving", or when a camera in a hall or by a door sees you, it says so. If you are gone already, it goes to your phone, if alerts are on.
+
+### Habits
+
+When you ask for the same thing around the same time on four days in two weeks, it asks once whether it should do that by itself. It never does
+so without your yes.
+
+### Calendar
+
+In Settings, under **Calendar**, paste the secret address of your Google, iCloud or Outlook calendar; the page says where to find it. Cheddar
+only reads it. What you add by voice stays in Cheddar and doesn't appear in your real calendar.
+
+### Kitchen
+
+The shopping list is on the **Control** page, so you have it on your phone in the shop. For the fridge, take a photo with the door open, or
+say "look in the fridge" with a camera that sees it. Claude says what is in it, so that needs a key.
+
+### While you play
+
+When a game starts, Cheddar uses much less of the graphics card and doesn't talk over it. Calls, alarms and timers still come through. It
+knows a game by its folder (Steam, Epic and so on) or by it filling the screen. If it misses one, say "gaming mode".
+
+### Greek
+
+Say "speak Greek", or choose it in Settings. "Hey Cheddar" stays the same, and after it you can use Greek or English. With synthetic voices it
+understood about 39 of 42 common commands by itself; for the rest it asks Claude, if you have entered a key. The pages stay in English.
+
 ### Two homes
 
-Two people who each run Cheddar can let them answer each other: who is home, and where a thing is. They can also learn from
-each other what things look like. Each person chooses what to share, and everything starts switched off. It uses Tailscale, a free private network, so nothing is opened to the internet.
+Two people who each run Cheddar can call each other with voice and video, and send messages that are said out loud. Their Cheddars can also
+answer each other's questions (who is home, where a thing is) and learn from each other what things look like. Each person chooses what to share, and everything starts switched off. It uses Tailscale, a free private network, so nothing is opened to the internet.
 [How to set it up](docs/two-houses.md).
 
 ### From your phone
@@ -212,6 +252,12 @@ scan the code. The phone can then show the page, be a camera, listen, and get al
   to the terminal.)
 * Pictures go to Claude when you ask something that needs one, and small cut-outs when it isn't sure what a thing is (at most 20 a day, faces
   hidden; 0 in Settings switches it off). `--no-cloud-pictures` forbids both.
+* What you told it about yourself goes along with general questions to Claude, and so do your next two weeks from the calendar and the shopping
+  list. Never to a friend's Cheddar. **Memory**, **About you** shows it and forgets it.
+* A photo of the fridge goes to Claude and is not kept.
+* A call goes from one Cheddar to the other through Tailscale, which encrypts it. It is never recorded, and nobody sees or hears anything before
+  somebody answers. Your camera is only shown in a video call, or when you say "camera on".
+* Your calendar's address is a secret, so backups leave it out, like the key for Claude.
 * What you ask to play goes to YouTube or Spotify, as if you had typed it there. The weather comes from open-meteo.com, which gets the town you
   set and nothing else. The TV and the lights are reached inside your own network.
 * Alerts, if you switch them on, go to your phone through its browser's message service (Google, Apple, Mozilla or Microsoft), encrypted so
@@ -249,7 +295,9 @@ often, and relatives were not tested. The settings for hearing its name were cho
 * It sees the surface of things. It can't see into drawers, and it can't tell two identical chargers apart.
 * Small or half-covered things are missed, or called something similar. Teaching them helps a lot.
 * It doesn't listen while it talks, so wait for it to finish.
-* English only.
+* English and Greek only, and Greek less well.
+* On a call it takes the friend's voice out of what your microphone hears. With loud speakers close to the microphone a little may be left; headphones
+  solve that.
 * It can't follow a thing from room to room unless you have taught it; an untaught cup in the kitchen is simply another cup.
 
 ### Not tested yet
@@ -260,7 +308,11 @@ models are tried too. **Not** tested:
 
 * a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
 * faces of people who move about in a real room: the face numbers come from published photos
-* Tailscale, or two real homes: the link and the training were tested between two copies on one computer
+* Tailscale, or two real homes: the link, calls and the training were tested between two copies on one computer. For calls, a pretend sound card
+  with an echo stood in for a room
+* Greek spoken by real people
+* hand signs on a real camera (photos were used), and gaming mode with real games
+* a real Google, iCloud or Outlook calendar: files in the same format stood in for them
 * a real phone as a camera, and alerts arriving on one: a Chromium browser with a pretend camera stood in for it, and the messages were
   checked against the example in the standard
 * one room seen by several real cameras. How alike a thing looks from two sides was measured on photos
@@ -304,6 +356,9 @@ passed there, GitHub builds the installer and publishes it, and every Cheddar fi
 | `voice.py` | Wake phrase, speech, who is speaking |
 | `server.py`, `api.py`, `control.py`, `web/` | The web pages |
 | `link.py`, `friends.py`, `training.py` | Talking to a friend's Cheddar, what it is told, and learning from it |
+| `calls.py`, `sound.py` | Calls and spoken messages between friends, and taking the echo out |
+| `daily.py`, `changes.py`, `habits.py`, `agenda.py`, `everyday.py` | What changed, leaving, habits, about you, calendar, kitchen, and their part of the pages |
+| `gestures.py`, `gaming.py`, `greek.py` | Hand signs, gaming mode, Greek |
 | `phones.py`, `alerts.py` | The page's private address for phones, and messages to them |
 | `update.py`, `keeper.py` | New versions: finding, installing, going back. The keeper is the process that starts Cheddar again |
 | `windows/` | `Cheddar.exe`, the installer, and how both are tried |
@@ -316,4 +371,4 @@ After changing the detector's words, run `tools/make_words.py`. `CHEDDAR_BUILD_S
 
 Cheddar is Apache-2.0. The models it downloads have their own: D-FINE is Apache-2.0 in its original repository (the converted copy
 doesn't state one), SigLIP 2 Apache-2.0, Parakeet Ultra by Moondream (hears English), made from NVIDIA's Parakeet TDT 0.6b v3, both CC BY 4.0, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0,
-YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0.
+YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0, MediaPipe's palm and hand models Apache-2.0.

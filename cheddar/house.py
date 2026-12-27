@@ -491,6 +491,8 @@ class House:
         if count and self.faces and (self.watchers or self.make):
             self.store.set_state("faces_to_hide", True)
             self._hide_faces()
+        if count:
+            self.store.drop_scenes()
         return count
 
     def _hide_faces(self):

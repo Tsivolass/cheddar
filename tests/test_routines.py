@@ -436,7 +436,13 @@ def test_every_example_in_the_guide_is_understood(world, monkeypatch):
     from pathlib import Path
 
     from cheddar import music
+    from cheddar.gaming import Gaming
     monkeypatch.setattr(music, "find_videos", lambda words: [("aaaaaaaaaaa", "A video", "Somebody")])
+    fame = {"id": "f1", "name": "Fame", "called": "Fame's pc"}
+    called, told = [], []
+    world.assistant.gaming = Gaming(world.assistant.store)
+    world.assistant.friends = Some(on=True, link=Some(friends=lambda: [fame]), command=lambda friend, order: told.append(order) or "Said.")
+    world.assistant.calls = Some(handle=lambda t, voice: None, start=lambda friend, video: called.append(video) or "Calling Fame.")
     monkeypatch.setattr(world.assistant, "_ask_claude", lambda said, voice: pytest.fail(f"not understood: {said}"))
     monkeypatch.setattr(world.assistant.hands, "places", lambda: {"here": ["main pc", "computer"], "a1": ["laptop"], "tv": ["tv"]})
     monkeypatch.setattr(world.r.weather, "words", lambda *a: "Sunny.")
@@ -447,3 +453,4 @@ def test_every_example_in_the_guide_is_understood(world, monkeypatch):
         if not words.startswith("my city"):  # that asks the internet
             world.assistant.pending = None
             assert world.say(words), words
+    assert called == [False, True] and told == [{"do": "say", "what": "Dinner is ready."}]
