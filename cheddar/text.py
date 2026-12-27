@@ -6,6 +6,7 @@ can say "the closest thing is..." instead of giving a confident wrong answer.
 """
 
 import re
+import unicodedata
 import time
 from datetime import datetime
 
@@ -168,6 +169,12 @@ def match_strength(query, candidate):
     if best == NONE and q and c and q.split()[-1] == c.split()[-1]:
         return WEAK
     return best
+
+
+def bare(words):
+    """Lower case, without accents, and with one kind of Greek s: what is left when people write and hear things differently."""
+    plain = "".join(c for c in unicodedata.normalize("NFD", words.lower()) if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[^\w ]", " ", plain.replace("ς", "σ"))).strip()
 
 
 def same_exact(a, b):

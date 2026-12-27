@@ -5,13 +5,14 @@ goes to Claude. An answer is short, and only a guess says that it is one ("I thi
 """
 
 import datetime
+import difflib
 import re
 import threading
 import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import CheddarError, __version__, actions, inventory, pc, text, when
+from . import CheddarError, __version__, actions, calls, inventory, pc, text, when
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
 from .text import STRONG
@@ -65,10 +66,11 @@ class Reply:
     text: str
     snapshot: str = None   # file name of a picture that backs the answer up
     quit: bool = False
+    silent: bool = False   # to read, not to hear
 
     @property
     def spoken(self):
-        return self.text.split("\n", 1)[0]
+        return "" if self.silent else self.text.split("\n", 1)[0]
 
 
 @dataclass
@@ -150,6 +152,7 @@ class Assistant:
         self.on_forget = []  # called when something is deleted
         self.routines = None # set by the program: timers, reminders and rules
         self.updates = None  # set by the program: new versions of me
+        self.calls = None    # set by the program: calls with friends
         self.hands = None    # set by the program: what does things, such as opening programs
         self.announce = lambda words: None  # says something that nobody asked for just now
         self._talking = threading.local()  # .stranger: is the voice of this thread's sentence unknown?
@@ -188,6 +191,9 @@ class Assistant:
         t = normalise(said or "")
         if not t:
             return Reply("I didn't catch that.")
+        said_on_call = self.calls and self.calls.handle(t, voice)
+        if said_on_call:
+            return Reply(said_on_call, silent=said_on_call == calls.ON_THE_LINE)
         rang = self.routines and self.routines.heard()
         if rang and re.fullmatch(r"(?:okay|ok|stop|enough|cancel|quiet|silence|shut up|thanks|thank you|i(?:'m| am) (?:up|awake)|yes|got it|turn (?:it|the alarm|the timer) off|turn off the (?:alarm|timer)|stop (?:it|the (?:alarm|timer)))", t):
             return Reply("Okay.")
@@ -773,6 +779,44 @@ class Assistant:
            r"did i leave (?P<thing>.+?) (?:at|with) (?P<name>[^\W\d]+?)(?:'s?(?: (?:place|house|home))?)?")
     def _friend_thing(self, voice, thing, name):
         return self._ask_friend(voice, name, {"ask": "thing", "name": text.strip_article(thing)[:60]})
+
+    # -- calls and messages -------------------------------------------------------------------------------------
+
+    def _friend(self, name):
+        """The friend that somebody means, or None. Names are often misheard, and calling the wrong one of two friends does no harm."""
+        name = re.sub(r"'s?$", "", text.strip_article(name.strip()))
+        rows = self.friends.link.friends() if self.friends else []
+        found = next((f for f in rows if text.same_exact(f["name"], name)), None) or next((f for f in rows if text.same_exact(f["called"], name)), None)
+        if found or len(name.split()) > 2:
+            return found
+        close = difflib.get_close_matches(text.bare(name), [text.bare(f["name"]) for f in rows], 1, 0.7)
+        return next((f for f in rows if close and text.bare(f["name"]) == close[0]), None)
+
+    @route(r"(?:(?P<a>video|face ?time)[ -]?(?:call|chat(?: with)?)?|call|phone|ring|dial)(?: up)? (?P<name>[^\d]+?)(?P<b> (?:on|with|by) (?:video|camera|the camera))?",
+           r"(?:start|make|begin|place|have) an? (?P<a>video )?(?:voice )?(?:call|chat) (?:with|to) (?P<name>[^\d]+?)(?P<b> (?:on|with) (?:video|camera))?")
+    def _call_friend(self, voice, name, a=None, b=None):
+        friend = self._friend(name)
+        if not friend or not self.calls:
+            return None
+        self._known_voice(voice, "call your friends")
+        if not self.friends.on:
+            return "The link to your friends is switched off. You can switch it on in Settings."
+        return self.calls.start(friend, bool(a or b))
+
+    @route(r"(?:answer|decline)(?: (?:it|the call))?|hang up|end the call")
+    def _no_call(self, voice):
+        return "Nobody is calling." if self.calls else None
+
+    @route(r"(?:tell|say to) (?P<name>[^\W\d]+(?:'s (?:pc|computer|laptop))?) (?:that )?(?P<words>.+)", r"(?:say|announce) (?P<words>.+) (?:to|at|on) (?P<name>[^\W\d]+(?:'s(?: \w+)?)?)")
+    def _tell_friend(self, voice, name, words):
+        friend = self._friend(name)
+        if not friend or not self.hands:
+            return None
+        self._known_voice(voice, "send messages")
+        if not self.friends.on:
+            return "The link to your friends is switched off. You can switch it on in Settings."
+        said = self.friends.command(friend["id"], {"do": "say", "what": text.capitalize(words[:200].rstrip(".")) + "."})
+        return f"Told {friend['name']}." if said.startswith("Said") else f"Told {friend['name']}. {said}"
 
     @route(r"(?:where|when) is (?P<name>[^\W\d]+)", r"(?:what|which) room is (?P<name>[^\W\d]+) in",
            r"(?:do you see|see|find|look for|(?:i'm |i am )?looking for) (?P<name>[^\W\d]+)", r"when was (?P<name>[^\W\d]+) last (?:here|home|in)", r"is (?P<name>[^\W\d]+) (?:here|home|in|around)",

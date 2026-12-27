@@ -2,8 +2,8 @@
 
 This listens apart from the web page, only on this computer's Tailscale address, and understands three questions:
 who is home, where is a thing, and are you there. Apart from those, one Cheddar can learn from another what things look
-like (`training` decides what that holds), and can ask it to do one action from the fixed list in `actions`, such as opening
-a program. Nothing is shared and nothing can be done until the owner switches it on for that friend.
+like (`training` decides what that holds), can ask it to do one action from the fixed list in `actions`, such as opening
+a program, and can call it (`calls`). Nothing is shared and nothing can be done until the owner switches it on for that friend.
 
 Tailscale already encrypts the traffic and proves which computer an address belongs to. On top of that every message
 is signed, so another computer on the same Tailscale network can neither ask nor answer:
@@ -60,8 +60,8 @@ MAX_LESSON = 1 << 20
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TAILNET6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 
-PAIR, ASK, LEARN, DO = "/link/pair", "/link/ask", "/link/learn", "/link/do"
-SWITCHES = ("home", "things", "training", "control", "power")
+PAIR, ASK, LEARN, DO, CALL = "/link/pair", "/link/ask", "/link/learn", "/link/do", "/link/call"
+SWITCHES = ("home", "things", "training", "control", "power", "calls")
 SHARED_BY = {"home": "home", "thing": "things", "training": "training"}  # question -> the switch that allows it
 
 NO_TAILSCALE = "Tailscale isn't running on this computer, so I can't reach your friends. I'll keep checking for it."
@@ -274,6 +274,87 @@ def _exchange(own, address, port, path, message):
             return reader.read().partition(b"\r\n\r\n")[2]
 
 
+def _dial(own, address, port, path, message):
+    """The same for a call: (the connection, which stays open, and the reply's body)."""
+    s = socket.create_connection((address, port), TIMEOUT, source_address=(own, 0))
+    try:
+        s.sendall(f"POST {path} HTTP/1.1\r\nHost: {address}:{port}\r\nContent-Length: {len(message)}\r\n\r\n".encode() + message)
+        reader, head, body = _Limited(s, time.monotonic() + TIMEOUT), b"", b""
+        while b"\r\n\r\n" not in head:          # one at a time: what follows the reply belongs to the call
+            letter = reader.read(1)
+            if not letter:
+                raise ConnectionError("hung up")
+            head += letter
+        length = re.search(rb"Content-Length: (\d{1,5})\r\n", head)
+        while length and len(body) < int(length[1]):
+            part = reader.read(int(length[1]) - len(body))
+            if not part:
+                raise ConnectionError("hung up")
+            body += part
+        return s, body
+    except BaseException:
+        s.close()
+        raise
+
+
+class Wire:
+    """A connection that stays open for a call. Every message is signed with a key made for this connection, and numbered, so that
+    nothing can be changed, repeated or put in between."""
+
+    MOST = {b"A": 64 << 10, b"V": 400 << 10, b"E": 2 << 10}     # sound, a picture, something that happened
+    SILENCE = 12        # seconds without anything at all before the other side counts as gone
+
+    def __init__(self, connection, key, calling):
+        self.connection, self.lock = connection, threading.Lock()
+        self.ours, self.theirs = (hmac.new(bytes.fromhex(key), way, hashlib.sha256).digest() for way in ((b"out", b"in") if calling else (b"in", b"out")))
+        self.sent = self.received = 0
+        connection.settimeout(self.SILENCE)
+        connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    @staticmethod
+    def _tag(key, number, kind, data):
+        return hmac.new(key, number.to_bytes(8, "big") + kind + data, hashlib.sha256).digest()[:16]
+
+    def send(self, kind, data):
+        with self.lock:
+            tag = self._tag(self.ours, self.sent, kind, data)
+            self.sent += 1
+            self.connection.sendall(kind + len(data).to_bytes(4, "big") + tag + data)
+
+    def _read(self, count):
+        out = bytearray()
+        while len(out) < count:
+            part = self.connection.recv(min(count - len(out), 64 << 10))
+            if not part:
+                raise ConnectionError("hung up")
+            out += part
+        return bytes(out)
+
+    def receive(self):
+        """(kind, data) of the next message. An OSError when there won't be another one."""
+        head = self._read(21)
+        kind, length = head[:1], int.from_bytes(head[1:5], "big")
+        if length > self.MOST.get(kind, -1):
+            raise ConnectionError("not something I know")
+        data = self._read(length)
+        if not hmac.compare_digest(head[5:], self._tag(self.theirs, self.received, kind, data)):
+            raise ConnectionError("not from my friend")
+        self.received += 1
+        return kind, data
+
+    def close(self):
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)      # wakes up whoever is reading from it
+        except OSError:
+            pass
+        self.connection.close()
+
+
+class _Stay(bytes):
+    """A reply after which the connection stays open. `then(connection)` takes over from there."""
+    then = None
+
+
 class _Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -307,6 +388,8 @@ class _Handler(BaseHTTPRequestHandler):
         if reply is None:
             return self.send_error()
         self._reply("200 OK", reply)
+        if isinstance(reply, _Stay):
+            reply.then(self.connection)
 
 
 class _Server(socketserver.ThreadingTCPServer):
@@ -386,6 +469,7 @@ class Link:
             raise ValueError("the link needs one address, not every address")
         self.state, self.answer, self.given, self.port, self.clock = state, answer, address, port, clock
         self.teach, self.obey, self.needs, self.about = teach, obey, needs, about
+        self.ring = None    # ring(friend, call) -> (status, None or what goes on with the Wire): somebody calls. Set by `calls`
         self._lock = threading.RLock()      # around every change to what is stored
         self._running = threading.Lock()    # around start and stop
         self._invites = {}                  # id -> (key, expires, the owner's name)
@@ -691,6 +775,33 @@ class Link:
             self._note_computer(friend_id, answer)
         return reply.get("status"), clean(answer.get("text"), 300)
 
+    def call(self, friend, call):
+        """Ring a friend's Cheddar, or add pictures to a call. Returns (status, Wire or None). Raises LinkError with a sentence."""
+        _, row = self._find(friend)
+        own, own_port = self._here()
+        message, signature = self._signed(CALL, self._me(), row["secret"], {"port": own_port, "nonce": secrets.token_hex(16), "call": call})
+        try:
+            connection, raw = _dial(own, row["address"], row["port"], CALL, message)
+        except OSError:
+            raise LinkError(f"{row['name']}'s Cheddar isn't answering. That computer may be off, or Tailscale may be off on one side.") from None
+        try:
+            reply = self._opened(raw, signature, row["secret"], row["name"])
+        except _Untrusted:
+            connection.close()
+            raise LinkError(f"{row['name']}'s Cheddar doesn't know calls yet. It may need to be updated, or they may have removed you as a friend.") from None
+        except LinkError:
+            connection.close()
+            raise
+        if reply.get("status") != "ringing":
+            connection.close()
+            return reply.get("status"), None
+        return "ringing", Wire(connection, self._call_key(row["secret"], signature, raw), calling=True)
+
+    @staticmethod
+    def _call_key(secret, signature, reply):
+        """Both sides know the signatures of the question and of its answer, and nobody else can make a key of them."""
+        return _sign(secret, "call", signature.encode() + reply.partition(b"\n")[0])
+
     def _note_computer(self, friend_id, answer):
         """Remember the name of that computer, and how to wake it."""
         from .pc import clean_mac
@@ -729,9 +840,16 @@ class Link:
 
     def _request(self, address, port, path, who, key, name, payload):
         """Send a signed request. Returns the reply, once its signature is checked."""
+        message, signature = self._signed(path, who, key, payload)
+        return self._opened(_exchange(self._here()[0], address, port, path, message), signature, key, name)
+
+    def _signed(self, path, who, key, payload):
+        """(message, signature)"""
         body = json.dumps({**payload, "at": self.clock()}).encode()
         signature = _sign(key, f"POST {path} {who}", body)
-        raw = _exchange(self._here()[0], address, port, path, f"{who} {signature}\n".encode() + body)
+        return f"{who} {signature}\n".encode() + body, signature
+
+    def _opened(self, raw, signature, key, name):
         reply_signature, _, reply_body = raw.partition(b"\n")
         reply = _verified(key, f"reply {signature}", reply_signature, reply_body)
         if reply is None:
@@ -749,7 +867,7 @@ class Link:
         """The reply to one request, or None to turn it away. Runs in the listener's threads."""
         if self._bad.full(address):
             return None
-        action = {PAIR: self._pair, ASK: self._answer, LEARN: self._teach, DO: self._do}.get(path)
+        action = {PAIR: self._pair, ASK: self._answer, LEARN: self._teach, DO: self._do, CALL: self._ring}.get(path)
         first, _, body = message.partition(b"\n")
         who, _, signature = first.partition(b" ")
         reply = None
@@ -853,6 +971,26 @@ class Link:
                 status = "error"
         self._log(friend["name"], asked, status)
         return reply({"status": status, "answer": answer})
+
+    def _ring(self, who, signature, body, address):
+        """A friend's Cheddar calls."""
+        friend, request, reply = self._open(CALL, self._asked, who, signature, body, address)
+        if request is None:
+            return reply
+        call = request.get("call")
+        if self.ring is None or not isinstance(call, dict) or not _is_token(call.get("id")) or call.get("kind") not in ("ring", "video"):
+            return reply({"status": "error"})
+        if friend["share"].get("calls") is not True:
+            self._log(friend["name"], {"ask": "do", "what": "call you"}, "not_shared")
+            return reply({"status": "not_shared"})
+        status, then = self.ring(self._public(who, friend), {"id": call["id"], "kind": call["kind"], "video": call.get("video") is True})
+        if call["kind"] == "ring":
+            self._log(friend["name"], {"ask": "do", "what": "call you"}, "answered" if then else status)
+        signed = reply({"status": status})
+        if then:
+            signed = _Stay(signed)
+            signed.then = lambda connection: then(Wire(connection, self._call_key(friend["secret"], signature.decode(), signed), calling=False))
+        return signed
 
     def _answer(self, who, signature, body, address):
         friend, request, reply = self._open(ASK, self._asked, who, signature, body, address)

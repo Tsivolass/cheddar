@@ -340,6 +340,11 @@ def run(args):
     assistant.hands, assistant.announce = Hands(store, friends=assistant.friends), announce
     assistant.friends.hands, assistant.friends.tell = assistant.hands, announce
     assistant.routines = Routines(assistant, Weather(store), announce, lambda message: alerts("rules", message))
+    from .calls import AWAKE, Calls
+    asleep = lambda: assistant.routines.quiet() and time.time() - assistant.routines.last_person > AWAKE
+    assistant.friends.asleep = asleep
+    assistant.calls = Calls(assistant.friends.link, house, lambda: app.local_voice, announce, lambda message: alerts("rules", message),
+                            lambda: not asleep(), lambda: app.show("call"), ghost=lambda: store.ghost)
     from .asking import SecondLook
     second_look = SecondLook(store, house, brain, lambda line: app.note(f"cheddar: {line}"))
     app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address, remember=remember, alerts=alerts)
@@ -395,6 +400,7 @@ def run(args):
         updates.stop()
         second_look.stop()
         assistant.routines.stop()
+        assistant.calls.stop()
         assistant.friends.stop()
         if house:
             house.stop()

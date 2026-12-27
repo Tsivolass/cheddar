@@ -22,7 +22,8 @@ class Friends:
         self.store, self.house = store, house
         self.link = link or Link(store, self.answer, teach=self.teach, obey=self.obey, needs=self.needs, about=self.about)
         self.hands = None   # what does things on this computer, set by the program
-        self.tell = lambda words: None   # says something here
+        self.tell = lambda words, quiet=False: None   # says something here, or only writes it down
+        self.asleep = lambda: False      # is it a bad moment to speak up?
         self.lessons = {}   # friend id: how learning from them is going, in words
         self._learning = threading.Lock()
         self._stopping = threading.Event()
@@ -165,12 +166,16 @@ class Friends:
         cleaned = actions.clean(action)
         if cleaned is None or "on" in cleaned or cleaned["do"] in ("light", "input", "music", "playing"):
             return None
-        return "control" if cleaned["do"] in actions.FOR_FRIENDS else "power"
+        return "calls" if cleaned["do"] == "say" else "control" if cleaned["do"] in actions.FOR_FRIENDS else "power"
 
     def obey(self, friend, action):
         if self.hands is None:
             raise CheddarError("That Cheddar can't control its computer.")
         action = actions.clean(action)
+        if action["do"] == "say":
+            asleep = self.asleep()
+            self.tell(f"{friend['name']} says: {action['what']}", quiet=asleep)
+            return "It's quiet time there, so I only wrote it down." if asleep else "Said it."
         if action["do"] == "visit" and not friend["own"] and not pc.well_known(action["what"]):
             raise CheddarError("That Cheddar only opens sites it knows for friends.")
         said = self.hands.do(action, trusted=friend["own"])

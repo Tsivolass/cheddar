@@ -202,11 +202,15 @@ class Conversation:
         if not sentence:
             return None
         command = after_wake(sentence)
+        if command is None and self.assistant.calls and self.assistant.calls.expects(sentence):
+            command = sentence      # it rings, and somebody said answer
         if command is None:
             if started > self.listening_until:
                 self.last_heard = "" if self.assistant.store.ghost else sentence
                 return None
             command = sentence
+        elif self.assistant.calls and self.assistant.calls.expects(command):
+            pass
         pressed = self.pressed and started <= self.listening_until
         self.listening_until, self.last_heard, self.pressed = 0.0, "", False
         if not re.search(r"\w", command):
@@ -223,7 +227,7 @@ class Conversation:
         return reply
 
     def _say_and_listen(self, text, expect_answer):
-        left = self.speak(text) or 0.0
+        left = text and self.speak(text) or 0.0
         if expect_answer:
             self.listening_until = time.time() + left + FOLLOW_UP
 
@@ -325,7 +329,7 @@ class Microphone:
     def __init__(self, wanted=None):
         self.device = find_device("input", wanted)
         self.name, self.rate = self.device["name"], int(self.device["default_samplerate"])
-        self.blocks = queue.Queue(maxsize=300)
+        self.blocks = queue.Queue(maxsize=750)
         self.muted = False
         self.stream = None
 
@@ -340,7 +344,7 @@ class Microphone:
         wasapi = "WASAPI" in sd.query_hostapis(device["hostapi"])["name"]
         rate = int(device["default_samplerate"])
         stream = sd.InputStream(
-            device=device["index"], channels=channels, samplerate=rate, dtype="float32", blocksize=rate // 10,
+            device=device["index"], channels=channels, samplerate=rate, dtype="float32", blocksize=rate // 25,
             callback=self._callback, extra_settings=sd.WasapiSettings(auto_convert=True) if wasapi else None)
         try:
             stream.start()
@@ -417,6 +421,8 @@ class LocalVoice(threading.Thread):
         self.output = threading.Lock()
         self.talk = Conversation(assistant, ears, self.speak, log)
         self.stopping = threading.Event()
+        self.call = None                    # while on a call, what takes the friend's voice out of the sound and sends it on
+        self.heard = queue.Queue(maxsize=750)
 
     @property
     def level(self):
@@ -433,8 +439,23 @@ class LocalVoice(threading.Thread):
         """Say something and wait for it to finish, with the microphone closed meanwhile."""
         if self.quiet or self.mouth is None:
             return
+        self.play(*self.mouth.say(text))
+
+    def on_call(self, passes):
+        """`passes(sound)` gets everything from the microphone at once and returns what I should listen to. None: no call any more."""
+        self.call = passes
+
+    def _flush(self):
+        self.mic.flush()
+        while not self.heard.empty():
+            try:
+                self.heard.get_nowait()
+            except queue.Empty:
+                break
+
+    def play(self, samples, rate):
+        """Play some sound and wait for it to finish, with the microphone closed meanwhile."""
         with self.output:
-            samples, rate = self.mouth.say(text)
             self.mic.muted = True
             try:
                 sd = _sounddevice()
@@ -444,7 +465,7 @@ class LocalVoice(threading.Thread):
             except Exception as error:
                 self.log(f"(I couldn't use the speaker: {error})")
             finally:
-                self.mic.flush()
+                self._flush()
                 self.ears.reset()
                 self.mic.muted = False
 
@@ -459,6 +480,9 @@ class LocalVoice(threading.Thread):
         super().start()
 
     def run(self):
+        """Two threads: working out what was said takes a moment, and on a call the sound can't wait for that."""
+        listener = threading.Thread(target=self._listen, name="listening", daemon=True)
+        listener.start()
         try:
             while not self.stopping.is_set():
                 block = self.mic.read()
@@ -467,13 +491,32 @@ class LocalVoice(threading.Thread):
                         self.log("(The microphone stopped. Restart me when it's plugged in again.)")
                         return
                     continue
+                passes = self.call
                 try:
-                    for sentence in self.ears.feed(block):
-                        self.talk.hear(sentence)
-                except Exception as error:  # never let one bad sentence make Cheddar deaf
-                    print(f"(voice problem: {type(error).__name__}: {error})", file=sys.stderr)
-                if self.talk.quit:
-                    self.on_quit()
-                    return
+                    block = passes(block) if passes else block
+                    self.heard.put_nowait(block)
+                except queue.Full:
+                    pass
+                except Exception as error:
+                    print(f"(call problem: {type(error).__name__}: {error})", file=sys.stderr)
         finally:
+            self.stopping.set()
             self.mic.__exit__()
+            if listener is not threading.current_thread():
+                listener.join(timeout=5)
+
+    def _listen(self):
+        while not self.stopping.is_set():
+            try:
+                block = self.heard.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                for sentence in self.ears.feed(block):
+                    self.talk.hear(sentence)
+            except Exception as error:  # never let one bad sentence make Cheddar deaf
+                print(f"(voice problem: {type(error).__name__}: {error})", file=sys.stderr)
+            if self.talk.quit:
+                self.stopping.set()
+                self.on_quit()
+                return

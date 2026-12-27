@@ -26,10 +26,10 @@ WAYS = {
 KINDS = {
     "open": ("what", "on"), "close": ("what", "on"), "switch": ("what", "on"), "visit": ("what", "on"), "search": ("what", "on"),
     "youtube": ("what", "on"), "music": ("what", "kind", "device", "on"), "media": ("way", "on"), "volume": ("way", "level", "on"), "power": ("way", "on"),
-    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "minimise": ("on",), "screenshot": ("on",),
+    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "say": ("what", "on"), "minimise": ("on",), "screenshot": ("on",),
     "playing": (), "health": ("on",), "everything off": (),
 }
-NEEDS_WHAT = {"open", "close", "switch", "visit", "search", "input", "show"}
+NEEDS_WHAT = {"open", "close", "switch", "visit", "search", "input", "show", "say"}
 MUSIC = ("", "playlist", "song", "artist", "album", "liked")
 FOR_FRIENDS = {"open", "visit", "media", "volume", "show", "youtube"}   # what "play and open things" lets another Cheddar do here
 REMEMBER_LAST = 3 * 3600
@@ -652,6 +652,10 @@ class Hands:
         if on in (None, "here"):
             return action["what"]
         return self._there(on, action)
+
+    def _say(self, on, action):
+        """Out loud, at another Cheddar. Here it is `friends` that says it."""
+        return action["what"] if on in (None, "here", "tv") else self._there(on, action)
 
     def _minimise(self, on, action):
         if on not in (None, "here"):
