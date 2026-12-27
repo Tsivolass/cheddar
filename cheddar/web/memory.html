@@ -17,7 +17,7 @@
 <div class="page">
   <p id="ghost-note" class="note" hidden>Ghost mode is on. You can look through everything here, but nothing can be saved or changed until it's off.</p>
   <nav id="tabs" class="tabs" aria-label="Memory">
-    <a href="#things">Things</a><a href="#unsure">Not sure</a><a href="#taught">Taught names</a><a href="#later">To name later</a><a href="#drawers">Drawers and boxes</a><a href="#ignored">Ignored</a>
+    <a href="#things">Things</a><a href="#unsure">Not sure</a><a href="#taught">Taught names</a><a href="#later">To name later</a><a href="#drawers">Drawers and boxes</a><a href="#ignored">Ignored</a><a href="#you">About you</a>
   </nav>
   <p id="loading" class="hint">Getting everything I remember</p>
 
@@ -94,6 +94,12 @@
     </form>
     <div id="stashes"></div>
     <p id="no-stashes" class="hint" hidden>Nothing yet. A camera can't see inside a drawer, so tell me what you put there, here or by voice.</p>
+  </section>
+
+  <section id="you-view" hidden>
+    <p class="hint">What you told me about yourself and people you know. Say "remember that I'm allergic to nuts", or "Maria's birthday is May 3". It goes along when I ask Claude something for you, and never to a friend's Cheddar.</p>
+    <ul id="you" class="lines"></ul>
+    <p id="no-you" class="hint" hidden>Nothing yet.</p>
   </section>
 
   <section id="ignored-view" hidden>

@@ -18,6 +18,7 @@ dependencies = [
     "opencv-python-headless>=4.12",
     "sherpa-onnx>=2.0.4,<3",
     "sounddevice>=0.5",
+    "tzdata>=2025.2; sys_platform == 'win32'",
     "websockets>=16",
 ]
 

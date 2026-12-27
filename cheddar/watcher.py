@@ -24,6 +24,7 @@ GLANCE_EVERY = 0.7       # while things are moving
 SETTLE = 1.5             # stillness needed before a careful look
 IDLE_GLANCE = 5.0        # while nothing moves
 IDLE_CAREFUL = 60.0
+RESTFUL = 4.0            # while a game needs the graphics card, everything takes this many times as long
 BUSY_CAREFUL = 20.0      # even if it never settles (a fan, a TV)
 MOTION = 0.004           # fraction of the picture that must change
 NEWS_WINDOW = 30.0       # how long after movement a new sighting still counts as something happening
@@ -193,6 +194,8 @@ class Watcher:
         self.shared = shared
         shared.cameras = [*shared.cameras, self]
 
+    slower = staticmethod(lambda: 1.0)      # set by the program: more than 1 while a game is running
+
     room = property(lambda self: self.shared.name)
     lock = property(lambda self: self.shared.lock)
     presence = property(lambda self: self.shared.presence)
@@ -261,13 +264,13 @@ class Watcher:
             settled = still_since and now - still_since >= SETTLE
             with self.lock:
                 unsettled = self.world.unsettled
-            since = now - careful
+            since = (now - careful) / self.slower()
             try:
                 if (since >= IDLE_CAREFUL or (settled and careful < still_since)
                         or (settled and unsettled and since >= 2.0) or since >= BUSY_CAREFUL and moving):
                     self.look(frame, careful=True)
                     careful = glance = time.time()
-                elif now - glance >= (GLANCE_EVERY if moving or self.presence._first and not self.presence.here
+                elif (now - glance) / self.slower() >= (GLANCE_EVERY if moving or self.presence._first and not self.presence.here
                                       else IDLE_GLANCE):
                     self.look(frame, careful=False)
                     glance = time.time()

@@ -34,6 +34,27 @@
       </div>
     </section>
 
+    <section id="people" class="panel" hidden>
+      <h2>Call a friend</h2>
+      <ul id="callable" class="lines"></ul>
+      <p class="hint">You talk through the computer where I run, with its microphone, speaker and camera. Your friend has to allow calls from you: Settings, Friends, on their side.</p>
+    </section>
+
+    <section id="kitchen" class="panel">
+      <h2>Kitchen</h2>
+      <form id="shopping-form" class="row"><label for="shopping-name">Shopping list</label><input id="shopping-name" class="wide" maxlength="200" required autocomplete="off" placeholder="milk and eggs"><button type="submit">Add</button></form>
+      <ul id="shopping" class="lines"></ul>
+      <p id="no-shopping" class="hint">Nothing on it.</p>
+      <p id="fridge-now"></p>
+      <div class="row"><button type="button" id="fridge-go">Show me the fridge</button><input id="fridge-photo" type="file" accept="image/*" hidden><span id="fridge-result" class="hint" role="status"></span></div>
+      <p class="hint">Take a photo with the door open. It goes to Claude, who says what is in it, and I don't keep it. Then ask me "what can I cook?".</p>
+    </section>
+
+    <section id="coming-panel" class="panel" hidden>
+      <h2>Coming up</h2>
+      <ul id="coming" class="lines"></ul>
+    </section>
+
     <section class="panel">
       <h2>Lights</h2>
       <p id="lights-none" class="hint">None yet. You can add them under Connections.</p>
@@ -53,6 +74,7 @@
       <p>Things I do by myself. Say them out loud, or write them here the way you would say them.</p>
       <ul id="rule-list" class="lines"></ul>
       <p id="no-rules" class="hint">None yet.</p>
+      <ul id="habits" class="lines"></ul>
       <form id="rule-form" class="row"><label for="rule-words" class="hidden">New rule</label>
         <input id="rule-words" class="wide" maxlength="300" required autocomplete="off" placeholder="when I sit at my desk after 6 pm, open Spotify"><button type="submit">Add</button></form>
       <details>
@@ -63,6 +85,7 @@
           <li>when everyone leaves turn off the tv</li>
           <li>when I say movie time, dim the lights and turn on the tv</li>
           <li>when you see someone you don't know after 11 pm, send me a message saying someone is here</li>
+          <li>when I start a game, turn the lights purple</li>
           <li>remind me in 20 minutes to take the pizza out</li>
         </ul>
       </details>

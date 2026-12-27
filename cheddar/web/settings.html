@@ -102,6 +102,40 @@
       <p id="asking-now" class="hint" role="status"></p>
     </section>
 
+    <section id="manner" class="panel">
+      <h2>How I am</h2>
+      <div class="fields">
+        <label for="sound">Voice</label>
+        <select id="sound"></select>
+        <label for="style">Character</label>
+        <select id="style"></select>
+        <label for="language">Language</label>
+        <select id="language"><option value="en">English</option><option value="el">Greek and English</option></select>
+      </div>
+      <p id="greek" class="hint" hidden>Talk Greek or English, and I answer in the same. I know the usual commands by heart. For everything else Claude translates, which needs the API key. I hear Greek less well than English: "Hey Cheddar" works better the English way.</p>
+      <label class="switch"><input type="checkbox" id="gestures"><span>Watch for hand signs</span></label>
+      <p class="hint under">An open palm pauses music and stops an alarm. Thumbs up means yes and answers a call, thumbs down means no. I only look while one of these could mean something. Hold it for a moment.</p>
+      <label class="switch"><input type="checkbox" id="gaming"><span>Gaming mode by itself when a game starts</span></label>
+      <p class="hint under">I use much less of the graphics card and don't talk over the game. Alarms, timers and calls still come through. You can also say "gaming mode". <span id="gaming-now"></span></p>
+    </section>
+
+    <section id="calendar" class="panel">
+      <h2>Calendar</h2>
+      <p>Then I know what your day looks like, and tell you when it's time to leave.</p>
+      <p id="calendar-now" class="hint"></p>
+      <form id="calendar-form" class="row"><label for="calendar-address">Secret address</label><input id="calendar-address" type="password" class="wide" maxlength="2000" required autocomplete="off" spellcheck="false" placeholder="paste it here"><button type="submit">Connect</button></form>
+      <div class="row"><button type="button" id="calendar-off" class="danger" hidden>Disconnect</button></div>
+      <details><summary>Where do I get that address?</summary>
+        <ol>
+          <li>Google Calendar, on a computer: Settings, press your calendar on the left, and copy <strong>Secret address in iCal format</strong>.</li>
+          <li>iPhone or iCloud: on icloud.com, share the calendar as a public calendar and copy that link. Whoever has that link can read the calendar.</li>
+          <li>Outlook on the web: Settings, Shared calendars, Publish a calendar, and copy the ICS link.</li>
+        </ol>
+        <p class="hint">I can only read it, never change it. The address stays on this computer, and backups leave it out.</p>
+      </details>
+      <div class="row"><label for="travel">Getting somewhere takes</label><input id="travel" type="number" min="0" max="240"><span>minutes</span></div>
+    </section>
+
     <section class="panel">
       <h2>Guard</h2>
       <label class="switch"><input type="checkbox" id="guard"><span>Tell me when someone I don't know comes in</span></label>

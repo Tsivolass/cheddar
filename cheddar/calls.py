@@ -263,7 +263,7 @@ class Calls:
         call.answered, call.state = time.time(), "talking"
         from .voice import Resampler
         call.to_speaker, call.from_speaker = Resampler(RATE, call.speaker.rate), Resampler(call.speaker.rate)
-        voice.on_call(self.heard)
+        voice.on_call(self.heard, lambda samples, rate: call.speaker.playing.mix(Resampler(rate, call.speaker.rate)(samples)))
         if call.asked_for_video:
             try:
                 self.page()

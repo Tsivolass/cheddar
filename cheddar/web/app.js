@@ -103,6 +103,7 @@ function show() {
     : canFreeze() ? (matchMedia("(pointer: coarse)").matches ? "Tap something I recognise to change it."
       : "Drag a box around something to teach it to me. Right-click something I recognise to change it.") : "");
   showVoice(state.voice);
+  showCall(state.call);
   showTwins();
   showThings();
 }
@@ -234,6 +235,30 @@ function showTwins() {
     showTwins();
   };
 }
+
+// ---- a call with a friend -------------------------------------------------------------------
+
+let line = "";      // what the buttons are for
+function showCall(now) {
+  $("call").hidden = !now;
+  const talking = now?.state === "talking", sees = Boolean(talking && now.sees);
+  $("call-picture").hidden = !sees;
+  if (sees && !$("call-picture").getAttribute("src")) $("call-picture").src = "/call.jpg?" + Date.now();
+  if (!sees) $("call-picture").removeAttribute("src");
+  if (!now) { line = ""; return; }
+  const kind = now.video ? "video call" : "call", time = `${Math.floor(now.seconds / 60)}:${String(now.seconds % 60).padStart(2, "0")}`;
+  setText($("call-now"), { ringing: `${now.name} is calling${now.video ? " with video" : ""}`, calling: `Calling ${now.name}`, answering: "Connecting" }[now.state] || `On a ${kind} with ${now.name}, ${time}`);
+  const wanted = [now.state, now.muted, now.camera, now.cameras, now.video].join();
+  if (line === wanted) return;
+  line = wanted;
+  const way = (text, does, props) => button(text, async () => { await attempt(() => call("/api/call/do", { way: does })); refresh(); }, props);
+  $("call-buttons").replaceChildren(...(now.state === "ringing"
+    ? [way("Answer", "answer", { className: "go" }), now.video && way("Answer without camera", "answer without camera"), way("Decline", "decline", { className: "danger" })]
+    : [talking && way(now.muted ? "Unmute" : "Mute", now.muted ? "unmute" : "mute", { "aria-pressed": now.muted }),
+      talking && now.cameras > 0 && way(now.camera ? "Turn my camera off" : "Turn my camera on", now.camera ? "camera off" : "camera on"),
+      talking && now.camera && now.cameras > 1 && way("Other camera", "next camera"), way("Hang up", "hang up", { className: "danger" })]).filter(Boolean));
+}
+$("call-picture").onerror = () => $("call-picture").removeAttribute("src");
 
 setInterval(refresh, 1500);
 setInterval(() => { if (Date.now() < listeningUntil) refresh(); }, 300);

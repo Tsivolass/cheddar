@@ -76,6 +76,63 @@ $("tell").onsubmit = async (event) => {
   reload();
 };
 
+// ---- calls, the kitchen, the calendar and habits ------------------------------------------------------
+
+async function everyday() {
+  let now;
+  try {
+    now = await call("/api/everyday");
+  } catch {
+    return;  // the next try may work
+  }
+  $("people").hidden = !now.friends.length;
+  const ring = (f, video) => async () => { if (await attempt(() => call("/api/call/start", { friend: f.id, video }))) location.href = "/#call"; };
+  keyed($("callable"), now.friends, (f) => f.id, (f) => line(button("Call", ring(f, false), { "aria-label": `Call ${f.name}` }), button("Video call", ring(f, true), { "aria-label": `Video call ${f.name}` })),
+    (node, f) => name(node, f.name));
+  $("no-shopping").hidden = now.shopping.length > 0;
+  keyed($("shopping"), now.shopping, (n) => n, (n) => line(button("Got it", () => call("/api/shopping/remove", { name: n }).then(everyday, (error) => notice(error.message)), { "aria-label": `Got the ${n}` })),
+    (node, n) => name(node, sentence(n)));
+  setText($("fridge-now"), now.fridge ? `In the fridge ${now.fridge.when}: ${now.fridge.items.map((i) => i.name + (i.low ? " (nearly empty)" : "")).join(", ")}.` : "");
+  if (!now.sees) setText($("fridge-result"), "That needs Claude: Settings, Claude.");
+  $("fridge-go").disabled = !now.sees || looking;
+  $("coming-panel").hidden = !now.coming.length;
+  keyed($("coming"), now.coming, (e) => `${e.when} ${e.title}`, (e) => line(e.own && button("Delete", () => call("/api/calendar/remove", { id: e.own }).then(everyday), { className: "danger", "aria-label": `Delete ${e.title}` })),
+    (node, e) => name(node, sentence(e.title), sentence(e.when) + (e.place ? `, ${e.place}` : "")));
+  const answer = (h, yes) => async () => { await attempt(() => call("/api/habit", { n: h.n, words: h.words, yes })); reload(); everyday(); };
+  keyed($("habits"), now.habits, (h) => `${h.n} ${h.words}`, (h) => line(button("Yes, do that", answer(h, true)), button("No", answer(h, false))), (node, h) => name(node, h.words, "I noticed that you do this often"));
+}
+$("shopping-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (await attempt(() => call("/api/shopping/add", { name: $("shopping-name").value.trim() }))) $("shopping-name").value = "";
+  everyday();
+};
+
+let looking = false;
+$("fridge-go").onclick = () => $("fridge-photo").click();
+$("fridge-photo").onchange = async () => {
+  const file = $("fridge-photo").files[0];
+  $("fridge-photo").value = "";
+  if (!file) return;
+  looking = $("fridge-go").disabled = true;
+  setText($("fridge-result"), "Looking");
+  const address = URL.createObjectURL(file);
+  try {
+    const picture = el("img", { src: address });
+    try { await picture.decode(); } catch { throw new Error("I can't read that picture."); }
+    const scale = Math.min(1, 1800 / Math.max(picture.naturalWidth, picture.naturalHeight));
+    const sheet = el("canvas", { width: Math.round(picture.naturalWidth * scale), height: Math.round(picture.naturalHeight * scale) });
+    sheet.getContext("2d").drawImage(picture, 0, 0, sheet.width, sheet.height);
+    const { text, ask } = await call("/api/fridge", { photo: sheet.toDataURL("image/jpeg", 0.85).split(",")[1] });
+    const reply = (words) => async () => { setText($("fridge-result"), (await call("/api/say", { text: words })).text); everyday(); };
+    $("fridge-result").replaceChildren(text + " ", ...(ask ? [button("Yes", reply("yes"), { className: "small" }), " ", button("No", reply("no"), { className: "small" })] : []));
+  } catch (error) {
+    setText($("fridge-result"), error.message);
+  }
+  URL.revokeObjectURL(address);
+  looking = false;
+  everyday();
+};
+
 // ---- the remote ---------------------------------------------------------------------------------
 
 $("where").onchange = () => localStorage.setItem("where", $("where").value);
@@ -258,6 +315,7 @@ function showConnections() {
   keyed($("connection-list"), rows, (r) => r.id, (r) => line(...r.nodes()), (node, r) => name(node, r.title, r.words));
 }
 
-reload().then(() => { showLamps(); playing(); });
+reload().then(() => { showLamps(); playing(); everyday(); });
 setInterval(() => { if (!document.hidden && !busy()) reload(); }, 5000);
 setInterval(playing, 15000);
+setInterval(() => { if (!document.hidden && !busy()) everyday(); }, 10000);

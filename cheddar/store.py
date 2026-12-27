@@ -130,9 +130,20 @@ CREATE TABLE IF NOT EXISTS borrowed (
     at REAL NOT NULL,
     PRIMARY KEY (friend, remote)
 );
+CREATE TABLE IF NOT EXISTS facts (
+    id INTEGER PRIMARY KEY,
+    words TEXT NOT NULL,
+    who TEXT NOT NULL DEFAULT '',
+    day TEXT NOT NULL DEFAULT '',
+    at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scenes (file TEXT PRIMARY KEY, camera TEXT NOT NULL, room TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+
+SCENE_DAYS = 3
+LEARNED = ("outings", "always take", "never take", "done", "habits said", "fridge", "shopping", "entries")    # state that is a memory and not a setting
 
 # Columns added after the first release. (table, column, definition)
 ADDED = [("taught", "picture", "TEXT"), ("taught", "box", "TEXT"), ("taught", "by", "TEXT NOT NULL DEFAULT ''"),
@@ -670,6 +681,45 @@ class Store:
         self._flush()
         return count
 
+    # -- facts about people, as they told them ----------------------------------------------------------
+
+    def facts(self):
+        return self._all("SELECT * FROM facts ORDER BY at, id")
+
+    def add_fact(self, words, who="", day=""):
+        """`who` and `day` ("05-03") are for birthdays: a new one replaces the old one."""
+        with self._together():
+            self._write("DELETE FROM facts WHERE lower(words) = lower(?) OR day != '' AND ? != '' AND lower(who) = lower(?)", words, day, who)
+            return self._write("INSERT INTO facts (words, who, day, at) VALUES (?, ?, ?, ?)", words, who, day, time.time()).lastrowid
+
+    def remove_facts(self, ids):
+        for number in ids:
+            self._write("DELETE FROM facts WHERE id = ?", number)
+        self._flush()
+
+    # -- what each camera saw through the day, to compare with later -------------------------------------------
+
+    def keep_scene(self, jpeg, camera, room, at=None):
+        at = at or time.time()
+        with self.lock:
+            if self.ghost:
+                raise GhostModeError
+            file = self._keep_picture(jpeg)
+            self._write("INSERT INTO scenes VALUES (?, ?, ?, ?)", file, camera, room, at)
+            self.drop_scenes(at - SCENE_DAYS * 86400)
+
+    def scenes(self, camera=None):
+        return self._all("SELECT * FROM scenes WHERE ? IS NULL OR camera = ? ORDER BY at", camera, camera)
+
+    def drop_scenes(self, before=None):
+        """Delete those from before a time, or all of them."""
+        with self.lock:
+            old = [r["file"] for r in self._all("SELECT file FROM scenes WHERE ? IS NULL OR at < ?", before, before)]
+            with self.db if not self._joined else contextlib.nullcontext():
+                self.db.executemany("DELETE FROM scenes WHERE file = ?", [(f,) for f in old])
+            if old:
+                self._sweep(old)
+
     def _keep_picture(self, jpeg):
         file = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}.jpg"
         (self.snapshots / file).write_bytes(jpeg)
@@ -802,7 +852,7 @@ class Store:
         """Delete picture files that nothing refers to any more."""
         used = {r[0] for r in self._all("SELECT file FROM pictures UNION SELECT file FROM captures"
                                         " UNION SELECT picture FROM taught UNION SELECT snapshot FROM objects"
-                                        " UNION SELECT picture FROM borrowed")}
+                                        " UNION SELECT picture FROM borrowed UNION SELECT file FROM scenes")}
         for path in (self.snapshots.glob("*.jpg") if files is None else [self.snapshots / f for f in files]):
             if path.name not in used:
                 _delete(path)
@@ -833,9 +883,12 @@ class Store:
         with self.lock:
             with self.db:
                 for table in ("objects", "events", "presence", "visits", "stash_items", "stashes", "taught", "known",
-                              "pictures", "captures", "faces", "doubts", "borrowed"):
+                              "pictures", "captures", "faces", "doubts", "borrowed", "facts", "scenes"):
                     self.db.execute(f"DELETE FROM {table}")
             self.set_state("apart", [])
+            for key in LEARNED:
+                self.db.execute("DELETE FROM state WHERE key = ?", (key,))
+            self.db.commit()
             for path in self.snapshots.glob("*.jpg"):
                 _delete(path)
             self.db.execute("VACUUM")

@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 import numpy as np
 
-from . import api, control
+from . import api, control, everyday  # noqa: F401  (each adds what the pages can ask for)
 from .camera import decode_jpeg, encode_jpeg
 from .alerts import Alerts
 from .detect import FURNITURE
@@ -35,7 +35,7 @@ from .watcher import draw_box
 MAX_FPS = 15
 TILE = 640       # width of the small pictures
 MOST_STILLS = 24
-LIMITS = {"/api/frame": 8 << 20, "/api/audio": 1 << 20}
+LIMITS = {"/api/frame": 8 << 20, "/api/fridge": 8 << 20, "/api/audio": 1 << 20}
 # Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
 PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html"), "/settings": ("settings.html", "text/html"),
          "/control": ("control.html", "text/html"), "/control.js": ("control.js", "text/javascript"),
@@ -372,6 +372,7 @@ class App:
             "ghost": ghost, "cameras": cameras, "rooms": rooms, "can_join": bool(self.house and self.house.make),
             "things": things, "furniture": sorted(set(furniture)), "lines": lines,
             "problem": next(filter(None, [*problems, self.voice.problem if self.voice else None]), None), **api.summary(self),
+            "call": self.assistant.calls.status() if self.assistant.calls else None, "gaming": bool(self.assistant.gaming and self.assistant.gaming.on),
             "voice": ears and {"level": round(float(ears.level), 2), "heard": ears.last_heard, "addressed": False},
         }
 

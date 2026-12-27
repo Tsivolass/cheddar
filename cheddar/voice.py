@@ -17,7 +17,7 @@ import time
 
 import numpy as np
 
-from . import CheddarError, models
+from . import CheddarError, greek, models
 from .commands import Voice
 
 RATE = 16000
@@ -118,14 +118,37 @@ class Ears:
             self.vad.reset()
             self._forget()
 
+    language = staticmethod(lambda: "en")       # set by the program; "el" if Greek is expected as well
+
     def transcribe(self, samples):
+        heard = self._hear(samples)
+        if self.language() != "el":
+            return heard.text.strip()
+        return self._greek(samples, heard)
+
+    def _hear(self, samples, hint="Hey Cheddar"):
         # A little silence either side stops the first word being clipped.
         pad = np.zeros(RATE // 5, np.float32)
         samples = samples * (0.5 / max(0.001, float(np.abs(samples).max(initial=0))))
-        stream = self.asr.create_stream(hotwords="Hey Cheddar")
+        stream = self.asr.create_stream(hotwords=hint) if hint else self.asr.create_stream()
         stream.accept_waveform(RATE, np.concatenate([pad, samples, pad]))
         self.asr.decode_stream(stream)
-        return stream.result.text.strip()
+        return stream.result
+
+    def _greek(self, samples, heard):
+        """The first words decide which language it hears, so after "hey Cheddar" it takes Greek for nonsense. The rest gets a try of its own."""
+        words, before = heard.text.strip(), after_wake(heard.text)
+        rest = before if before is not None else greek.after_wake(words)
+        if not rest:
+            return words if rest is None else "Hey Cheddar"
+        skip, starts = len(words.split()) - len(rest.split()), [t for piece, t in zip(heard.tokens, heard.timestamps) if piece[:1] in (" ", "\u2581")]
+        if heard.tokens and heard.tokens[0][:1] not in (" ", "\u2581"):
+            starts.insert(0, heard.timestamps[0])
+        if not 0 < skip < len(starts):
+            return f"Hey Cheddar, {rest}"
+        # The first letters of a word come a little before the moment it is written at.
+        again = self._hear(samples[max(0, int((starts[skip] - 0.2 - 0.12) * RATE)):], hint="").text.strip()
+        return f"Hey Cheddar, {again if greek.is_greek(again) or greek.command(again) else rest}"
 
     def voiceprint(self, samples):
         """A unit vector for the speaker, or None if there was too little speech."""
@@ -147,9 +170,11 @@ def identify(vector, people):
 
 
 class Mouth:
-    """Text to speech. `voice` is 0 to 9."""
+    """Text to speech. `voice` is 0 to 9, or None for the one that was chosen."""
 
-    def __init__(self, voice=0):
+    choice = staticmethod(lambda: 0)            # set by the program
+
+    def __init__(self, voice=None):
         import sherpa_onnx as s
         files = models.fetch("mouth")
         self._config = s.GenerationConfig
@@ -164,8 +189,8 @@ class Mouth:
     def say(self, text):
         """(samples, rate)"""
         config = self._config()
-        config.sid, config.speed, config.num_steps = self.voice, 1.05, 5
-        config.extra["lang"] = "en"
+        config.sid, config.speed, config.num_steps = self.choice() if self.voice is None else self.voice, 1.05, 5
+        config.extra["lang"] = "el" if greek.is_greek(text) else "en"
         return np.array(self.tts.generate(text, config).samples, np.float32), self.rate
 
 
@@ -215,7 +240,7 @@ class Conversation:
         self.listening_until, self.last_heard, self.pressed = 0.0, "", False
         if not re.search(r"\w", command):
             self.log("(heard: hey Cheddar)")
-            self._say_and_listen("Yes?", True)
+            self._say_and_listen(self.assistant.in_my_language("Yes?"), True)
             return None
         vector = self.ears.voiceprint(samples)
         voice = Voice(vector, *identify(vector, self.assistant.store.people()), pressed=pressed)
@@ -421,7 +446,7 @@ class LocalVoice(threading.Thread):
         self.output = threading.Lock()
         self.talk = Conversation(assistant, ears, self.speak, log)
         self.stopping = threading.Event()
-        self.call = None                    # while on a call, what takes the friend's voice out of the sound and sends it on
+        self.call = self.aside = None       # while on a call: what takes the friend's voice out of the sound and sends it on, and what plays mine
         self.heard = queue.Queue(maxsize=750)
 
     @property
@@ -441,9 +466,10 @@ class LocalVoice(threading.Thread):
             return
         self.play(*self.mouth.say(text))
 
-    def on_call(self, passes):
-        """`passes(sound)` gets everything from the microphone at once and returns what I should listen to. None: no call any more."""
-        self.call = passes
+    def on_call(self, passes, aside=None):
+        """`passes(sound)` gets everything from the microphone at once and returns what I should listen to. `aside(samples, rate)`
+        plays something along with the friend's voice. None: no call any more."""
+        self.call, self.aside = passes, aside
 
     def _flush(self):
         self.mic.flush()
@@ -454,7 +480,10 @@ class LocalVoice(threading.Thread):
                 break
 
     def play(self, samples, rate):
-        """Play some sound and wait for it to finish, with the microphone closed meanwhile."""
+        """Play some sound and wait for it to finish, with the microphone closed meanwhile, except on a call."""
+        aside = self.aside
+        if aside:
+            return aside(samples, rate)
         with self.output:
             self.mic.muted = True
             try:

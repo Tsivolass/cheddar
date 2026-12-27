@@ -130,7 +130,12 @@ class Playing:
         self.rate, self.lock = rate, threading.Lock()
         self.waiting, self.count, self.flowing = deque(), 0, False
         self.played, self.played_count = deque(), 0
-        self.volume = 1.0
+        self.volume, self.aside = 1.0, np.zeros(0, np.float32)
+
+    def mix(self, sound):
+        """Play this as well, along with the friend's voice."""
+        with self.lock:
+            self.aside = np.concatenate([self.aside, sound])
 
     def add(self, sound):
         with self.lock:
@@ -156,6 +161,8 @@ class Playing:
             if at < n:
                 self.flowing = False
             out *= self.volume
+            mine, self.aside = self.aside[:n], self.aside[n:]
+            out[:len(mine)] += mine
             self.played.append(out.copy())
             self.played_count += n
             while self.played_count > 2 * self.rate:

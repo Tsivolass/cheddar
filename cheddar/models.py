@@ -77,6 +77,12 @@ MODELS = {
 # Files of models that earlier versions used.
 RETIRED = {"ears": ("asr-encoder.ort", "asr-decoder.ort", "asr-tokens.txt")}
 
+_HANDS = "d4938dfc9d4ec5d098bfa33e98b3f3345a236586"     # MediaPipe's hands, as OpenCV publishes them (Apache 2.0)
+MODELS["palms"] = ("opencv/opencv_zoo", _HANDS, {"models/palm_detection_mediapipe/palm_detection_mediapipe_2023feb.onnx": (
+    "palms.onnx", "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c")})
+MODELS["hands"] = ("opencv/opencv_zoo", _HANDS, {"models/handpose_estimation_mediapipe/handpose_estimation_mediapipe_2023feb.onnx": (
+    "hands.onnx", "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c")})
+HANDS = ("palms", "hands")
 VISION = ("detector", "embedder", "faces")
 VOICE = ("ears", "vad", "speaker-id", "mouth")
 

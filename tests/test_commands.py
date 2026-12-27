@@ -365,7 +365,7 @@ class FakeBrain:
     def forget(self):
         self.turns = []
 
-    def ask(self, q, remember, look, hands=None):
+    def ask(self, q, remember, look, hands=None, about="", style=""):
         self.asked.append(q)
         assert "TOLD BY THE USER" in remember()
         return "Paris."

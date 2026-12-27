@@ -6,18 +6,20 @@ goes to Claude. An answer is short, and only a guess says that it is one ("I thi
 
 import datetime
 import difflib
+import logging
 import re
 import threading
 import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import CheddarError, __version__, actions, calls, inventory, pc, text, when
+from . import CheddarError, __version__, actions, calls, greek, inventory, pc, text, when
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
 from .text import STRONG
 
 DUST_DAYS = 14
+log = logging.getLogger("cheddar")
 
 # Words that are things in their own right: "phone charger" does not answer "where is my phone".
 THINGS = {text.tokens(name)[-1] for name in NAMES.values() if text.tokens(name)}
@@ -38,10 +40,16 @@ NO_CAMERA = "I don't have a working camera right now, so I can't look."
 
 HELP = """Ask me where something is, or tell me what's in a drawer. Here is everything I understand.
 where are my keys / find my keys / show me my keys
-what's this / what does this say / what's in the room / what happened
+what's this / what does this say / what's in the room / what happened / what changed since this morning
 remember this item (I take pictures; you name it later on the Memory page)
 remember my face / who was here today / is Maria here / guard mode on
 is Fame home / is my drill at Fame's (once your two Cheddars are linked, in Settings)
+call Fame / video call Fame / answer / decline / hang up / tell Fame dinner is ready
+I'm allergic to nuts / Fame's birthday is 3 May / what do you know about me / forget that I'm allergic to nuts
+what do I have tomorrow / add dentist to my calendar friday at 5 / what's next
+look in the fridge / what's in the fridge / what can I cook / add milk to the shopping list / what's on the shopping list
+I always take my keys and my wallet / do I have everything
+gaming mode on / be more cheeky / use another voice
 that's not a bottle, it's a lighter / that's not a necklace / I only have one necklace / rename blue mug to Tsiv's mug
 Tsiv's mod is a vape / where are my vapes / what vapes do I have
 in the bed drawer I have three HDMI cables and a USB stick
@@ -146,7 +154,10 @@ def your(name):
 
 class Assistant:
     def __init__(self, store, house=None, brain=None, room="bedroom"):
+        from . import daily     # it adds to ROUTES, and needs this module for that
+        self.daily = daily
         self.store, self.house, self.brain, self.room = store, house, brain, room
+        self._said = ""
         self.friends = None  # set by the program: the link to other people's Cheddars
         self.pending = None  # a question we asked and are waiting on: (kind, expires, data)
         self.on_forget = []  # called when something is deleted
@@ -154,6 +165,7 @@ class Assistant:
         self.updates = None  # set by the program: new versions of me
         self.calls = None    # set by the program: calls with friends
         self.hands = None    # set by the program: what does things, such as opening programs
+        self.agenda = self.outings = self.habits = self.scenes = self.gaming = None     # set by the program too
         self.announce = lambda words: None  # says something that nobody asked for just now
         self._talking = threading.local()  # .stranger: is the voice of this thread's sentence unknown?
 
@@ -164,7 +176,12 @@ class Assistant:
         said = re.sub(r"[\x00-\x1f\ud800-\udfff]", " ", said or "")
         self._talking.stranger = voice is not None and not voice.tier and bool(self.store.people())
         try:
-            reply = self._dispatch(said, voice)
+            self._said = said
+            meant = self._in_english(said)
+            reply = self._dispatch(meant or said, voice)
+            reply.text = self.daily.MANNERS.get(self.style, {}).get(reply.text, reply.text)
+            if meant and not greek.is_greek(reply.text):
+                reply.text = greek.to_greek(reply.text, self.brain, self._all_names())
             if self._stranger:  # who is or was here is nobody else's business
                 reply.text = self._without_names(reply.text)
             return reply
@@ -176,6 +193,30 @@ class Assistant:
             import logging
             logging.getLogger("cheddar").exception("command failed: %r", said)
             return Reply(f"Something went wrong inside me while doing that ({type(error).__name__}).")
+
+    def _in_english(self, said):
+        """What a Greek sentence means, or None if it isn't one."""
+        if self.store.get_state("language", "en") != "el":
+            return None
+        if not greek.is_greek(said) and self.means_something(said):
+            return None
+        try:
+            return greek.to_english(said, self.brain, self._all_names(), [f["name"] for f in self.friends.link.friends()] if self.friends else ())
+        except CheddarError as error:
+            log.info("no translation: %s", error)
+            return None
+
+    def _all_names(self):
+        friends = [f["name"] for f in self.friends.link.friends()] if self.friends else []
+        return {*friends, *(text.capitalize(n) for n in self.store.faces()), *(r["name"] for r in self.store.objects()[:60])}
+
+    def in_my_language(self, words):
+        """Something that I say by myself, in the language that was chosen."""
+        return greek.to_greek(words, self.brain, self._all_names()) if self.store.get_state("language", "en") == "el" and not greek.is_greek(words) else words
+
+    @property
+    def style(self):
+        return self.store.get_state("style", "butler")
 
     @property
     def _stranger(self):
@@ -289,7 +330,14 @@ class Assistant:
                 self._need_owner(voice, what)
                 self.pending = ("do", time.time() + 30, (wanted, said))
                 return Reply(f"{text.capitalize(what)}? Say yes and I will.")
-        return self._perform(wanted, self.is_owner(voice), said, voice)
+        reply = self._perform(wanted, self.is_owner(voice), said, voice)
+        if self.habits and not self._stranger:
+            self.habits.did(wanted)
+            habit = None if self.pending else self.habits.offer(wanted)
+            if habit:
+                self.pending = ("habit", time.time() + 45, habit)
+                reply.text = f"{reply.text} {self.daily.habit_words(self, *habit)}"
+        return reply
 
     def _perform(self, wanted, trusted, said="", voice=None):
         """Do them on another thread, so that a slow one (a TV that starts) doesn't hold up the conversation."""
@@ -362,6 +410,9 @@ class Assistant:
                 self.pending = None
                 return Reply("Okay, I won't.")
             return None
+        if kind in ("buy", "habit"):
+            words = self.daily.answer(self, kind, data, t)
+            return words and Reply(words)
         if kind == "face" and re.match(r"(?:no|nope|never|don't|do not|stop|cancel)\b", t):
             self.pending = None  # whatever else is said, it isn't a yes
             rest = re.sub(r"^(?:no|nope)\b[ ,]*(?:(?:thanks|thank you)\b[ ,]*)?", "", t)
@@ -547,8 +598,9 @@ class Assistant:
         if not self.routines:
             return None
         self._may_change(voice)
+        forgotten = self.outings.forgotten() if self.outings else []
         self.routines.goodbye()
-        return "See you later."
+        return self.outings.words(forgotten) if forgotten else "See you later."
 
     @route(r"(?:honey )?(?:i(?:'m| am)|we(?:'re| are)) (?:home|back)(?: home)?")
     def _back(self, voice):
@@ -789,6 +841,10 @@ class Assistant:
         found = next((f for f in rows if text.same_exact(f["name"], name)), None) or next((f for f in rows if text.same_exact(f["called"], name)), None)
         if found or len(name.split()) > 2:
             return found
+        sound = lambda n: re.sub(r"[^a-z]|[aeiouy]", "", n.lower().replace("ph", "f").replace("c", "k"))
+        alike = [f for f in rows if len(sound(name)) > 1 and sound(f["name"]) == sound(name)]
+        if alike:
+            return alike[0]
         close = difflib.get_close_matches(text.bare(name), [text.bare(f["name"]) for f in rows], 1, 0.7)
         return next((f for f in rows if close and text.bare(f["name"]) == close[0]), None)
 
@@ -1839,13 +1895,17 @@ class Assistant:
 
     # -- everything else ---------------------------------------------------------------------------------------------------
 
-    def _ask_claude(self, said, voice=None):
+    def _ask_claude(self, said, voice=None, extra=""):
         if self.brain is None:
             return Reply("I didn't understand that. Say help to hear what I can do.")
         try:
             hands = {"places": self.hands.places(), "do": lambda action: self._claude_does(action, voice, said),
-                     "later": (lambda sentence: self._claude_plans(sentence, voice)) if self.routines else None} if self.hands else None
-            return Reply(self.brain.ask(said, self.memory_text, self._best_view, hands))
+                     "later": (lambda sentence: self._claude_plans(sentence, voice)) if self.routines else None,
+                     "note": lambda fact: self._claude_notes(fact, voice)} if self.hands else None
+            if self.store.get_state("language", "en") == "el":
+                extra += " They speak Greek or English. Speech recognition may have written Greek in other letters. Answer in the language they used."
+            about = " ".join(filter(None, ["" if self._stranger else self.daily.about(self.store), extra]))
+            return Reply(self.brain.ask(self._said if greek.is_greek(self._said) else said, self.memory_text, self._best_view, hands, about, self.daily.STYLES.get(self.style, "")))
         except CheddarError as error:
             return Reply(f"I don't know that one myself. {error}")
 
@@ -1884,6 +1944,14 @@ class Assistant:
         except CheddarError as error:
             return str(error)
 
+    def _claude_notes(self, fact, voice):
+        try:
+            self._may_change(voice)
+            self.store.add_fact(re.sub(r"\s+", " ", str(fact)).strip()[:200])
+            return "Noted."
+        except (CheddarError, GhostModeError) as error:
+            return str(error) or "Not in ghost mode."
+
     def _best_view(self):
         """The current picture of the room somebody is in."""
         watcher = self.house.in_front_of() if self._can_look() else None
@@ -1906,6 +1974,13 @@ class Assistant:
         lines += [f"- {self._item(i)} {inventory.spot(i['place'])}, told {text.humanize(i['told_at'])}" for i in self.store.stash_items()[:150]]
         lines.append("RECENT CHANGES:")
         lines += [f"- {text.humanize(e['at'])}: {e['name']} {e['kind']}{_at(e)}" for e in self.store.events(25)]
+        if self.agenda and not self._stranger:
+            events = self.agenda.between(time.time(), time.time() + 14 * 86400)
+            if events:
+                lines.append("CALENDAR, NEXT TWO WEEKS:")
+                lines += [f"- {datetime.datetime.fromtimestamp(e['start']):%A %d %B}: {self.agenda.words(e)}{', ' + e['place'] if e['place'] else ''}" for e in events[:40]]
+        lists = [("FRIDGE", [i["name"] for i in self.store.get_state("fridge", {}).get("items", [])]), ("SHOPPING LIST", self.store.get_state("shopping", []))]
+        lines += [f"{title}: {', '.join(names)}." for title, names in lists if names]
         last = None if self._stranger else self.store.last_presence()
         if last:
             lines.append(f"Someone {last['state']} {text.humanize(last['at'])}.")

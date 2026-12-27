@@ -23,7 +23,7 @@ class FakeVoice:
     def play(self, samples, rate):
         self.chimes += 1
 
-    def on_call(self, passes):
+    def on_call(self, passes, aside=None):
         self.passes = passes
 
     def say(self, sound):
