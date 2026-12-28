@@ -12,6 +12,7 @@ import numpy as np
 RATE = 16000
 STEP = 256              # samples worked on at a time, 16 ms
 PARTS = 32              # how many of those an echo may take, about half a second with all delays
+UNDER = 0.2             # how loud a friend is while a translation is spoken over them
 QUIET = 1e-4            # power below which there is nothing worth learning from
 
 
@@ -157,11 +158,14 @@ class Playing:
         self.waiting, self.count, self.flowing = deque(), 0, False
         self.played, self.played_count = deque(), 0
         self.volume, self.aside = 1.0, np.zeros(0, np.float32)
+        self.over, self.under = 0, 1.0      # samples of `aside` for which the friend is turned down, and how far down that is just now
 
-    def mix(self, sound):
-        """Play this as well, along with the friend's voice."""
+    def mix(self, sound, over=False):
+        """Play this as well, along with the friend's voice, which is turned down meanwhile if it is to be heard `over` it."""
         with self.lock:
             self.aside = np.concatenate([self.aside, sound])
+            if over:
+                self.over = len(self.aside)
 
     def add(self, sound):
         with self.lock:
@@ -186,7 +190,9 @@ class Playing:
             self.count -= at
             if at < n:
                 self.flowing = False
-            out *= self.volume
+            down = UNDER if self.over else 1.0
+            out *= self.volume * np.linspace(self.under, down, n, dtype=np.float32)
+            self.under, self.over = down, max(0, self.over - n)
             mine, self.aside = self.aside[:n], self.aside[n:]
             out[:len(mine)] += mine
             self.played.append(out.copy())

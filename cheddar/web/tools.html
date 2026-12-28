@@ -21,6 +21,23 @@
     <!-- end of nearby -->
 
     <!-- talking -->
+    <section id="interpreter" class="panel" hidden>
+      <h2>Interpreter</h2>
+      <p>For a room where some speak Greek and some English. I say each sentence again in the other language. Say "interpret for us" to start and "stop interpreting" to end.</p>
+      <p class="hint">While it is on, every sentence goes to Claude to be translated, about a cent for 100 of them. I don't hear anybody while I talk, so wait for me. After five quiet minutes it ends by itself.</p>
+      <div class="row"><button id="interpreter-go" type="button">Start interpreting</button><span id="interpreter-now" class="hint" role="status"></span></div>
+      <ul id="interpreter-lines" class="lines" aria-live="polite"></ul>
+    </section>
+
+    <section id="call-notes" class="panel" hidden>
+      <h2>Notes of calls and conversations</h2>
+      <p>On a call, say "take notes of this call". Your friend is asked first, and nothing is written down unless they say yes. For people in the room, say "take notes of this conversation".</p>
+      <p class="hint" id="call-notes-how"></p>
+      <div class="row"><button id="room-notes" type="button">Take notes in this room</button><span id="room-notes-now" class="hint" role="status"></span></div>
+      <label id="call-notes-find" hidden>Search <input id="call-notes-words" type="search" maxlength="100" autocomplete="off" placeholder="drill"></label>
+      <p id="call-notes-none" class="hint" hidden>Nothing here has these words in it.</p>
+      <div id="call-notes-list"></div>
+    </section>
     <!-- end of talking -->
 
     <!-- noticing -->

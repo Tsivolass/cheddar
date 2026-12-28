@@ -174,6 +174,7 @@ class BrowserVoice(threading.Thread):
             self.problem = str(error)
             return
         talk = self.talk = Conversation(self.app.assistant, ears, self.app.speak_in_browser, self.app.note)
+        talk.behind = lambda: not self.blocks.empty()
         convert, converts_from = None, None
         while True:
             samples, rate = self.blocks.get()

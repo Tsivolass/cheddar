@@ -94,6 +94,7 @@ class Voice:
     name: str = ""
     tier: str = ""  # "", trusted or bypass
     pressed: bool = False  # said after pressing the button on the page, so at one of the owner's devices
+    talk: object = None  # the Conversation it was said in
 
 
 ROUTES = []
@@ -186,6 +187,7 @@ class Assistant:
     def handle(self, said, voice=None):
         """Answer one sentence. Never raises."""
         said = re.sub(r"[\x00-\x1f\ud800-\udfff]", " ", said or "")
+        self._talking.voice = voice
         self._talking.stranger = voice is not None and not voice.tier and bool(self.store.people())
         try:
             self._said = said
