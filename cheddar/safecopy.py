@@ -521,7 +521,8 @@ class SafeCopy:
         """What is there for these words: [{"id", "made", "size"}], the newest first."""
         key = recoverywords.read(words)
         friend = self.friend(number)
-        found = [r for r in map(read_row, self._ask(friend, key, "list").get("copies") or ()) if r]
+        copies = self._ask(friend, key, "list").get("copies")
+        found = [r for r in map(read_row, copies if isinstance(copies, list) else ()) if r]
         if not found:
             raise CheddarError(f"{text.capitalize(there(friend))} has no copy for these words.")
         return found
@@ -531,7 +532,9 @@ class SafeCopy:
         key, friend = recoverywords.read(words), self.friend(number)
         updates = self.assistant.updates
         found = self.look(number, words)
-        row = next((r for r in found if r["id"] == which), found[0])
+        row = next((r for r in found if r["id"] == which), None) if which else found[0]
+        if not row:
+            raise CheddarError("That copy isn't there any more.")
         if not self.lock.acquire(blocking=False):
             raise CheddarError("I'm already on it.")
         self.problem, self.doing = "", "Fetching the copy."

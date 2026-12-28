@@ -419,6 +419,24 @@ def test_a_damaged_copy_changes_nothing(two, monkeypatch):
     assert "damaged" in copy.problem and not again and update.take_job(a.store.folder) == {}
 
 
+@pytest.mark.parametrize("copies", [5, "abc", {"id": 1}, [5, None, {"id": "x"}], None])
+def test_a_list_that_makes_no_sense(two, monkeypatch, copies):
+    a, b = two
+    words = turned_on(a, b)
+    monkeypatch.setattr(b.assistant.tools.keeper, "_list", lambda friend, place, given, wire: wire.tell(copies=copies))
+    with pytest.raises(CheddarError, match="has no copy for these words"):
+        a.assistant.tools.safecopy.look(friend(a)["id"], words)
+
+
+def test_only_the_copy_that_was_chosen(two):
+    a, b = two
+    words = turned_on(a, b)
+    a.assistant.tools.safecopy.copy()
+    with pytest.raises(CheddarError, match="isn't there any more"):
+        a.assistant.tools.safecopy.bring_back(friend(a)["id"], words, "0" * 32)
+    assert not a.assistant.tools.safecopy.doing
+
+
 def test_without_a_keeper_it_says_what_to_do(two):
     a, b = two
     words = turned_on(a, b)
