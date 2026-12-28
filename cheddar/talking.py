@@ -26,7 +26,7 @@ class Room:
         self.minutes = Minutes(a, kit.note, kit.announce)
         self.interpreter = Interpreter(a, kit.note)
         self.oncall = OnCall(a, kit.voice, kit.announce, self.minutes)
-        self.stopping = threading.Event()
+        self.stopping, self.thread = threading.Event(), None
 
     def hears(self, talk, sentence, samples):
         """True if somebody took it."""
@@ -38,7 +38,8 @@ class Room:
         return any([self.interpreter.hears(talk, sentence, samples), self.minutes.hears(talk, sentence, samples)])
 
     def start(self):
-        threading.Thread(target=self._watch, name="talking", daemon=True).start()
+        self.thread = threading.Thread(target=self._watch, name="talking", daemon=True)
+        self.thread.start()
 
     def _watch(self):
         while not self.stopping.wait(0.5):
@@ -53,6 +54,8 @@ class Room:
 
     def stop(self):
         self.stopping.set()
+        if self.thread:
+            self.thread.join(2)
         self.interpreter.stop(aloud=False)
         self.minutes.end()      # everybody agreed to these, so they are kept
 
