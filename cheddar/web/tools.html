@@ -24,6 +24,44 @@
     <!-- end of talking -->
 
     <!-- noticing -->
+    <section id="watches" class="panel" hidden>
+      <h2>Watch this for me</h2>
+      <p>I keep an eye on one thing and tell you when something happens, here and on your phone. Say "tell me when the water boils", or hold something up and say "watch this and tell me if it moves".</p>
+      <form id="watch-form" class="row"><label for="watch-words">Tell me when</label><input id="watch-words" class="wide" maxlength="120" required autocomplete="off" placeholder="the light on the router turns green"><button type="submit" id="watch-go">Watch</button></form>
+      <ul id="watch-list" class="lines"></ul>
+      <p id="watch-how" class="hint">When something changes there, I send Claude a small picture of that spot, with faces hidden. Whether something moves I can tell by myself. I stop after 8 hours. Don't rely on me alone for a stove, a fire or a child.</p>
+    </section>
+
+    <section id="guide" class="panel" hidden>
+      <h2>Step by step</h2>
+      <p>I take you through a repair one step at a time. Say "guide me through changing a bike tyre", then "next", "back" or "repeat".</p>
+      <div id="guide-now" hidden>
+        <p><strong id="guide-title"></strong> <span id="guide-count" class="hint"></span></p>
+        <p id="guide-warning" class="note" hidden></p>
+        <p id="guide-do" class="step"></p>
+        <p id="guide-done" class="hint"></p>
+        <div class="row"><button type="button" id="guide-back">Back</button><button type="button" id="guide-next" class="main">Next</button><button type="button" id="guide-stop">Stop</button></div>
+      </div>
+      <div class="row" id="guide-again" hidden><button type="button" id="guide-open">Continue</button><span id="guide-last" class="hint"></span></div>
+      <form id="guide-form" class="row"><label for="guide-wish">What do you want to do?</label><input id="guide-wish" class="wide" maxlength="200" required autocomplete="off" placeholder="replace the thermal paste"><button type="submit" id="guide-start">Write the steps</button></form>
+      <p id="guide-key" class="hint" hidden>Claude writes the steps. You can enter a key in <a href="/settings">Settings</a>.</p>
+      <label id="guide-look-row" class="switch"><input type="checkbox" id="guide-look"><span>Look along through the camera. When your hands come to rest I send Claude a picture, with faces hidden, at most 3 for each step.</span></label>
+    </section>
+
+    <section id="asleep" class="panel" hidden>
+      <h2>When you fall asleep</h2>
+      <p>If you lie still for a long time, in the evening or while something plays, I ask quietly if you're awake. If you don't move for a minute, I stop the music and turn off the TV and the lights. Never a computer.</p>
+      <label class="switch"><input type="checkbox" id="asleep-on"><span>Notice when I fall asleep</span></label>
+      <p class="hint">Say "turn it back on" to undo it. The camera pictures for this never leave this computer.</p>
+    </section>
+
+    <section id="medicine" class="panel" hidden>
+      <h2>Medicine</h2>
+      <p>I remind you, and remember what you said. Say "I take vitamin D every morning at 9", "I took it" or "did I take my vitamins today?".</p>
+      <form id="medicine-form" class="row"><label for="medicine-name">Name</label><input id="medicine-name" maxlength="60" required autocomplete="off" placeholder="vitamin D"><label for="medicine-times">Times</label><input id="medicine-times" maxlength="60" required autocomplete="off" placeholder="8:00 and 20:00"><button type="submit">Add</button></form>
+      <div id="medicine-list"></div>
+      <p class="hint">A camera can only see that a box was moved, not that you took something, so I go by what you say. I never say how much to take.</p>
+    </section>
     <!-- end of noticing -->
 
     <!-- belongings -->
