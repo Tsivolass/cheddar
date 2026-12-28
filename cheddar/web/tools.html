@@ -18,6 +18,56 @@
   <p id="loading" class="hint">Getting your tools</p>
   <div id="tools" hidden>
     <!-- nearby -->
+    <section id="hand-over" class="panel" hidden>
+      <h2>Continue on another computer</h2>
+      <p>Send a page or a file from this computer to one that is linked with it. Say "continue on my other PC", "send all my tabs to my laptop" or "send the newest download to Fame's PC".</p>
+      <p class="hint no-link">First link another Cheddar in <a href="/settings#friends">Settings</a>, under Friends.</p>
+      <div class="needs-link" hidden>
+        <div class="row"><label for="hand-to">To</label><select id="hand-to"></select><button type="button" id="hand-tabs">Send all my tabs</button></div>
+        <form id="hand-page" class="row"><label for="hand-url" class="hidden">Page</label><input id="hand-url" class="wide" maxlength="2000" required autocomplete="off" autocapitalize="none" placeholder="address of a page"><button type="submit">Open it there</button></form>
+        <form id="hand-file" class="row"><label for="hand-name" class="hidden">File</label><input id="hand-name" class="wide" maxlength="200" required autocomplete="off" placeholder="name of a file"><button type="submit">Send</button><button type="button" id="hand-newest">Newest download</button></form>
+        <div id="hand-going" class="row" hidden><span id="hand-going-words"></span><button type="button" id="hand-stop">Stop</button></div>
+        <p id="hand-result" class="hint" role="status"></p>
+        <h3>What may come in here</h3>
+        <p class="hint">Files go into Downloads, and I never open them. Programs only come from your own computers.</p>
+        <ul id="hand-from" class="lines"></ul>
+      </div>
+    </section>
+
+    <section id="follow-me" class="panel" hidden>
+      <h2>Follow me</h2>
+      <p>When you go to another room and nobody is left in the first, the music moves to the speaker there. Timers and reminders are said where you are. Say "play it in the kitchen instead", "my kitchen speaker is called Echo Dot" or "move the call to my laptop".</p>
+      <label class="switch"><input type="checkbox" id="follow-on"><span>Let music, timers and reminders follow me</span></label>
+      <p id="follow-hint" class="hint"></p>
+      <ul id="follow-rooms" class="lines"></ul>
+      <form id="follow-add" class="row"><label for="follow-room" class="hidden">Room</label><input id="follow-room" maxlength="40" required autocomplete="off" placeholder="another room"><button type="submit">Add</button></form>
+      <div id="follow-call" class="row" hidden><span id="follow-call-words"></span><label for="follow-call-to" class="hidden">To</label><select id="follow-call-to"></select><button type="button" id="follow-call-go">Move the call</button></div>
+      <div class="row"><button type="button" id="follow-call-here" hidden>Bring the call of my other computer here</button></div>
+      <p id="follow-result" class="hint" role="status"></p>
+    </section>
+
+    <section id="one-answers" class="panel" hidden>
+      <h2>Only the nearest answers</h2>
+      <p>With two Cheddars in one room, only the one that hears you best answers "hey Cheddar". They tell each other when they heard something and how clearly, never what it was. Say "only one of you should answer" or "both of you can answer".</p>
+      <p class="hint no-link">First link another Cheddar in <a href="/settings#friends">Settings</a>, under Friends.</p>
+      <ul id="one-list" class="lines needs-link" hidden></ul>
+    </section>
+
+    <section id="safe-copy" class="panel" hidden>
+      <h2>Safe copy</h2>
+      <p>A locked copy of my memory on a friend's computer or another one of yours, new every week. Nobody can open it without your 24 words. Ask "is my safe copy up to date?".</p>
+      <p class="hint no-link">First link another Cheddar in <a href="/settings#friends">Settings</a>, under Friends.</p>
+      <div class="needs-link" hidden>
+        <p id="copy-state" role="status"></p>
+        <p id="copy-problem" class="hint"></p>
+        <div class="row"><label for="copy-to">At</label><select id="copy-to"></select><button type="button" id="copy-begin">Start</button><button type="button" id="copy-back">Bring my memory back</button></div>
+        <div class="row"><button type="button" id="copy-now" hidden>Make a new one now</button><button type="button" id="copy-stop" class="danger" hidden>Stop and delete it</button></div>
+        <h3>What I keep for others</h3>
+        <ul id="keep-for" class="lines"></ul>
+        <div class="row"><label for="keep-limit">At most, for each</label><select id="keep-limit"></select></div>
+        <ul id="kept-list" class="lines"></ul>
+      </div>
+    </section>
     <!-- end of nearby -->
 
     <!-- talking -->

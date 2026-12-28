@@ -30,6 +30,7 @@ OWN_VOICE = 0.5         # the same for the voices that Cheddars speak with; the 
 SAME_VOICE = 0.55       # cosine similarity; see README for how this was chosen
 HINT = 2.5              # how strongly to expect "Hey Cheddar" in unclear speech; from 3 on, "hey Chad" can become it
 QUIETEST = 0.01         # peak level; anything below is turned up only as much as this would be
+FAINTEST = -70          # decibels: what is below that is a microphone that closes itself, not a quieter room
 LEAD_IN = 0.4           # sound kept from before speech was noticed, or "hey" gets cut off
 MIN_VOICE_SECONDS = LEAD_IN + 1.2  # less speech than this says too little about who it is
 
@@ -47,6 +48,12 @@ ALONE = re.compile(r"^\W*ched+[ae]r[,.!?]+\s+", re.I)
 ACCENTED = re.compile(
     r"^\W*(?:h[aeiy]*|e|i)[dt]?[\s.,]*(?:ch|ts)[aeiou](?:d|t)+(?:[aeiou]*r[a-z]*|ed)[\s,]+"
     r"(?=(?:where|what|who|find|add|put|remember|forget|ghost|status|turn)\b)", re.I)
+
+
+def decibels(sound):
+    """How loud each 20 ms of some sound are, below full scale."""
+    pieces = sound[:len(sound) // 320 * 320].reshape(-1, 320)
+    return 20 * np.log10(np.maximum(1e-6, np.sqrt((pieces ** 2).mean(1))))
 
 
 def after_wake(sentence):
@@ -96,12 +103,16 @@ class Ears:
         self.lock = threading.Lock()            # announcements reset us from another thread
         self._forget()
 
+    at = None               # when the sound that is fed next was heard, if not just now
+    background = None       # how loud the room is without speech
+
     def _forget(self):
         self.level = 0.0                        # how loud it is just now, 0 to 1, for a meter
         self.loudest = QUIETEST                 # recent peak, fading; sets how much the detector's copy is turned up
         self.recent = np.zeros(0, np.float32)   # the last half minute, to find lead-ins in
         self.fed = 0                            # samples given to the detector since it was reset
         self.last_end = 0
+        self.sentences = []                     # the last few: (sound, when it began, when it was over, how clear it was)
 
     def feed(self, samples):
         """Give it sound; get back any sentences that just finished, as arrays."""
@@ -112,15 +123,29 @@ class Ears:
         self.vad.accept_waveform(self._turned_up(samples))
         self.recent = np.concatenate([self.recent, samples])[-30 * RATE:]
         self.fed += len(samples)
-        done = []
+        now, self.at, done = self.at or time.time(), None, []
         while not self.vad.empty():
             segment = self.vad.front
             oldest = self.fed - len(self.recent)
             begin = max(segment.start - int(LEAD_IN * RATE), self.last_end, oldest)
             self.last_end = segment.start + len(segment.samples)
             done.append(self.recent[begin - oldest:self.last_end - oldest].copy())
+            when = lambda sample: now - (self.fed - sample) / RATE
+            self.sentences = [*self.sentences[-7:], (done[-1], when(segment.start), when(self.last_end), self._clearness(segment.start - oldest, self.last_end - oldest))]
             self.vad.pop()
         return done
+
+    def _clearness(self, begin, end):
+        """How many decibels a sentence was above the background. Unlike how loud it was, that says how near somebody is, whatever the microphone is set to."""
+        level = decibels(self.recent)
+        rest = np.concatenate([level[:max(0, begin) // 320], level[end // 320:]])
+        if len(rest) >= 100 or self.background is None:     # right after I spoke there is too little to go by
+            self.background = max(FAINTEST, float(np.percentile(rest if len(rest) >= 10 else level, 25)))
+        return round(float(np.percentile(level[max(0, begin) // 320:end // 320 + 1], 75)) - self.background, 1)
+
+    def moment(self, samples):
+        """(when it began, when it was over, how clear it was) for a sentence that `feed` returned, or None."""
+        return next((rest for sound, *rest in self.sentences if sound is samples), None)
 
     def _turned_up(self, samples):
         """A quiet microphone made loud. The speech detector misses quiet speech otherwise."""
@@ -260,6 +285,16 @@ class Conversation:
     def hear(self, samples):
         """Handle one finished sentence. Returns the Reply, or None if it was not for us."""
         started = time.time() - len(samples) / RATE
+        together = self.assistant.tools.together        # another Cheddar in this room may have heard it better
+        calls = self.assistant.calls
+        moment = together and together.hears(self.ears, samples, mine=started <= self.listening_until or bool(calls and calls.call))
+        try:
+            return self._hear(samples, started, moment)
+        finally:
+            if moment:
+                moment.over()
+
+    def _hear(self, samples, started, moment):
         sentence = self.ears.transcribe(samples)
         if self.debug:
             print(f"[{time.strftime('%H:%M:%S')} heard, {len(samples) / RATE:.1f} s] {sentence or '(no words)'}")
@@ -274,12 +309,23 @@ class Conversation:
         if command is None:
             if started > self.listening_until:
                 self.last_heard = "" if self.assistant.store.ghost else sentence
+                together = self.assistant.tools.together
+                if together and together.wonders():
+                    vector = self.ears.voiceprint(samples)
+                    if is_a_cheddar(vector) and not identify(vector, self.assistant.store.people())[0]:
+                        together.noticed(self)
                 return None
             command = sentence
         vector = self.ears.voiceprint(samples)
         name, tier = identify(vector, self.assistant.store.people())
         if not name and is_a_cheddar(vector):
             self.listening_until += len(samples) / RATE if started <= self.listening_until else 0
+            if self.assistant.tools.together:
+                self.assistant.tools.together.noticed(self)
+            return None
+        if moment and not moment.mine():
+            self.last_heard = ""
+            self.log(f"(heard: hey Cheddar. {moment.whose} is nearer and answers)")
             return None
         pressed = self.pressed and started <= self.listening_until
         self.listening_until, self.last_heard, self.pressed = 0.0, "", False
@@ -460,9 +506,8 @@ def describe_sound(sound, sentences):
         return ["Complete silence. The microphone is muted, or this program is not allowed to use it. "
                 "On Windows look in Settings, Privacy & security, Microphone."]
 
-    def loudness(x, percentile):    # in decibels below full scale, over 20 ms pieces
-        pieces = x[:len(x) // 320 * 320].reshape(-1, 320)
-        return 20 * np.log10(max(1e-6, float(np.percentile(np.sqrt((pieces ** 2).mean(1)), percentile))))
+    def loudness(x, percentile):
+        return float(np.percentile(decibels(x), percentile))
     lines = [f"Level: {'very quiet' if peak < 0.02 else 'quiet' if peak < 0.1 else 'good'} (loudest {peak:.3f}, where 1 is the most)."
              + (" I turn quiet sound up myself, but a higher microphone level in the system settings, or a shorter distance, "
                 "works better." if peak < 0.1 else "")]
@@ -572,8 +617,9 @@ class LocalVoice(threading.Thread):
                     tap(block)
                     continue
                 try:
+                    now = time.time()
                     block = passes(block) if passes else block
-                    self.heard.put_nowait(block)
+                    self.heard.put_nowait((now, block))
                 except queue.Full:
                     pass
                 except Exception as error:
@@ -587,7 +633,7 @@ class LocalVoice(threading.Thread):
     def _listen(self):
         while not self.stopping.is_set():
             try:
-                block = self.heard.get(timeout=0.5)
+                self.ears.at, block = self.heard.get(timeout=0.5)       # by the time I get to it, that may be a while ago
             except queue.Empty:
                 continue
             try:

@@ -271,6 +271,10 @@ class Spotify:
             raise CheddarError(f"Spotify wouldn't play that (error {error.status}).") from None
         return what
 
+    def move(self, device):
+        """What is playing goes on at another device, by its id."""
+        self._call("PUT", "/me/player", {"device_ids": [device], "play": True})
+
     def media(self, way):
         path, method = {"play": ("/play", "PUT"), "pause": ("/pause", "PUT"), "stop": ("/pause", "PUT"), "next": ("/next", "POST"),
                         "previous": ("/previous", "POST")}[way]
