@@ -1,0 +1,56 @@
+"""What the parts of 3.1.6 share."""
+
+import re
+from pathlib import Path
+
+import pytest
+from test_records import web  # noqa: F401  (a fixture)
+
+from cheddar import api, server, tools
+from cheddar.commands import Assistant
+from cheddar.store import GhostModeError
+
+WEB = Path(server.__file__).parent / "web"
+SCRIPTS = [f"tools-{m}.js" for m in tools.MODULES]
+
+
+def test_a_shelf(store):
+    a, b = tools.Shelf(store, "a"), tools.Shelf(store, "b")
+    one = a.add({"name": "Κλειδί", "n": 1}, b"\xff\xd8 a picture")
+    two = a.add({"name": "two"})
+    b.add({"name": "other"})
+    assert [r["name"] for r in a.rows()] == ["two", "Κλειδί"] and len(b.rows()) == 1
+    path = store.snapshot_path(a.get(one)["picture"])
+    store._sweep()
+    assert path.is_file()
+    assert a.change(one, n=2) and a.get(one)["n"] == 2 and a.get(one)["name"] == "Κλειδί" and not a.change(99, n=1) and not b.change(one, n=3)
+    store.ghost = True
+    with pytest.raises(GhostModeError):
+        a.add({"name": "three"})
+    assert a.remove(one) == 1 and not path.exists() and a.remove() == 1 and a.rows() == [] and len(b.rows()) == 1 and two
+    store.forget_everything()
+    assert not b.rows()
+
+
+def test_parts_that_were_not_added(cheddar):
+    assert isinstance(cheddar, Assistant) and cheddar.tools.whatever is None
+
+
+def test_the_page_opens(web):  # noqa: F811
+    for page in ("/tools", "/tools.js", *(f"/{s}" for s in SCRIPTS)):
+        status, body = web("GET", page)
+        assert status == 200 and body
+
+
+def test_scripts_keep_to_their_page():
+    html = (WEB / "tools.html").read_text(encoding="utf-8")
+    assert not re.search(r"\sstyle=|\son\w+=|<style|<script>|https?://", html)
+    there = re.findall(r'\sid="([^"]+)"', html)
+    assert len(there) == len(set(there))
+    for name in ("tools.js", *SCRIPTS):
+        script = (WEB / name).read_text(encoding="utf-8")
+        assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", script), name
+        assert set(re.findall(r'\$\("([^"]+)"\)', script)) <= set(there), name
+        assert set(re.findall(r'"(/api/[a-z/-]+)', script)) <= {*api.READS, *api.WRITES, "/api/still/", "/api/speech/"}, name
+        if name != "tools.js":
+            assert not re.search(r"^(?:let|const|var|function|async function|class) ", script, re.M), f"{name}: put everything inside {{ }}"

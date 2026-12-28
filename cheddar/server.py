@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 import numpy as np
 
-from . import api, control, everyday, records  # noqa: F401  (each adds what the pages can ask for)
+from . import api, control, everyday, records, tools  # noqa: F401  (each adds what the pages can ask for)
 from .camera import decode_jpeg, encode_jpeg
 from .alerts import Alerts
 from .detect import FURNITURE
@@ -32,14 +32,17 @@ from .phones import qr
 from .store import in_view
 from .watcher import draw_box
 
+tools.load_pages()
 MAX_FPS = 15
 TILE = 640       # width of the small pictures
 MOST_STILLS = 24
-LIMITS = {"/api/frame": 8 << 20, "/api/fridge": 8 << 20, "/api/paper": 12 << 20, "/api/scan/frame": 2 << 20, "/api/audio": 1 << 20}
+LIMITS = {"/api/frame": 8 << 20, "/api/fridge": 8 << 20, "/api/paper": 12 << 20, "/api/scan/frame": 2 << 20, "/api/audio": 1 << 20, **tools.LIMITS}
 # Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
 PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html"), "/settings": ("settings.html", "text/html"),
          "/control": ("control.html", "text/html"), "/control.js": ("control.js", "text/javascript"),
          "/rewind": ("rewind.html", "text/html"), "/rewind.js": ("rewind.js", "text/javascript"), "/records": ("records.html", "text/html"), "/records.js": ("records.js", "text/javascript"),
+         "/tools": ("tools.html", "text/html"), "/tools.js": ("tools.js", "text/javascript"),
+         **{f"/tools-{name}.js": (f"tools-{name}.js", "text/javascript") for name in tools.MODULES},
          "/typing.js": ("typing.js", "text/javascript"), "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
          "/shared.js": ("shared.js", "text/javascript"), "/memory.js": ("memory.js", "text/javascript"),
          "/settings.js": ("settings.js", "text/javascript"), "/app.js": ("app.js", "text/javascript"),
@@ -480,6 +483,9 @@ class _Handler(BaseHTTPRequestHandler):
                                "start_url": "/" + (f"?key={self.app.key}" if self.app.key else ""), "scope": "/",
                                "background_color": "#f6f4ef", "theme_color": "#f6f4ef"}, "application/manifest+json")
         first = {k: v[0] for k, v in query.items()}
+        if path in tools.FILES:
+            body, kind = tools.FILES[path](self.app, first)
+            return self._send(body, kind)
         if path == "/spotify":
             return self._send(control.spotify_back(self.app, first), "text/html; charset=utf-8")
         if path == "/stream":

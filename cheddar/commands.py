@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import CheddarError, __version__, actions, calls, greek, inventory, pc, text, when
+from . import CheddarError, __version__, actions, calls, greek, inventory, pc, text, tools, when
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
 from .text import STRONG
@@ -162,6 +162,7 @@ class Assistant:
     def __init__(self, store, house=None, brain=None, room="bedroom"):
         from . import daily     # it adds to ROUTES, and needs this module for that
         from . import atdesk, athome        # these go before it
+        tools.load()                        # and these before those
         self.daily, self.atdesk, self.athome = daily, atdesk, athome
         self.store, self.house, self.brain, self.room = store, house, brain, room
         self._said = ""
@@ -175,6 +176,7 @@ class Assistant:
         self.agenda = self.outings = self.habits = self.scenes = self.gaming = None     # set by the program too
         self.writer = self.dictation = self.desk = self.screens = self.waiting = self.unity = self.jobs = None      # what happens on this computer
         self.papers = self.lending = self.rewind = self.coach = self.scans = None
+        self.tools = tools.Tools()
         self.show = lambda page: None       # opens one of my pages on this computer's screen
         self.announce = lambda words: None  # says something that nobody asked for just now
         self._talking = threading.local()  # .stranger: is the voice of this thread's sentence unknown?
@@ -409,6 +411,7 @@ class Assistant:
                 (self.house or self.store).forget_everything()
                 if self.friends:
                     self.friends.link.forget_asked()
+                tools.forget(self)
                 self._forgotten()
                 return Reply("Done. I've forgotten everything I saw, everything you told me, every picture and every face. "
                              "I still know the voices of people you introduced.")
