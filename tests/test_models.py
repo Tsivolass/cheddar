@@ -49,13 +49,14 @@ def test_embedder_tells_pictures_apart():
 
 @need("ears", "vad", "speaker-id", "mouth")
 def test_hears_what_it_says():
-    from cheddar.voice import Ears, Mouth, after_wake, resample
+    from cheddar.voice import Ears, Mouth, after_wake, is_a_cheddar, resample
     ears, mouth = Ears(), Mouth()
     samples, rate = mouth.say("Hey Cheddar, where are my keys?")
     sound = np.concatenate([np.zeros(8000, np.float32), resample(samples, rate), np.zeros(16000, np.float32)])
     sentences = [s for i in range(0, len(sound), 1600) for s in ears.feed(sound[i:i + 1600])]
     assert len(sentences) == 1
     assert "where are my keys" in after_wake(ears.transcribe(sentences[0])).lower()
+    assert is_a_cheddar(ears.voiceprint(sentences[0]))
     ears.reset()  # as happens after every spoken reply: the lead-in must still come from the right place
     again = [s for i in range(0, len(sound), 1600) for s in ears.feed(sound[i:i + 1600])]
     assert len(again) == 1 and abs(len(again[0]) - len(sentences[0])) < 3200
@@ -75,3 +76,21 @@ def test_hears_a_quiet_microphone():
     # This is about being noticed at all. The synthetic voice is never twice the same, and the last word, said softly in noise, is
     # now and then "deck" or "death" (1 time in 16 when measured), which cutting the sentence out more generously didn't change.
     assert len(sentences) == 1 and after_wake(ears.transcribe(sentences[0])).startswith("what's on the de")
+
+
+@need("ears")
+def test_the_hearing_writes_only_our_letters():
+    """Whatever the sounds are, the pieces in Russian letters never win. Those of English do as before."""
+    import onnxruntime
+    from cheddar import letters, models
+    from cheddar.voice import _english_and_greek
+    files = models.fetch("ears")
+    good = np.array(letters.allowed(open(files["ears-tokens.txt"], encoding="utf-8").read()))
+    assert 5000 < good.sum() < 7100
+    rng, ran = np.random.default_rng(0), []
+    sounds = {"encoder_outputs": rng.normal(0, 1, (1, 1024, 200)).astype(np.float32), "decoder_outputs": rng.normal(0, 1, (1, 640, 1)).astype(np.float32)}
+    for file in (files["ears-joiner.onnx"], _english_and_greek(files)):
+        ran.append(onnxruntime.InferenceSession(str(file), providers=["CPUExecutionProvider"]).run(None, sounds)[0].reshape(200, -1))
+    before, after = ran
+    assert not good[before[:, :len(good)].argmax(1)].all() and good[after[:, :len(good)].argmax(1)].all()
+    assert np.allclose(before[:, :len(good)][:, good], after[:, :len(good)][:, good], atol=1e-3) and np.allclose(before[:, len(good):], after[:, len(good):], atol=1e-3)

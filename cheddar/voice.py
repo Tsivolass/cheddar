@@ -9,19 +9,24 @@ wake-word model, is deliberate. "Cheddar" is not a word those models know, and i
 testing they missed most attempts while this heard nearly all of them.
 """
 
+import logging
 import queue
 import re
 import sys
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
-from . import CheddarError, greek, models
+from . import CheddarError, greek, letters, models
 from .commands import Voice
+
+log = logging.getLogger("cheddar")
 
 RATE = 16000
 FOLLOW_UP = 8.0         # after "Yes?", how long the next sentence counts as a command
+OWN_VOICE = 0.5         # the same for the voices that Cheddars speak with; the most of 64 real people was 0.46
 SAME_VOICE = 0.55       # cosine similarity; see README for how this was chosen
 HINT = 2.5              # how strongly to expect "Hey Cheddar" in unclear speech; from 3 on, "hey Chad" can become it
 QUIETEST = 0.01         # peak level; anything below is turned up only as much as this would be
@@ -50,6 +55,23 @@ def after_wake(sentence):
     return sentence[match.end():].strip() if match else None
 
 
+def _english_and_greek(files):
+    """The last network of the ears, changed so that it can't write in other alphabets. Returns its path."""
+    plain = Path(files["ears-joiner.onnx"])
+    changed = plain.with_name("ears-joiner-ours.onnx")
+    try:
+        good = letters.allowed(Path(files["ears-tokens.txt"]).read_text(encoding="utf-8"))
+        data = letters.limited(plain.read_bytes(), good)
+        if not changed.is_file() or changed.read_bytes() != data:
+            part = changed.with_suffix(".part")
+            part.write_bytes(data)
+            part.replace(changed)
+        return str(changed)
+    except (OSError, ValueError, IndexError, StopIteration):
+        log.exception("the hearing could not be kept to English and Greek")
+        return str(plain)
+
+
 class Ears:
     """Turns 16 kHz sound into sentences, with who seems to be speaking."""
 
@@ -57,7 +79,7 @@ class Ears:
         import sherpa_onnx
         files = models.fetch("ears")
         self.asr = sherpa_onnx.OfflineRecognizer.from_transducer(
-            encoder=files["ears-encoder.onnx"], decoder=files["ears-decoder.onnx"], joiner=files["ears-joiner.onnx"],
+            encoder=files["ears-encoder.onnx"], decoder=files["ears-decoder.onnx"], joiner=_english_and_greek(files),
             tokens=files["ears-tokens.txt"], num_threads=2, model_type="nemo_transducer",
             decoding_method="modified_beam_search", max_active_paths=4,     # the kind of search that takes hints
             modeling_unit="bpe", bpe_vocab=files["ears-pieces.txt"], hotwords_score=HINT)
@@ -173,6 +195,19 @@ def identify(vector, people):
     return (name, tier) if score >= SAME_VOICE else ("", "")
 
 
+def is_a_cheddar(vector):
+    """Is this one of the ten voices that Cheddars speak with? Two in one room would answer each other. `voices.npy` has them."""
+    global _cheddars
+    if vector is None:
+        return False
+    if _cheddars is None:
+        _cheddars = np.load(Path(__file__).parent / "voices.npy").astype(np.float32)
+    return len(vector) == _cheddars.shape[1] and float((_cheddars @ vector).max()) >= OWN_VOICE
+
+
+_cheddars = None
+
+
 class Mouth:
     """Text to speech. `voice` is 0 to 9, or None for the one that was chosen."""
 
@@ -241,14 +276,18 @@ class Conversation:
                 self.last_heard = "" if self.assistant.store.ghost else sentence
                 return None
             command = sentence
+        vector = self.ears.voiceprint(samples)
+        name, tier = identify(vector, self.assistant.store.people())
+        if not name and is_a_cheddar(vector):
+            self.listening_until += len(samples) / RATE if started <= self.listening_until else 0
+            return None
         pressed = self.pressed and started <= self.listening_until
         self.listening_until, self.last_heard, self.pressed = 0.0, "", False
         if not re.search(r"\w", command):
             self.log("(heard: hey Cheddar)")
             self._say_and_listen(self.assistant.in_my_language("Yes?"), True)
             return None
-        vector = self.ears.voiceprint(samples)
-        voice = Voice(vector, *identify(vector, self.assistant.store.people()), pressed=pressed)
+        voice = Voice(vector, name, tier, pressed=pressed)
         self.log(f"you{f' ({voice.name})' if voice.name else ''}: {command}")
         reply = self.assistant.handle(command, voice)
         self.log(f"cheddar: {reply.text}")

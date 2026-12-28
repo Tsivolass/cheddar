@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from . import CheddarError, text, when
+from . import CheddarError, internet, text, when
 
 log = logging.getLogger("cheddar")
 
@@ -205,7 +205,7 @@ class _Secure(urllib.request.HTTPRedirectHandler):
 
 
 def _fetch(address):
-    with urllib.request.build_opener(_Secure).open(urllib.request.Request(address, headers={"User-Agent": "Cheddar"}), timeout=20) as answer:
+    with internet.opened(urllib.request.Request(address, headers={"User-Agent": "Cheddar"}), 20, _Secure) as answer:
         raw = answer.read(BIGGEST + 1)
     if len(raw) > BIGGEST:
         raise ValueError("too big")

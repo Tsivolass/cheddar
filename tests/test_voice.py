@@ -1,14 +1,15 @@
 import sys
 import types
+from pathlib import Path
 
 import numpy as np
 import pytest
 from conftest import voice
 
-from cheddar import CheddarError, cli
+from cheddar import CheddarError, cli, letters
 from cheddar import voice as voice_module
 from cheddar.voice import (RATE, Conversation, Ears, Microphone, Resampler, after_wake, describe_sound, find_device, identify,
-                           list_microphones, resample)
+                           is_a_cheddar, list_microphones, resample)
 
 # All of these were written by the speech recogniser for a synthetic voice saying "hey Cheddar".
 HEARD = ["Hey Cheddar, where are my keys?", "Hey shudder, where are my keys?", "Hey shutter, where are my keys?",
@@ -320,3 +321,21 @@ def test_mictest_saves_only_when_asked(sound, monkeypatch, tmp_path, capsys, sav
     out = capsys.readouterr().out
     assert "understood the command: where are my keys?" in out and "my name in 2 of 2" in out
     assert (tmp_path / "mictest.wav").exists() == save and ("Saved" in out) == save
+
+
+def test_cheddars_dont_answer_each_other(talk):
+    """Two in one room: each heard the other's voice while it was waiting for an answer, and they went on for minutes."""
+    own = np.load(Path(voice_module.__file__).parent / "voices.npy").astype(np.float32)[3]
+    talk.say("Hey Cheddar.")
+    assert talk.say("Add my passport.", 0.1, print=own) is None and talk.said == ["Yes?"]
+    assert "passport" in talk.say("Add my passport.", 0.1, print=voice(seed=5).embedding).text, "I still wait for the person"
+    assert talk.say("Hey Cheddar, add my wallet.", print=own) is None
+    assert not is_a_cheddar(None) and not is_a_cheddar(voice(seed=5).embedding) and is_a_cheddar(own / np.linalg.norm(own))
+
+
+def test_letters_of_other_languages():
+    assert letters.foreign("Апдейт.") and letters.foreign("Update 更新") and letters.foreign("Какой компьютер?")
+    assert not any(map(letters.foreign, ("Update yourself, 12 °C, 5 €!", "Έι Τσένταρ, τι ώρα είναι;", "Beyoncé, café, µ", "👍 “ok”…")))
+    assert letters.allowed("<unk> 0\n\u2581up 1\n\u2581ап 2\n\u2581και 3\n. 4\nœ 5\n<blk> 6\n") == [True, True, False, True, True, False, True]
+    with pytest.raises((ValueError, IndexError, StopIteration)):
+        letters.limited(b"\x3a\x03\x0a\x01\x00", [True])

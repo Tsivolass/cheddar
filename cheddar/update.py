@@ -2,7 +2,7 @@
 
 Two processes share the work. The one that watches and listens (`Updates`) finds and fetches a new version, leaves a job in
 <data>/update and stops with the code AGAIN. The one that started it (keeper.py) does the job and starts Cheddar again.
-Only the standard library is used here, so that nothing in use gets replaced.
+The keeper uses only the standard library here, so that nothing in use gets replaced.
 """
 
 import hashlib
@@ -27,7 +27,7 @@ from datetime import datetime
 from email.parser import Parser
 from pathlib import Path
 
-from . import CheddarError, __version__, graphics
+from . import CheddarError, __version__, graphics, internet
 from .computer import load_settings
 
 FROM = "https://github.com/Tsivolass/cheddar/releases"
@@ -87,15 +87,16 @@ def impossible():
 def look(timeout=15):
     """{"version", "file", "sha256", "notes"} of the newest version, which may be the one that is here already."""
     try:
-        with urllib.request.urlopen(_request(f"{source()}/latest/download/update.json"), timeout=timeout) as response:
+        with internet.opened(_request(f"{source()}/latest/download/update.json"), timeout) as response:
             found = json.loads(response.read(100_000))
         version, file, sha256 = found["version"], found["file"], found["sha256"]
         if not (re.fullmatch(r"\d+(\.\d+){1,3}", version) and file == f"cheddar-{version}-py3-none-any.whl" and re.fullmatch(r"[0-9a-f]{64}", sha256)):
             raise ValueError(file)
     except urllib.error.HTTPError as error:
         raise CheddarError("I found no published version on GitHub." if error.code == 404 else f"GitHub had a problem ({error.code}). Try again later.") from None
-    except (OSError, http.client.HTTPException):
-        raise CheddarError("I couldn't reach GitHub. Is there internet?") from None
+    except (OSError, http.client.HTTPException) as error:
+        log.warning("no answer about new versions: %r", getattr(error, "reason", None) or error)
+        raise CheddarError(internet.why(error, "GitHub")) from None
     except (ValueError, KeyError, TypeError):
         raise CheddarError("GitHub gave an answer about versions that I don't understand.") from None
     return {"version": version, "file": file, "sha256": sha256, "notes": str(found.get("notes") or "")[:4000]}
@@ -110,13 +111,13 @@ def fetch(found, folder):
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / found["file"]
     try:
-        with urllib.request.urlopen(_request(f"{source()}/download/v{found['version']}/{found['file']}"), timeout=60) as response:
+        with internet.opened(_request(f"{source()}/download/v{found['version']}/{found['file']}"), 60) as response:
             data = response.read(BIGGEST + 1)
         if hashlib.sha256(data).hexdigest() != found["sha256"]:
             raise CheddarError("The new version arrived damaged, so I threw it away. Try again.")
         target.write_bytes(data)
     except (OSError, http.client.HTTPException) as error:
-        raise CheddarError(f"I couldn't download the new version ({getattr(error, 'reason', None) or error}).") from None
+        raise CheddarError(f"I couldn't download the new version. {internet.why(error, 'GitHub')}") from None
     return target
 
 

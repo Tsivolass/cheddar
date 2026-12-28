@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import CheddarError
+from . import CheddarError, internet
 
 HUB = "https://huggingface.co"
 
@@ -109,7 +109,7 @@ def _download(url, target, sha256, label):
     digest, done = hashlib.sha256(), 0
     show, window, told = sys.stderr.isatty(), os.environ.get("CHEDDAR_WINDOW"), -1
     try:
-        with urllib.request.urlopen(url, timeout=60) as response, open(part, "wb") as out:
+        with internet.opened(url, 60) as response, open(part, "wb") as out:
             total = int(response.headers.get("Content-Length") or 0)
             while chunk := response.read(1 << 20):
                 out.write(chunk)

@@ -71,7 +71,7 @@ def test_nothing_odd_is_installed(github, tmp_path, changes):
 def test_without_internet(monkeypatch, tmp_path):
     monkeypatch.setenv("CHEDDAR_RELEASES", "http://127.0.0.1:9")
     u = update.Updates(tmp_path, None)
-    assert u.look() is None and "couldn't reach GitHub" in u.problem
+    assert u.look() is None and "GitHub" in u.problem and not u.found
 
 
 def test_by_itself_only_at_night_when_nobody_needs_it(github, tmp_path):

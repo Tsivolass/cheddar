@@ -2,6 +2,12 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.5
+- Hears and speaks only English and Greek. A short word could come out in Russian.
+- Updates work on computers where it said "Is there internet?" although there was. If something else is in the way, it says what.
+- Two Cheddars in one room no longer answer each other.
+- Doesn't bring up an old subject when it misheard you.
+
 ## 3.1.4
 - Types for you: "message Fame on Discord: dinner is ready", "ask my Claude how magnets work". It reads it back and sends it after your yes. 23 programs, and you can add others and choose their keys in Settings.
 - Dictation: hold the right Ctrl key and talk, in any window.

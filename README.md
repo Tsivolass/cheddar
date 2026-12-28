@@ -307,7 +307,9 @@ often, and relatives were not tested. The settings for hearing its name were cho
 * It sees the surface of things. It can't see into drawers, and it can't tell two identical chargers apart.
 * Small or half-covered things are missed, or called something similar. Teaching them helps a lot.
 * It doesn't listen while it talks, so wait for it to finish.
-* English and Greek only, and Greek less well.
+* English and Greek only, and Greek less well. The hearing model knows 25 languages; pieces of words in other alphabets are switched off.
+* Two Cheddars in one room both hear "hey Cheddar", and both answer. They recognise each other's voice and don't answer that, except very short sentences
+  such as "Yes?" and sometimes in a room with a lot of echo.
 * On a call it takes the friend's voice out of what your microphone hears. With loud speakers close to the microphone a little may be left; headphones
   solve that.
 * It can't follow a thing from room to room unless you have taught it; an untaught cup in the kitchen is simply another cup.
@@ -369,7 +371,8 @@ passed there on Linux and Windows, GitHub builds the installer and publishes it,
 | `actions.py`, `pc.py`, `music.py`, `tv.py`, `lights.py`, `lan.py` | Doing things: what is said for them, and each thing that can be controlled |
 | `routines.py`, `when.py`, `weather.py` | Timers, reminders, rules, who is home, the briefing |
 | `graphics.py` | Using a graphics card |
-| `voice.py` | Wake phrase, speech, who is speaking |
+| `internet.py` | Safe connections, and saying what is wrong with one |
+| `voice.py`, `letters.py` | Wake phrase, speech, who is speaking; keeping the hearing to English and Greek |
 | `server.py`, `api.py`, `control.py`, `web/` | The web pages |
 | `link.py`, `friends.py`, `training.py` | Talking to a friend's Cheddar, what it is told, and learning from it |
 | `calls.py`, `sound.py` | Calls and spoken messages between friends, and taking the echo out |

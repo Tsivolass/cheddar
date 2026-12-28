@@ -199,3 +199,10 @@ def test_where_the_key_is_kept(tmp_path):
     assert os.name == "nt" or (tmp_path / KEY_FILE).stat().st_mode & 0o777 == 0o600
     save_key(tmp_path, "")
     assert saved_key(tmp_path) == "" and not list(tmp_path.iterdir())
+
+
+def test_never_answers_in_another_language(brain):
+    b = brain(message(words("Какой компьютер обновить?")), message(words("Το ρολόι σου είναι στο γραφείο, it's 12 °C.")))
+    assert ask(b, "Update") == "Say that again?" and not b.turns, "and it isn't what the next question is about"
+    assert ask(b).startswith("Το ρολόι")
+    assert "English, or Greek" in str(b.server.requests[0]["system"])
