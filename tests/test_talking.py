@@ -136,7 +136,8 @@ class Home:
         (self.room,) = talking.add(a, self.kit)
 
     def tell(self, words, quiet=False):
-        self.said.append(words)
+        if "Say answer to answer" not in words:     # it isn't said if somebody answers at once, so nothing here can count on it
+            self.said.append(words)
 
     def speaker(self):
         self.speakers.append(FakeSpeaker())
@@ -401,7 +402,7 @@ def test_a_call_is_translated(pair):
     time.sleep(0.2)
     assert tsiv.voice.ears.twins == tsiv.voice.ears.fed == 0        # nothing is recognised before somebody asks for it
     assert tsiv.say("Hey Cheddar, translate the call.").text == "I'm translating what Fame says."
-    soon(lambda: fame.said[1:] == ["Tsiv switched on translation."])
+    soon(lambda: fame.said == ["Tsiv switched on translation."])
     for words in ("πού είναι το σπίτι σου", "I will be there at five on Friday.", "Hey Cheddar, mute me.", "Nem vollevi."):
         tsiv.voice.ears.coming.put(words)
     soon(lambda: len(tsiv.room.oncall.words()["lines"]) == 3 and all(e["meaning"] is not None for e in tsiv.room.oncall.words()["lines"]))
@@ -415,7 +416,7 @@ def test_a_call_is_translated(pair):
     assert tsiv.voice.ears.fed <= fed + 1 and tsiv.room.oncall.words()["lines"] == []
     tsiv.say("Hey Cheddar, translate the call.")
     time.sleep(0.2)
-    assert fame.said[1:] == ["Tsiv switched on translation."]       # once is enough
+    assert fame.said == ["Tsiv switched on translation."]       # once is enough
     assert tsiv.a.calls.status()["translating"] and fame.a.calls.status()["translated"]
 
 
