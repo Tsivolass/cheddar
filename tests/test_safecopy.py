@@ -164,15 +164,17 @@ def test_weekly_and_only_the_newest_two(two):
     a, b = two
     turned_on(a, b)
     copy, now = a.assistant.tools.safecopy, [time.time()]
-    copy.clock = lambda: now[0]
+    copy.clock, idle = lambda: now[0], [None]
+    a.assistant.hands.computer.idle = lambda: idle[0]
     copy.tick()
     made = [copy.row["last"]["id"]]
     now[0] += 6 * 86400
     copy.tick()
     assert copy.row["last"]["id"] == made[0]
     now[0] += 1.1 * 86400
-    copy.tick()
-    assert copy.row["last"]["id"] == made[0]        # somebody is busy at the computer, or that isn't known
+    for idle[0] in (None, 5):
+        copy.tick()
+        assert copy.row["last"]["id"] == made[0]        # that isn't known, or somebody is busy at the computer
     a.is_quiet = True
     copy.tick()
     made.append(copy.row["last"]["id"])
@@ -185,6 +187,9 @@ def test_weekly_and_only_the_newest_two(two):
     copy.tick()
     made.append(copy.row["last"]["id"])
     assert len(set(made)) == 3 and {f.name for f in kept(b)} == set(made[1:])
+    now[0], idle[0] = now[0] + 7.1 * 86400, 900         # nobody has touched it for a while
+    copy.tick()
+    assert copy.row["last"]["id"] not in made
 
 
 def test_it_goes_on_where_it_broke_off(two, monkeypatch):

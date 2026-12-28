@@ -329,14 +329,14 @@ class Calls:
         voice = self.voice()
         if voice is None:
             raise CheddarError("My microphone is gone, so I can't take the call.")
+        from .voice import Resampler
         call.speaker = self.make_speaker()
-        call.answered, call.state = time.time(), "talking"
+        call.to_speaker, call.from_speaker = Resampler(RATE, call.speaker.rate), Resampler(call.speaker.rate)
+        voice.on_call(self.heard, lambda samples, rate: call.speaker.playing.mix(Resampler(rate, call.speaker.rate)(samples)))
+        call.answered, call.state = time.time(), "talking"      # only now, so that the first word isn't lost
         self._event(call, "board")
         if self.words:
             self.words.begins(call)
-        from .voice import Resampler
-        call.to_speaker, call.from_speaker = Resampler(RATE, call.speaker.rate), Resampler(call.speaker.rate)
-        voice.on_call(self.heard, lambda samples, rate: call.speaker.playing.mix(Resampler(rate, call.speaker.rate)(samples)))
         if call.asked_for_video:
             try:
                 self.page()

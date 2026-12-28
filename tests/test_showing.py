@@ -553,8 +553,8 @@ def test_the_user_takes_over(able, how):
     app = able.desk.apps[0]
     app.on_click["File"] = {"mouse": lambda: able.desk.tell(Event("move", 900, 900, 40)), "key": lambda: able.desk.key(0x1B), "stop": lambda: able.told.append(able.say("stop"))}[how]
     assert again(able) == ("Stopped." if how == "stop" else "You took over, so I stopped.")
-    time.sleep(0.2)
-    assert app.clicked == ["File"] and able.learned.player is None and len(able.told) == 1
+    until(lambda: able.learned.player is None)
+    assert app.clicked == ["File"] and len(able.told) == 1
 
 
 def test_a_desk_that_was_bumped_is_nobody(able):
