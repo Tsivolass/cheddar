@@ -76,7 +76,7 @@ class Medicine:
         self.shelf, self.taken = Shelf(store, "medicine"), Shelf(store, "medicine taken")
         self.lock = threading.RLock()
         self.doses = {}             # (medicine, day, time): what is known about it, also while ghost mode keeps it from being written down
-        self.question = None        # (when, [keys]) of what I asked about last
+        self.question = 0.0, []     # (when, keys) of what I asked about last, as far as nobody answered
         self.reminded = 0.0, []     # the same for the last reminder: what "it" is
         self.read = False
         self.stopping, self.thread = threading.Event(), None
@@ -109,21 +109,17 @@ class Medicine:
         return f"Okay, I'll remind you at {spoken(times)}."
 
     def remove(self, number):
+        """With what was said about it."""
         with self.lock:
-            self.taken_rows(number, delete=True)
+            for r in self.taken.rows():
+                if r["medicine"] == number:
+                    self.taken.remove(r["id"])
+            self.doses = {k: d for k, d in self.doses.items() if k[0] != number}
             return self.shelf.remove(number)
-
-    def taken_rows(self, medicine, delete=False):
-        rows = [r for r in self.taken.rows() if r["medicine"] == medicine]
-        if delete:
-            for r in rows:
-                self.taken.remove(r["id"])
-            self.doses = {k: d for k, d in self.doses.items() if k[0] != medicine}
-        return rows
 
     def forget(self):
         with self.lock:
-            self.doses, self.question, self.reminded = {}, None, (0.0, [])
+            self.doses, self.question, self.reminded = {}, (0.0, []), (0.0, [])
             self.shelf.remove()
             self.taken.remove()
 
@@ -236,7 +232,7 @@ class Medicine:
     def _open(self, who, name="", asked=False):
         """The doses that "I took it" can be about: those I asked about, or are due and unanswered, or else the next one if it is due soon."""
         now = self.clock()
-        meant = [m for m in (self.named(name, who) if name else self.rows(who))]
+        meant = self.named(name, who) if name else self.rows(who)
         at, keys = self.question if self.asking else (0.0, []) if asked else self.reminded
         if now - at < OPEN and (asked or not name or ANY.fullmatch(name)):
             doses = [self.doses[k] for k in keys if k in self.doses and k[0] in {m["id"] for m in meant} and not self.doses[k]["how"]]
@@ -264,7 +260,7 @@ class Medicine:
             for dose in doses:
                 self._keep(dose, how=how, said=self.clock())
             if doses:
-                self.question = None
+                self._answered(doses)
                 return "Noted." if how == "taken" else "Okay, skipped."
             meant = self.named(name, who) if name else []
             if asked or ANY.fullmatch(name) and (len(meant) > 1 or not self.lately):
@@ -278,13 +274,17 @@ class Medicine:
                 self._keep(self.doses[key], how=how, said=self.clock())
             return "Noted."
 
+    def _answered(self, doses):
+        done = [(d["medicine"], d["day"], d["time"]) for d in doses]
+        self.question = self.question[0], [k for k in self.question[1] if k not in done]
+
     def not_yet(self, who):
         """They said no: I ask once more later."""
         with self.lock:
             doses = self._open(who, asked=True)
             for dose in doses:
                 self._keep(dose, asked=1, asked_at=self.clock())
-            self.question = None if doses else self.question
+            self._answered(doses)
         return "Okay, I'll ask again in 20 minutes." if doses else None
 
     def about(self, dose, m):
@@ -322,7 +322,7 @@ class Medicine:
     @property
     def asking(self):
         """Is "yes" an answer to what I asked?"""
-        return bool(self.question and self.clock() - self.question[0] < QUESTION)
+        return bool(self.question[1]) and self.clock() - self.question[0] < QUESTION
 
     @property
     def lately(self):

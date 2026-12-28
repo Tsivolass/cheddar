@@ -1,5 +1,6 @@
 """Watching something until it changes, guiding a repair, falling asleep, and medicine: what can be said for them."""
 
+import logging
 import re
 import threading
 import time
@@ -13,6 +14,7 @@ from .medicine import ANY, is_medicine, spoken, understand
 from .store import GhostModeError
 
 EARLY, early = tools.sentences()
+log = logging.getLogger("cheddar")
 
 
 # -- watch this for me ------------------------------------------------------------------------------------------------------
@@ -159,10 +161,12 @@ def _guide(self, voice, wish=None, hands=None):
     def work():
         try:
             words = guide.begin(wish, frame)
+            said.append(words + _may_i_look(self))
         except CheddarError as error:
             said.append(str(error))
-        else:
-            said.append(words + _may_i_look(self))
+        except Exception:
+            log.exception("writing a guide failed")
+            said.append("Something went wrong while I wrote the steps. Try again.")
         done.set()
         if late.is_set():
             self.tools.guide_says(said[0])

@@ -207,6 +207,21 @@ def test_everybody_has_their_own(med):
     assert med.today("Maria", "iron").startswith("You said yes") and "didn't say" in med.today("", "iron") and med.today("Fame", "iron") == ""
 
 
+def test_one_answer_is_not_everybody_s(med):
+    med.add("iron", ["09:00"])
+    med.add("iron", ["09:00"], who="Maria")
+    med.until(at(1, 9, 21))
+    assert med.answer("Maria", "taken", asked=True) == "Noted." and med.asking and "didn't say" in med.today("", "iron")
+    assert med.not_yet("Maria") is None and med.answer("", "taken", asked=True) == "Noted." and not med.asking
+
+
+def test_names_that_are_nearly_the_same(med):
+    med.add("vitamin D", ["09:00"])
+    med.add("omega 3", ["09:00"])
+    assert not med.named("vitamin c", "") and not med.named("omega 6", "") and not med.named("vitamin b12", "")
+    assert [m["name"] for m in med.named("vitamins", "")] == ["vitamin D"] and len(med.named("pills", "")) == 2
+
+
 def test_days_changes_and_the_page(med):
     med.add("vitamin D", ["09:00"], days=[1])
     med.until(at(1, 12))
