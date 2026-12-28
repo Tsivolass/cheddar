@@ -1,0 +1,19 @@
+name: try
+on:
+  push:
+    branches: [claude/cheddar-core-build-8wty31]
+permissions:
+  contents: read
+jobs:
+  roots:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install truststore
+      - run: python tools/try_roots.py
+      - run: Get-ChildItem Cert:\LocalMachine\AuthRoot | Remove-Item; (Get-ChildItem Cert:\LocalMachine\Root).Count
+        shell: pwsh
+      - run: python tools/try_roots.py
