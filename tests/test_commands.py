@@ -1,5 +1,6 @@
 import sqlite3
 import time
+from types import SimpleNamespace
 
 import pytest
 from conftest import voice
@@ -448,3 +449,9 @@ def test_green_camera_is_reported(seeing):
         time.sleep(0.02)
     assert "green or black" in say(seeing, "status") and "can't tell" in say(seeing, "is anyone here")
     assert "don't have a working camera" in say(seeing, "find my keys")
+
+
+@pytest.mark.parametrize("words", ["Update.", "update yourself", "Updated yourself.", "Up date.", "Update your self", "Updates.", "please update"])
+def test_update_is_understood(cheddar, words):
+    cheddar.updates = SimpleNamespace(go=lambda: "I'm updating.")
+    assert say(cheddar, words) == "I'm updating."

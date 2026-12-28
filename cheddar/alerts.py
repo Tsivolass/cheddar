@@ -10,7 +10,6 @@ import http.client
 import json
 import logging
 import secrets
-import ssl
 import struct
 import threading
 import time
@@ -18,7 +17,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-from . import CheddarError, text
+from . import CheddarError, internet, text
 
 log = logging.getLogger("cheddar")
 
@@ -82,8 +81,7 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
 def _post(endpoint, body, headers):
     """Returns the status, or None if there is no connection."""
     try:
-        opener = urllib.request.build_opener(_NoRedirects, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-        with opener.open(urllib.request.Request(endpoint, body, headers, method="POST"), timeout=15) as response:
+        with internet.opened(urllib.request.Request(endpoint, body, headers, method="POST"), 15, _NoRedirects) as response:
             return response.status
     except urllib.error.HTTPError as error:
         with error:

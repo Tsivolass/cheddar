@@ -526,7 +526,7 @@ class Assistant:
             parts.append(f"Claude has cost about {self.store.spend():.2f} dollars this month.")
         return " ".join(parts)
 
-    @route(r"(?:(?:please|can you) )?(?:update|upgrade)(?: yourself| cheddar)?(?: now)?|(?:install|get) (?:the |your )?(?:new(?:est)? |latest )?(?:update|version)")
+    @route(r"(?:(?:please|can you) )?(?:up ?dat(?:e|es|ed)|upgrade)(?: your ?self| cheddar)?(?: now)?|(?:install|get) (?:the |your )?(?:new(?:est)? |latest )?(?:update|version)")
     def _update(self, voice):
         if self.updates is None:
             return "I can't update myself in this mode."

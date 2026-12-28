@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-from . import CheddarError
+from . import CheddarError, internet
 
 LARGEST = 8 << 20
 
@@ -78,12 +78,10 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
 
 def fetch(url, data=None, headers=None, method=None, timeout=12, proxies=None):
     """The body of an ordinary web address. Raises OSError without a connection, and Refused if it isn't a success."""
-    openers = [_NoRedirects, urllib.request.HTTPSHandler(context=ssl.create_default_context())]
-    if proxies is not None:
-        openers.append(urllib.request.ProxyHandler(proxies))
+    handlers = [_NoRedirects] if proxies is None else [_NoRedirects, urllib.request.ProxyHandler(proxies)]
     request = urllib.request.Request(url, data, headers or {}, method=method)
     try:
-        with urllib.request.build_opener(*openers).open(request, timeout=timeout) as reply:
+        with internet.opened(request, timeout, *handlers) as reply:
             return reply.read(LARGEST)
     except urllib.error.HTTPError as error:
         with error:
