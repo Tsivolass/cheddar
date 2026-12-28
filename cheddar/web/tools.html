@@ -33,9 +33,39 @@
     <!-- end of showing -->
 
     <!-- errands -->
+    <section id="prices" class="panel" hidden>
+      <h2>Price watch</h2>
+      <p>I tell you when something gets cheap enough. Say "tell me when the PlayStation 5 drops below 400 euros", or add it here.</p>
+      <form id="price-form">
+        <div class="row"><label for="price-thing">What</label><input id="price-thing" class="wide" maxlength="100" required autocomplete="off" placeholder="Sony WH-1000XM5"></div>
+        <div class="row"><label for="price-under">Under</label><input id="price-under" maxlength="20" required autocomplete="off" inputmode="decimal" placeholder="250"><span>euros</span></div>
+        <div class="row"><label for="price-link">Link</label><input id="price-link" class="wide" maxlength="1500" autocomplete="off" inputmode="url" placeholder="the shop's page, if you have it"><button type="submit">Watch it</button></div>
+      </form>
+      <ul id="price-list" class="lines"></ul>
+      <p id="price-how" class="hint"></p>
+    </section>
+
+    <section id="parcels" class="panel" hidden>
+      <h2>Parcels</h2>
+      <p>I follow your parcels and tell you when one is out for delivery, ready to pick up or delivered. If a camera sees a new box on that day, I say so. Ask "where is my parcel?".</p>
+      <form id="parcel-form">
+        <div class="row"><label for="parcel-number">Tracking number</label><input id="parcel-number" class="wide" maxlength="60" required autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+        <div class="row"><label for="parcel-name">What is it?</label><input id="parcel-name" maxlength="60" autocomplete="off" placeholder="headphones"><label for="parcel-courier">Courier</label><select id="parcel-courier"><option value="">I don't know</option></select><button type="submit">Follow it</button></div>
+      </form>
+      <ul id="parcel-list" class="lines"></ul>
+      <p class="hint">If you don't pick a courier, I ask each one whose numbers look like yours.</p>
+    </section>
     <!-- end of errands -->
 
     <!-- offline -->
+    <section id="offline" class="panel" hidden>
+      <h2>Offline brain</h2>
+      <p>A small AI that runs on this computer. It answers when Claude can't, because the internet or your credit ran out, and nothing leaves the house. It knows less than Claude and can't look anything up.</p>
+      <p id="own-state" role="status"></p>
+      <div class="row"><button type="button" id="own-get">Download it</button><button type="button" id="own-cancel" hidden>Stop the download</button><button type="button" id="own-remove" class="danger" hidden>Delete it</button></div>
+      <div class="row" id="own-when-row" hidden><label for="own-when">Use it</label><select id="own-when"><option value="spare">when Claude can't answer</option><option value="always">always, and never Claude</option><option value="off">never</option></select></div>
+      <p class="hint">It needs a graphics card with 6 GB of memory or more to be quick. Without one it still works, slowly. It starts with the first question and stops after ten minutes, so the card is free for games.</p>
+    </section>
     <!-- end of offline -->
   </div>
 </div>
