@@ -2,17 +2,21 @@ name: try
 on:
   push:
     branches: [claude/cheddar-core-build-8wty31]
-    paths: [".github/workflows/try.yml", "tools/try/**"]
+    paths: [".github/workflows/try.yml", "tools/try/**", "cheddar/desktop.py", "cheddar/steps.py", "cheddar/repeating.py", "cheddar/keys.py"]
 permissions:
   contents: read
 jobs:
-  brain:
+  screen:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
-      - run: pip install -e .
-      - run: python tools/try/brain.py
+      - run: pip install -e . pytest
+      - run: python tools/try/screen.py
+        if: always()
+        env: {PYTHONUTF8: "1"}
+      - run: python -m pytest tests/test_showing.py -k windows -v
+        if: always()
         env: {PYTHONUTF8: "1"}

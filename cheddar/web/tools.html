@@ -180,6 +180,30 @@
     <!-- end of belongings -->
 
     <!-- showing -->
+    <section id="showing" class="panel" hidden>
+      <h2>Show it once</h2>
+      <p>Do something on your computer while I watch, and I can do it again. Say "watch me do this", then "that's it", and later "export the video".</p>
+      <p id="showing-not" class="hint" hidden>This works on Windows.</p>
+      <form id="showing-start" class="row">
+        <label for="showing-name" class="hidden">What it's called</label>
+        <input id="showing-name" maxlength="60" placeholder="Export the video">
+        <button type="submit">Watch me</button>
+      </form>
+      <div id="showing-now" hidden>
+        <p role="status"><strong>I'm watching the mouse and the keyboard.</strong> Do it once, then press F9.</p>
+        <div class="row"><button type="button" id="showing-done">That's it</button><button type="button" id="showing-cancel" class="danger">Forget it</button></div>
+      </div>
+      <div id="showing-doing" class="row" hidden><span role="status"></span><button type="button" id="showing-stop">Stop</button></div>
+      <ul id="showing-list" class="lines"></ul>
+      <p class="hint">I leave out passwords, private windows, banks and password managers. Everything stays on this computer. When I do it again, moving the mouse or pressing a key stops me.</p>
+    </section>
+
+    <section id="pointing" class="panel" hidden>
+      <h2>Point at it</h2>
+      <p>Ask how something works in the program in front of you, and I put a ring around what to click. Say "how do I add a bevel in Blender", or "where is the export button".</p>
+      <label class="switch"><input type="checkbox" id="pointing-on"> Send a picture of that window to Claude when I ask</label>
+      <p id="pointing-how" class="hint"></p>
+    </section>
     <!-- end of showing -->
 
     <!-- errands -->
