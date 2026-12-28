@@ -21,6 +21,7 @@ from .computer import MAC, WINDOWS
 
 Program = namedtuple("Program", "name kind start")   # kind: app, address, run
 PROGRAMS_FOR = 600       # seconds that the list of programs is kept
+MARK = 0xC4EDDA2        # on every key press and mouse click of mine, to tell them from the user's
 COUNTDOWN = 15           # seconds between "turning off" and doing it, to say cancel
 
 # What people say, and what the program is called.
@@ -509,14 +510,16 @@ class Computer:
 def _press(key, times=1, hold=None):
     """Press a key on the keyboard, if need be while holding another."""
     import ctypes
+    from ctypes import wintypes
     press = ctypes.windll.user32.keybd_event
+    press.argtypes, press.restype = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t], None
     if hold:
-        press(hold, 0, 1, 0)
+        press(hold, 0, 1, MARK)
     for _ in range(times):
-        press(key, 0, 1, 0)
-        press(key, 0, 3, 0)
+        press(key, 0, 1, MARK)
+        press(key, 0, 3, MARK)
     if hold:
-        press(hold, 0, 3, 0)
+        press(hold, 0, 3, MARK)
 
 
 def _windows():

@@ -3,6 +3,7 @@
 Nothing here decides anything. `messages` and `dictation` do, and they check which window is in front before every key that matters.
 """
 
+import ctypes
 import re
 import time
 
@@ -22,7 +23,25 @@ MODIFIERS = ("ctrl", "alt", "shift")
 # Closing, quitting, or something else that nobody means by "jump to a chat".
 REFUSED = {("alt", "f4"), ("ctrl", "w"), ("ctrl", "q"), ("ctrl", "f4"), ("ctrl", "shift", "w"), ("ctrl", "alt", "delete"), ("ctrl", "shift", "escape"), ("alt", "tab"), ("alt", "escape"), ("ctrl", "escape")}
 CHUNK = 40              # letters at a time: some programs lose some if they all come at once
-_UP, _UNICODE = 0x0002, 0x0004
+_EXTENDED, _UP, _UNICODE = 0x0001, 0x0002, 0x0004
+# Arrows and the keys above them. Without the flag they count as those of the number pad, which cancel Shift.
+_FAR = {*range(0x21, 0x29), 0x2D, 0x2E, 0x5B, 0x5C, 0xA3, 0xA5}
+
+
+class Key(ctypes.Structure):
+    _fields_ = [("vk", ctypes.c_uint16), ("scan", ctypes.c_uint16), ("flags", ctypes.c_uint32), ("time", ctypes.c_uint32), ("extra", ctypes.c_size_t)]
+
+
+class Mouse(ctypes.Structure):
+    _fields_ = [("dx", ctypes.c_int32), ("dy", ctypes.c_int32), ("data", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("time", ctypes.c_uint32), ("extra", ctypes.c_size_t)]
+
+
+class _Either(ctypes.Union):
+    _fields_ = [("key", Key), ("mouse", Mouse)]
+
+
+class Input(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_uint32), ("of", _Either)]
 
 
 def _need():
@@ -53,34 +72,37 @@ def units(words):
     return [int.from_bytes(raw[i:i + 2], "little") for i in range(0, len(raw), 2)]
 
 
-def _send(events):
-    """events: [(key code, letter, flags)]"""
-    import ctypes
-    from ctypes import wintypes
-
-    class Key(ctypes.Structure):
-        _fields_ = [("vk", wintypes.WORD), ("scan", wintypes.WORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
-
-    class Mouse(ctypes.Structure):      # the largest of the three kinds of input, which sets the size of all of them
-        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("data", wintypes.DWORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
-
-    class Either(ctypes.Union):
-        _fields_ = [("key", Key), ("mouse", Mouse)]
-
-    class Input(ctypes.Structure):
-        _fields_ = [("kind", wintypes.DWORD), ("of", Either)]
+def send(*events):
+    """Give Windows these, each a Key or a Mouse, as if somebody did them. They carry a mark, so that I know my own from the user's."""
     row = (Input * len(events))()
-    for one, (code, letter, flags) in zip(row, events):
-        one.kind, one.of.key = 1, Key(code, letter, flags, 0, 0)
+    for one, event in zip(row, events):
+        event.extra = pc.MARK
+        if isinstance(event, Key):
+            one.kind, one.of.key = 1, event
+        else:
+            one.kind, one.of.mouse = 0, event
     if ctypes.windll.user32.SendInput(len(events), row, ctypes.sizeof(Input)) != len(events):
         raise CheddarError("Windows didn't let me type there.")
+
+
+def _key(code, flags=0):
+    """With the place of the key on the keyboard, which some programs look at instead of its code."""
+    return Key(code, ctypes.windll.user32.MapVirtualKeyW(code, 0), flags | (_EXTENDED if code in _FAR else 0))
+
+
+def hold(names, down):
+    """Press some keys and keep them down, or let them go. A name can also be the number of a key."""
+    _need()
+    codes = [n if isinstance(n, int) else CODES[n] for n in names]
+    if codes:
+        send(*(_key(c) for c in codes) if down else (_key(c, _UP) for c in reversed(codes)))
 
 
 def press(*names):
     """One key, or several together, such as press("ctrl", "k")."""
     _need()
-    codes = [CODES[n] for n in names]
-    _send([(c, 0, 0) for c in codes] + [(c, 0, _UP) for c in reversed(codes)])
+    codes = [n if isinstance(n, int) else CODES[n] for n in names]
+    send(*(_key(c) for c in codes), *(_key(c, _UP) for c in reversed(codes)))
 
 
 def write(words):
@@ -91,7 +113,7 @@ def write(words):
             press("shift", "enter")
         line = "".join(c for c in line if c >= " " and c != "\x7f")
         for start in range(0, len(line), CHUNK):
-            _send([(0, unit, _UNICODE | flag) for unit in units(line[start:start + CHUNK]) for flag in (0, _UP)])
+            send(*(Key(0, unit, _UNICODE | flag) for unit in units(line[start:start + CHUNK]) for flag in (0, _UP)))
             time.sleep(0.015)
 
 
@@ -99,14 +121,13 @@ def erase(count):
     for _ in range(0, count, CHUNK):
         some = min(count, CHUNK)
         _need()
-        _send([(CODES["backspace"], 0, flag) for _ in range(some) for flag in (0, _UP)])
+        send(*(_key(CODES["backspace"], flag) for _ in range(some) for flag in (0, _UP)))
         count -= some
         time.sleep(0.015)
 
 
 def down(code):
     """Is this key held down just now?"""
-    import ctypes
     return bool(ctypes.windll.user32.GetAsyncKeyState(code) & 0x8000)
 
 
@@ -130,7 +151,6 @@ def front():
     """(handle, title, program) of the window in front, or (0, "", "")."""
     if not pc.WINDOWS:
         return 0, "", ""
-    import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = wintypes.HWND
@@ -143,7 +163,6 @@ def front():
 def focus(handle, within=2.0):
     """Bring a window to the front, and make sure that it is there."""
     _need()
-    import ctypes
     user32 = ctypes.windll.user32
     until = time.monotonic() + within
     if front()[0] == handle:
@@ -163,11 +182,9 @@ def grab(handle=None):
     """What a window that is in front looks like, or None. (rows, columns, blue green red)"""
     if not pc.WINDOWS:
         return None
-    import ctypes
     from ctypes import wintypes
-    user32, gdi = ctypes.windll.user32, ctypes.windll.gdi32
-    for function in (user32.GetDC, user32.GetForegroundWindow, gdi.CreateCompatibleDC, gdi.CreateCompatibleBitmap, gdi.SelectObject):
-        function.restype = ctypes.c_void_p
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
     try:    # real pixels, also on a screen that is set to 150 percent
         user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
     except AttributeError:
@@ -179,22 +196,27 @@ def grab(handle=None):
     left, top = max(box.left, user32.GetSystemMetrics(76)), max(box.top, user32.GetSystemMetrics(77))
     right = min(box.right, user32.GetSystemMetrics(76) + user32.GetSystemMetrics(78))
     bottom = min(box.bottom, user32.GetSystemMetrics(77) + user32.GetSystemMetrics(79))
-    width, height = right - left, bottom - top
-    if width < 60 or height < 60:
-        return None
+    return picture(left, top, right, bottom) if right - left >= 60 and bottom - top >= 60 else None
+
+
+def picture(left, top, right, bottom, floating=False):
+    """What is on the screen there, or None. `floating`: with the windows that lie on top as a layer, such as many menus. The mouse flickers then."""
+    user32, gdi, width, height = ctypes.windll.user32, ctypes.windll.gdi32, right - left, bottom - top
+    for function in (user32.GetDC, gdi.CreateCompatibleDC, gdi.CreateCompatibleBitmap, gdi.SelectObject):
+        function.restype = ctypes.c_void_p
     screen = user32.GetDC(None)
     memory = gdi.CreateCompatibleDC(ctypes.c_void_p(screen))
-    picture = gdi.CreateCompatibleBitmap(ctypes.c_void_p(screen), width, height)
-    before = gdi.SelectObject(ctypes.c_void_p(memory), ctypes.c_void_p(picture))
+    bitmap = gdi.CreateCompatibleBitmap(ctypes.c_void_p(screen), width, height)
+    before = gdi.SelectObject(ctypes.c_void_p(memory), ctypes.c_void_p(bitmap))
     try:
-        if not gdi.BitBlt(ctypes.c_void_p(memory), 0, 0, width, height, ctypes.c_void_p(screen), left, top, 0x00CC0020):
+        if not gdi.BitBlt(ctypes.c_void_p(memory), 0, 0, width, height, ctypes.c_void_p(screen), left, top, 0x40CC0020 if floating else 0x00CC0020):
             return None
         gdi.SelectObject(ctypes.c_void_p(memory), ctypes.c_void_p(before))
         header = (ctypes.c_int32 * 10)(40, width, -height, 1 | 32 << 16, 0, 0, 0, 0, 0, 0)      # BITMAPINFOHEADER, the first row on top
         out = np.empty((height, width, 4), np.uint8)
-        lines = gdi.GetDIBits(ctypes.c_void_p(memory), ctypes.c_void_p(picture), 0, height, out.ctypes.data_as(ctypes.c_void_p), header, 0)
+        lines = gdi.GetDIBits(ctypes.c_void_p(memory), ctypes.c_void_p(bitmap), 0, height, out.ctypes.data_as(ctypes.c_void_p), header, 0)
         return out[:, :, :3].copy() if lines else None
     finally:
-        gdi.DeleteObject(ctypes.c_void_p(picture))
+        gdi.DeleteObject(ctypes.c_void_p(bitmap))
         gdi.DeleteDC(ctypes.c_void_p(memory))
         user32.ReleaseDC(None, ctypes.c_void_p(screen))
