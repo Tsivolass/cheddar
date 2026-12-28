@@ -212,6 +212,41 @@ def number(n):
     return next((w for w, v in NUMBERS.items() if v == n and n <= 12 and w not in ("a", "an")), str(n))
 
 
+_UNITS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+_TENS = {w: n * 10 for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_ANY = "|".join([*sorted([*_UNITS, *_TENS], key=len, reverse=True), "hundred", "thousand"])
+SPOKEN = rf"(?:\d[\d.,]*\d|\d|(?:a |minus )?(?:{_ANY})(?:(?: and |[ -])(?:{_ANY}|point))*)"       # a number as somebody says it, for patterns
+
+
+def value(words):
+    """400 for "four hundred" and "400", 1250.5 for "1,250.50" and "1250,5". None if it isn't a number."""
+    words = words.strip().lower()
+    if re.fullmatch(r"-?\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*(?:[.,]\d{1,2})?", words):
+        cents = re.search(r"[.,](\d{1,2})$", words)
+        return float(re.sub(r"[.,]", "", words[:cents.start()] if cents else words) + (f".{cents[1]}" if cents else ""))
+    if re.fullmatch(r"-?\d+(?:[.,]\d+)?", words):
+        return float(words.replace(",", "."))
+    whole, _, after = words.partition(" point ")
+    total = part = 0
+    said = re.sub(r"\band\b|-", " ", whole).split()
+    minus = said[:1] == ["minus"]
+    for w in said[1:] if minus or said[:1] == ["a"] else said:
+        if w in _UNITS or w in _TENS or w.isdigit():
+            part += int(w) if w.isdigit() else _UNITS.get(w, _TENS.get(w, 0))
+        elif w == "hundred":
+            part = (part or 1) * 100
+        elif w == "thousand":
+            total, part = total + (part or 1) * 1000, 0
+        else:
+            return None
+    if not said or minus and len(said) == 1 or said == ["a"]:
+        return None
+    digits = "".join(str(_UNITS[w]) if w in _UNITS else w for w in after.split())
+    if after and not digits.isdigit():
+        return None
+    return (-1 if minus else 1) * float(f"{total + part}.{digits or 0}")
+
+
 def clean_name(words):
     """A name for a room or a camera, fit to be written in an option such as --camera "kitchen/shelf=1"."""
     return " ".join(re.sub(r"[^\w' -]", " ", str(words).replace("\u2019", "'")).split())[:30].strip(" '-").lower()

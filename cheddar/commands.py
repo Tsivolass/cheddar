@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import CheddarError, __version__, actions, calls, greek, inventory, pc, text, when
+from . import CheddarError, __version__, actions, calls, greek, inventory, pc, text, tools, when
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
 from .text import STRONG
@@ -71,6 +71,16 @@ show me when my wallet left the desk / where could my keys be / scan my desk dra
 what was that site I had open yesterday / how was my week / note: the menu needs a sound / what are my notes
 tell me when the render is done / what's wrong with the build / clean up my downloads folder / put everything back
 count my squats / next set / watch my posture
+tell me when the water boils / watch this and tell me if it moves / what are you watching / stop watching
+guide me through changing a bike tyre / next / repeat / what do I need / stop the guide
+watch me do this / that's it / export the video / what have you learned / where is the export button
+the desk is 120 by 60 cm / will the desk fit next to the fridge / how big is this
+what part is this / do I have another one of these / do I already have a hammer / make my insurance list
+tell me when the PS5 drops below 400 euros / track 1234567890 with ACS / where is my parcel
+interpret for us / translate the call / take notes of this call / what did I promise Fame
+only one of you should answer / follow me / continue on my other PC / send the newest download to Fame's PC / is my safe copy up to date
+I take vitamin D every morning at 9 / I took it / turn everything off when I fall asleep
+install the offline brain / which brain are you using
 ghost mode on / ghost mode off / status / are you up to date / update yourself / quit
 Anything else goes to Claude, if you have set up a login."""
 
@@ -94,6 +104,7 @@ class Voice:
     name: str = ""
     tier: str = ""  # "", trusted or bypass
     pressed: bool = False  # said after pressing the button on the page, so at one of the owner's devices
+    talk: object = None  # the Conversation it was said in
 
 
 ROUTES = []
@@ -162,6 +173,7 @@ class Assistant:
     def __init__(self, store, house=None, brain=None, room="bedroom"):
         from . import daily     # it adds to ROUTES, and needs this module for that
         from . import atdesk, athome        # these go before it
+        tools.load()                        # and these before those
         self.daily, self.atdesk, self.athome = daily, atdesk, athome
         self.store, self.house, self.brain, self.room = store, house, brain, room
         self._said = ""
@@ -175,6 +187,7 @@ class Assistant:
         self.agenda = self.outings = self.habits = self.scenes = self.gaming = None     # set by the program too
         self.writer = self.dictation = self.desk = self.screens = self.waiting = self.unity = self.jobs = None      # what happens on this computer
         self.papers = self.lending = self.rewind = self.coach = self.scans = None
+        self.tools = tools.Tools()
         self.show = lambda page: None       # opens one of my pages on this computer's screen
         self.announce = lambda words: None  # says something that nobody asked for just now
         self._talking = threading.local()  # .stranger: is the voice of this thread's sentence unknown?
@@ -184,6 +197,7 @@ class Assistant:
     def handle(self, said, voice=None):
         """Answer one sentence. Never raises."""
         said = re.sub(r"[\x00-\x1f\ud800-\udfff]", " ", said or "")
+        self._talking.voice = voice
         self._talking.stranger = voice is not None and not voice.tier and bool(self.store.people())
         try:
             self._said = said
@@ -262,6 +276,9 @@ class Assistant:
         answer = self._answer_pending(t, voice)
         if answer:
             return answer
+        shown = self.tools.showing and self.tools.showing.first(t, voice)      # what was shown once has the name that the user gave it
+        if shown:
+            return shown if isinstance(shown, Reply) else Reply(shown)
         if self.routines:
             rules = self.routines.phrase(t)
             if rules:
@@ -288,7 +305,7 @@ class Assistant:
 
     def _call(self, rules, t, voice):
         """Somebody said the words that a rule waits for."""
-        if any(actions.risky(s["act"]) for r in rules for s in r["steps"] if "act" in s):
+        if any("repeat" in s or "act" in s and actions.risky(s["act"]) for r in rules for s in r["steps"]):
             self._need_owner(voice, "do that")
         steps = [s for r in rules for s in r["steps"]]
         threading.Thread(target=self.routines.perform, args=(steps, False, all(r.get("trusted") for r in rules)), name="routine", daemon=True).start()
@@ -298,7 +315,7 @@ class Assistant:
         """Keep a rule, a timer or a reminder."""
         if made["sort"] not in ("timer", "alarm", "reminder"):
             self._may_change(voice)
-            if any(actions.risky(s["act"]) for s in made["steps"] if "act" in s):
+            if any("repeat" in s or "act" in s and actions.risky(s["act"]) for s in made["steps"]):
                 self._need_owner(voice, "plan that")
         return self.routines.confirm(self.routines.add(**{"trigger" if k == "when" else k: v for k, v in made.items()}, trusted=self.is_owner(voice)))
 
@@ -409,6 +426,7 @@ class Assistant:
                 (self.house or self.store).forget_everything()
                 if self.friends:
                     self.friends.link.forget_asked()
+                tools.forget(self)
                 self._forgotten()
                 return Reply("Done. I've forgotten everything I saw, everything you told me, every picture and every face. "
                              "I still know the voices of people you introduced.")

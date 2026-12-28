@@ -23,7 +23,7 @@ def early(*patterns, claude=False):
 
 
 def ask(self, question, yes, no="Okay.", seconds=60, raw=None):
-    """Ask something and do `yes()` if they agree. `raw(said)` sees other answers first, as they were said, and returns None if it's something else."""
+    """Ask something and do `yes()` if they agree. `raw(said)` sees the answer first, as it was said, and returns None if it's something else."""
     self.pending = ("ask", time.time() + seconds, {"yes": yes, "no": no, "raw": raw})
     return Reply(question)
 
@@ -65,12 +65,15 @@ def _service(self, name):
 
 def typing(self, said, voice):
     """Called before anything else, with the sentence as it was said. A Reply, or None if it isn't about typing."""
+    if self.pending and self.pending[0] == "ask" and self.pending[2]["raw"] and time.time() < self.pending[1]:
+        question = self.pending
+        reply = question[2]["raw"](said)
+        if reply:
+            if self.pending is question:        # answered, unless it asked again
+                self.pending = None
+            return reply if isinstance(reply, Reply) else Reply(reply)
     if self.writer is None:
         return None
-    if self.pending and self.pending[0] == "ask" and self.pending[2]["raw"] and time.time() < self.pending[1]:
-        reply = self.pending[2]["raw"](said)
-        if reply:
-            return Reply(reply)
     if not re.search(r"\b(?:type|write|send|message|text|dm|tell|ask|put|paste|enter|στείλε|στειλε|γράψε|γραψε|πες|μήνυμα|μηνυμα)\b", said, re.I):
         return None
     windows = [program for _, _, program in _windows()] if re.search(r"\b(?:type|write)\b", said, re.I) else []

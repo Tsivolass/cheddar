@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS loans (
     id INTEGER PRIMARY KEY, thing TEXT NOT NULL, who TEXT NOT NULL, mine INTEGER NOT NULL, key TEXT NOT NULL DEFAULT '', at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS workouts (id INTEGER PRIMARY KEY, exercise TEXT NOT NULL, reps INTEGER NOT NULL, seconds REAL NOT NULL, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS shelf (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, picture TEXT NOT NULL, at REAL NOT NULL);     -- see tools.Shelf
 CREATE TABLE IF NOT EXISTS spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
@@ -897,7 +898,7 @@ class Store:
         """Delete picture files that nothing refers to any more."""
         used = {r[0] for r in self._all("SELECT file FROM pictures UNION SELECT file FROM captures"
                                         " UNION SELECT picture FROM taught UNION SELECT snapshot FROM objects"
-                                        " UNION SELECT picture FROM borrowed UNION SELECT file FROM scenes UNION SELECT picture FROM papers")}
+                                        " UNION SELECT picture FROM borrowed UNION SELECT file FROM scenes UNION SELECT picture FROM papers UNION SELECT picture FROM shelf")}
         for path in (self.snapshots.glob("*.jpg") if files is None else [self.snapshots / f for f in files]):
             if path.name not in used:
                 _delete(path)
@@ -929,7 +930,7 @@ class Store:
             with self.db:
                 for table in ("objects", "events", "presence", "visits", "stash_items", "stashes", "taught", "known",
                               "pictures", "captures", "faces", "doubts", "borrowed", "facts", "scenes",
-                              "activity", "screens", "papers", "notes", "loans", "workouts"):
+                              "activity", "screens", "papers", "notes", "loans", "workouts", "shelf"):
                     self.db.execute(f"DELETE FROM {table}")
             self.set_state("apart", [])
             for key in LEARNED:

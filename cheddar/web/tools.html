@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools - Cheddar</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/records">Records</a><a href="/tools" aria-current="page">Tools</a><a href="/settings">Settings</a></nav>
+</header>
+<div class="page narrow-page">
+  <p id="loading" class="hint">Getting your tools</p>
+  <div id="tools" hidden>
+    <!-- noticing -->
+    <section id="watches" class="panel" hidden>
+      <h2>Watch this for me</h2>
+      <p>I keep an eye on one thing and tell you when something happens, here and on your phone. Say "tell me when the water boils", or hold something up and say "watch this and tell me if it moves".</p>
+      <form id="watch-form" class="row"><label for="watch-words">Tell me when</label><input id="watch-words" class="wide" maxlength="120" required autocomplete="off" placeholder="the light on the router turns green"><button type="submit" id="watch-go">Watch</button></form>
+      <ul id="watch-list" class="lines"></ul>
+      <p id="watch-how" class="hint">When something changes there, I send Claude a small picture of that spot, with faces hidden. Whether something moves I can tell by myself. I stop after 8 hours. Don't rely on me alone for a stove, a fire or a child.</p>
+    </section>
+
+    <section id="guide" class="panel" hidden>
+      <h2>Step by step</h2>
+      <p>I take you through a repair one step at a time. Say "guide me through changing a bike tyre", then "next", "back" or "repeat".</p>
+      <div id="guide-now" hidden>
+        <p><strong id="guide-title"></strong> <span id="guide-count" class="hint"></span></p>
+        <p id="guide-warning" class="note" hidden></p>
+        <p id="guide-do" class="step"></p>
+        <p id="guide-done" class="hint"></p>
+        <div class="row"><button type="button" id="guide-back">Back</button><button type="button" id="guide-next" class="main">Next</button><button type="button" id="guide-stop">Stop</button></div>
+      </div>
+      <div class="row" id="guide-again" hidden><button type="button" id="guide-open">Continue</button><span id="guide-last" class="hint"></span></div>
+      <form id="guide-form" class="row"><label for="guide-wish">What do you want to do?</label><input id="guide-wish" class="wide" maxlength="200" required autocomplete="off" placeholder="replace the thermal paste"><button type="submit" id="guide-start">Write the steps</button></form>
+      <p id="guide-key" class="hint" hidden>Claude writes the steps. You can enter a key in <a href="/settings">Settings</a>.</p>
+      <label id="guide-look-row" class="switch"><input type="checkbox" id="guide-look"><span>Look along through the camera. When your hands come to rest I send Claude a picture, with faces hidden, at most 3 for each step.</span></label>
+    </section>
+
+    <section id="asleep" class="panel" hidden>
+      <h2>When you fall asleep</h2>
+      <p>If you lie still for a long time, in the evening or while something plays, I ask quietly if you're awake. If you don't move for a minute, I stop the music and turn off the TV and the lights. Never a computer.</p>
+      <label class="switch"><input type="checkbox" id="asleep-on"><span>Notice when I fall asleep</span></label>
+      <p class="hint">Say "turn it back on" to undo it. The camera pictures for this never leave this computer.</p>
+    </section>
+
+    <section id="medicine" class="panel" hidden>
+      <h2>Medicine</h2>
+      <p>I remind you, and remember what you said. Say "I take vitamin D every morning at 9", "I took it" or "did I take my vitamins today?".</p>
+      <form id="medicine-form" class="row"><label for="medicine-name">Name</label><input id="medicine-name" maxlength="60" required autocomplete="off" placeholder="vitamin D"><label for="medicine-times">Times</label><input id="medicine-times" maxlength="60" required autocomplete="off" placeholder="8:00 and 20:00"><button type="submit">Add</button></form>
+      <div id="medicine-list"></div>
+      <p class="hint">A camera can only see that a box was moved, not that you took something, so I go by what you say. I never say how much to take.</p>
+    </section>
+    <!-- end of noticing -->
+
+    <!-- showing -->
+    <section id="showing" class="panel" hidden>
+      <h2>Show it once</h2>
+      <p>Do something on your computer while I watch, and I can do it again. Say "watch me do this", then "that's it", and later "export the video".</p>
+      <p id="showing-not" class="hint" hidden>This works on Windows.</p>
+      <form id="showing-start" class="row">
+        <label for="showing-name" class="hidden">What it's called</label>
+        <input id="showing-name" maxlength="60" placeholder="Export the video">
+        <button type="submit">Watch me</button>
+      </form>
+      <div id="showing-now" hidden>
+        <p role="status"><strong>I'm watching the mouse and the keyboard.</strong> Do it once, then press F9.</p>
+        <div class="row"><button type="button" id="showing-done">That's it</button><button type="button" id="showing-cancel" class="danger">Forget it</button></div>
+      </div>
+      <div id="showing-doing" class="row" hidden><span role="status"></span><button type="button" id="showing-stop">Stop</button></div>
+      <ul id="showing-list" class="lines"></ul>
+      <p class="hint">I leave out passwords, private windows, banks and password managers. Everything stays on this computer. When I do it again, moving the mouse or pressing a key stops me.</p>
+    </section>
+
+    <section id="pointing" class="panel" hidden>
+      <h2>Point at it</h2>
+      <p>Ask how something works in the program in front of you, and I put a ring around what to click. Say "how do I add a bevel in Blender", or "where is the export button".</p>
+      <label class="switch"><input type="checkbox" id="pointing-on"> Send a picture of that window to Claude when I ask</label>
+      <p id="pointing-how" class="hint"></p>
+    </section>
+    <!-- end of showing -->
+
+    <!-- belongings -->
+    <section id="owned" class="panel" hidden>
+      <h2>Do I have this already?</h2>
+      <p>In a shop, or with a screw or cable in your hand: take a photo of one thing. I look for the same at home, and tell you what it's called. With a camera, hold it up and ask "what part is this?" or "do I have another one of these?".</p>
+      <div class="row"><button type="button" id="owned-go">Take a photo</button><input id="owned-photo" type="file" accept="image/*" hidden></div>
+      <p id="owned-answer" class="big-answer" role="status"></p>
+      <button type="button" id="owned-picture" class="kept" hidden><img alt="The one you have"></button>
+      <p id="owned-what" hidden></p>
+      <div class="row" id="owned-more" hidden><button type="button" id="owned-shops">Where can I buy it?</button></div>
+      <p id="owned-shops-said" role="status"></p>
+      <p class="hint">With a Claude key, the photo goes to Claude to name what's in it, once, with faces hidden. I don't keep it. Leave bank cards out of it.</p>
+    </section>
+
+    <section id="fit" class="panel" hidden>
+      <h2>Will it fit?</h2>
+      <p>Lay a card flat next to the thing, or against the wall next to the gap, and take a photo. I know how big a card is, so I can measure what's next to it. Then ask "will the desk fit next to the fridge?".</p>
+      <p class="hint">Use the back of a bank card, or a loyalty card of the same size. I cover the card before I keep the photo, and nothing goes to Claude.</p>
+      <div class="row"><button type="button" id="fit-go">Take a photo with a card</button><input id="fit-photo" type="file" accept="image/*" hidden></div>
+      <p id="fit-help" class="hint" role="status"></p>
+      <div id="fit-work" hidden>
+        <div id="fit-frame"><canvas id="fit-picture" role="img" aria-label="Your photo with the lines you measure"></canvas><canvas id="fit-near" width="120" height="120" aria-hidden="true" hidden></canvas></div>
+        <p id="fit-length" class="big-answer" role="status"></p>
+        <p class="hint">Only what lies as flat as the card, and just as far away, is measured right. A thing that stands up in front of the card looks bigger than it is.</p>
+        <div class="row"><button type="button" id="fit-line">Add a second line</button><label for="fit-one" id="fit-one-label">This is the</label><select id="fit-one"><option value="width">width</option><option value="height">height</option><option value="depth">depth</option></select><label for="fit-two" id="fit-two-label" hidden>and line 2 the</label><select id="fit-two" hidden><option value="height">height</option><option value="width">width</option><option value="depth">depth</option></select></div>
+        <form id="fit-save" class="row"><label for="fit-name">What is it?</label><input id="fit-name" maxlength="60" autocomplete="off" placeholder="gap next to the fridge" required><button type="submit">Save</button><button type="button" id="fit-drop">Cancel</button></form>
+      </div>
+      <h3>Sizes I know</h3>
+      <form id="fit-check" class="row" hidden><label for="fit-thing">Will the</label><select id="fit-thing"></select><label for="fit-space">fit in the</label><select id="fit-space"></select><button type="submit">Check</button></form>
+      <p id="fit-answer" class="big-answer" role="status"></p>
+      <ul id="fit-list" class="lines"></ul>
+      <details><summary>Type a size</summary>
+        <form id="fit-type"><div class="row"><label for="fit-typed">What is it?</label><input id="fit-typed" maxlength="60" autocomplete="off" placeholder="desk" required></div>
+        <div class="row sizes"><label for="fit-width">Width</label><input id="fit-width" inputmode="decimal" autocomplete="off"><label for="fit-height">Height</label><input id="fit-height" inputmode="decimal" autocomplete="off"><label for="fit-depth">Depth</label><input id="fit-depth" inputmode="decimal" autocomplete="off"><span>cm</span><button type="submit">Save</button></div></form>
+      </details>
+    </section>
+
+    <section id="insurance" class="panel" hidden>
+      <h2>Insurance list</h2>
+      <p>A PDF of what you own, by room, with a picture of each thing, when I first saw it, and what it cost if I know that from a receipt or you type it here. You can also say "make my insurance list".</p>
+      <div class="row"><button type="button" id="insurance-go">Make the PDF</button><a id="insurance-open" class="button" href="/insurance.pdf" target="_blank" hidden>Open it</a></div>
+      <p id="insurance-said" class="hint" role="status"></p>
+      <details><summary id="insurance-count">Choose what goes in</summary>
+        <p class="hint">Private things, guesses and what you borrowed are left out until you choose them.</p>
+        <div id="insurance-rooms"></div>
+      </details>
+    </section>
+    <!-- end of belongings -->
+
+    <!-- errands -->
+    <section id="prices" class="panel" hidden>
+      <h2>Price watch</h2>
+      <p>I tell you when something gets cheap enough. Say "tell me when the PlayStation 5 drops below 400 euros", or add it here.</p>
+      <form id="price-form">
+        <div class="row"><label for="price-thing">What</label><input id="price-thing" class="wide" maxlength="100" required autocomplete="off" placeholder="Sony WH-1000XM5"></div>
+        <div class="row"><label for="price-under">Under</label><input id="price-under" maxlength="20" required autocomplete="off" inputmode="decimal" placeholder="250"><span>euros</span></div>
+        <div class="row"><label for="price-link">Link</label><input id="price-link" class="wide" maxlength="1500" autocomplete="off" inputmode="url" placeholder="the shop's page, if you have it"><button type="submit">Watch it</button></div>
+      </form>
+      <ul id="price-list" class="lines"></ul>
+      <p id="price-how" class="hint"></p>
+    </section>
+
+    <section id="parcels" class="panel" hidden>
+      <h2>Parcels</h2>
+      <p>I follow your parcels and tell you when one is out for delivery, ready to pick up or delivered. If a camera sees a new box on that day, I say so. Ask "where is my parcel?".</p>
+      <form id="parcel-form">
+        <div class="row"><label for="parcel-number">Tracking number</label><input id="parcel-number" class="wide" maxlength="60" required autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+        <div class="row"><label for="parcel-name">What is it?</label><input id="parcel-name" maxlength="60" autocomplete="off" placeholder="headphones"><label for="parcel-courier">Courier</label><select id="parcel-courier"><option value="">I don't know</option></select><button type="submit">Follow it</button></div>
+      </form>
+      <ul id="parcel-list" class="lines"></ul>
+      <p class="hint">If you don't pick a courier, I ask each one whose numbers look like yours.</p>
+    </section>
+    <!-- end of errands -->
+
+    <!-- talking -->
+    <section id="interpreter" class="panel" hidden>
+      <h2>Interpreter</h2>
+      <p>For a room where some speak Greek and some English. I say each sentence again in the other language. Say "interpret for us" to start and "stop interpreting" to end.</p>
+      <p class="hint">While it is on, every sentence goes to Claude to be translated, about a cent for 100 of them. I don't hear anybody while I talk, so wait for me. After five quiet minutes it ends by itself.</p>
+      <div class="row"><button id="interpreter-go" type="button">Start interpreting</button><span id="interpreter-now" class="hint" role="status"></span></div>
+      <ul id="interpreter-lines" class="lines" aria-live="polite"></ul>
+    </section>
+
+    <section id="call-notes" class="panel" hidden>
+      <h2>Notes of calls and conversations</h2>
+      <p>On a call, say "take notes of this call". Your friend is asked first, and nothing is written down unless they say yes. For people in the room, say "take notes of this conversation".</p>
+      <p class="hint" id="call-notes-how"></p>
+      <div class="row"><button id="room-notes" type="button">Take notes in this room</button><span id="room-notes-now" class="hint" role="status"></span></div>
+      <div class="row"><label id="call-notes-find" hidden>Search <input id="call-notes-words" type="search" maxlength="100" autocomplete="off" placeholder="drill"></label></div>
+      <p id="call-notes-none" class="hint" hidden>Nothing here has these words in it.</p>
+      <div id="call-notes-list"></div>
+    </section>
+    <!-- end of talking -->
+
+    <!-- nearby -->
+    <section id="hand-over" class="panel" hidden>
+      <h2>Continue on another computer</h2>
+      <p>Send a page or a file from this computer to one that is linked with it. Say "continue on my other PC", "send all my tabs to my laptop" or "send the newest download to Fame's PC".</p>
+      <p class="hint no-link">First link another Cheddar in <a href="/settings#friends">Settings</a>, under Friends.</p>
+      <div class="needs-link" hidden>
+        <div class="row"><label for="hand-to">To</label><select id="hand-to"></select><button type="button" id="hand-tabs">Send all my tabs</button></div>
+        <form id="hand-page" class="row"><label for="hand-url" class="hidden">Page</label><input id="hand-url" class="wide" maxlength="2000" required autocomplete="off" autocapitalize="none" placeholder="address of a page"><button type="submit">Open it there</button></form>
+        <form id="hand-file" class="row"><label for="hand-name" class="hidden">File</label><input id="hand-name" class="wide" maxlength="200" required autocomplete="off" placeholder="name of a file"><button type="submit">Send</button><button type="button" id="hand-newest">Newest download</button></form>
+        <div id="hand-going" class="row" hidden><span id="hand-going-words"></span><button type="button" id="hand-stop">Stop</button></div>
+        <p id="hand-result" class="hint" role="status"></p>
+        <h3>What may come in here</h3>
+        <p class="hint">Files go into Downloads, and I never open them. Programs only come from your own computers.</p>
+        <ul id="hand-from" class="lines"></ul>
+      </div>
+    </section>
+
+    <section id="follow-me" class="panel" hidden>
+      <h2>Follow me</h2>
+      <p>When you go to another room and nobody is left in the first, the music moves to the speaker there. Timers and reminders are said where you are. Say "play it in the kitchen instead", "my kitchen speaker is called Echo Dot" or "move the call to my laptop".</p>
+      <label class="switch"><input type="checkbox" id="follow-on"><span>Let music, timers and reminders follow me</span></label>
+      <p id="follow-hint" class="hint"></p>
+      <ul id="follow-rooms" class="lines"></ul>
+      <form id="follow-add" class="row"><label for="follow-room" class="hidden">Room</label><input id="follow-room" maxlength="40" required autocomplete="off" placeholder="another room"><button type="submit">Add</button></form>
+      <div id="follow-call" class="row" hidden><span id="follow-call-words"></span><label for="follow-call-to" class="hidden">To</label><select id="follow-call-to"></select><button type="button" id="follow-call-go">Move the call</button></div>
+      <div class="row"><button type="button" id="follow-call-here" hidden>Bring the call of my other computer here</button></div>
+      <p id="follow-result" class="hint" role="status"></p>
+    </section>
+
+    <section id="one-answers" class="panel" hidden>
+      <h2>Only the nearest answers</h2>
+      <p>With two Cheddars in one room, only the one that hears you best answers "hey Cheddar". They tell each other when they heard something and how clearly, never what it was. Say "only one of you should answer" or "both of you can answer".</p>
+      <p class="hint no-link">First link another Cheddar in <a href="/settings#friends">Settings</a>, under Friends.</p>
+      <ul id="one-list" class="lines needs-link" hidden></ul>
+    </section>
+
+    <section id="safe-copy" class="panel" hidden>
+      <h2>Safe copy</h2>
+      <p>A locked copy of my memory on a friend's computer or another one of yours, new every week. Nobody can open it without your 24 words. Ask "is my safe copy up to date?".</p>
+      <p class="hint no-link">First link another Cheddar in <a href="/settings#friends">Settings</a>, under Friends.</p>
+      <div class="needs-link" hidden>
+        <p id="copy-state" role="status"></p>
+        <p id="copy-problem" class="hint"></p>
+        <div class="row"><label for="copy-to">At</label><select id="copy-to"></select><button type="button" id="copy-begin">Start</button><button type="button" id="copy-back">Bring my memory back</button></div>
+        <div class="row"><button type="button" id="copy-now" hidden>Make a new one now</button><button type="button" id="copy-stop" class="danger" hidden>Stop and delete it</button></div>
+        <h3>What I keep for others</h3>
+        <ul id="keep-for" class="lines"></ul>
+        <div class="row"><label for="keep-limit">At most, for each</label><select id="keep-limit"></select></div>
+        <ul id="kept-list" class="lines"></ul>
+      </div>
+    </section>
+    <!-- end of nearby -->
+
+    <!-- offline -->
+    <section id="offline" class="panel" hidden>
+      <h2>Offline brain</h2>
+      <p>A small AI that runs on this computer. It answers when Claude can't, because the internet or your credit ran out, and nothing leaves the house. It knows less than Claude and can't look anything up.</p>
+      <p id="own-state" role="status"></p>
+      <div class="row"><button type="button" id="own-get">Download it</button><button type="button" id="own-cancel" hidden>Stop the download</button><button type="button" id="own-remove" class="danger" hidden>Delete it</button></div>
+      <div class="row" id="own-when-row" hidden><label for="own-when">Use it</label><select id="own-when"><option value="spare">when Claude can't answer</option><option value="always">always, and never Claude</option><option value="off">never</option></select></div>
+      <p class="hint">It needs a graphics card with 6 GB of memory or more to be quick. Without one it still works, slowly. It starts with the first question and stops after ten minutes, so the card is free for games.</p>
+    </section>
+    <!-- end of offline -->
+  </div>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/tools.js"></script>
+<script src="/tools-nearby.js"></script>
+<script src="/tools-talking.js"></script>
+<script src="/tools-noticing.js"></script>
+<script src="/tools-belongings.js"></script>
+<script src="/tools-showing.js"></script>
+<script src="/tools-errands.js"></script>
+<script src="/tools-offline.js"></script>
+</body>
+</html>

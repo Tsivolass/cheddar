@@ -1,7 +1,9 @@
-"""Puts together what came with 3.1.4: typing and dictation, screen memory, the honest week, notes, Unity, tidying, papers, lending, Rewind, exercise."""
+"""Puts together what came with 3.1.4 and later: typing and dictation, screen memory, the honest week, notes, Unity, tidying, papers, lending, Rewind, exercise."""
 
 import re
 import threading
+
+from . import tools
 
 
 def add(assistant, announce, alerts=None, voice=lambda: None, show=lambda page: None, note=lambda line: None):
@@ -64,7 +66,8 @@ def add(assistant, announce, alerts=None, voice=lambda: None, show=lambda page: 
         workout = Workout(store, house, aloud)
         a.coach = Coach(Sitting(store, house, aloud, busy=lambda: playing() or quiet() or bool(a.calls and a.calls.call) or workout.active), workout)
         parts += [a.rewind, a.coach]
-    return parts
+    kit = tools.Kit(announce, lambda words, page="": alerts("done", words, page), voice, show, note, quiet, playing)
+    return parts + tools.add(a, kit)
 
 
 def visiting(lending, event):

@@ -158,6 +158,10 @@ class Routines:
         return self._step(t, places)
 
     def _step(self, t, places):
+        shown = self.assistant.tools.showing and self.assistant.tools.showing.learned.meant(t)
+        if shown:
+            self.assistant.tools.showing.learned.fit_for_a_rule(shown)
+            return [{"repeat": shown["name"]}]
         if re.fullmatch(r"(?:give me|read me|tell me|do|start|say|brief me with)?(?: ?(?:the|my|a|your))? ?(?:morning |daily )?(?:briefing|update|report)|brief me", t):
             return [{"brief": True}]
         if re.fullmatch(r"(?:greet|welcome|say (?:hello|hi)(?: to)?) ?(?:me|us|them)?(?: back| home)?", t):
@@ -306,7 +310,7 @@ class Routines:
             steps = self.steps(rest)
             if steps and isinstance(moment, dict):
                 return {"sort": "rule", "when": moment, "steps": steps, "window": {}, "said": t}
-            if steps and all("act" in s or "say" in s or "alert" in s or "guard" in s for s in steps):
+            if steps and all(s.keys() & {"act", "say", "alert", "guard", "repeat"} for s in steps):
                 sort = "reminder" if "say" in steps[0] and rest.startswith("remind") else "later"
                 return {"sort": sort, "when": {"kind": "once", "at": moment.timestamp()}, "steps": steps, "window": {}, "said": rest}
         if problem:
@@ -436,6 +440,8 @@ class Routines:
                 out.append(f'say "{step["say"].rstrip(".")}"')
             elif "alert" in step:
                 out.append(f'send your phone "{step["alert"].rstrip(".")}"')
+            elif "repeat" in step:
+                out.append(f'do "{step["repeat"]}"')
             elif "ask" in step:
                 out.append("tell you the weather" + (" for tomorrow" if "tomorrow" in step["ask"] else "") if "weather" in step["ask"] else f'answer "{step["ask"]}"')
             else:
@@ -812,6 +818,11 @@ class Routines:
             return ""
         if "ask" in step:
             return self.assistant.handle(step["ask"]).spoken
+        if "repeat" in step:
+            if not self.assistant.tools.showing:
+                raise CheddarError("I can't do that in this mode.")
+            self.assistant.tools.showing.learned.by_rule(step["repeat"], trusted)
+            return ""
         if "guard" in step:
             self.store.set_state("guard", step["guard"])
             return ""

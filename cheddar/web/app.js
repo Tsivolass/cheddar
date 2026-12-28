@@ -247,6 +247,7 @@ function showCall(now) {
   if (!sees) $("call-picture").removeAttribute("src");
   if (talking && now.board) $("call-picture").hidden = true;
   showBoard(talking && now.board);
+  showWords(talking ? now : null);
   if (!now) { line = ""; return; }
   const kind = now.video ? "video call" : "call", time = `${Math.floor(now.seconds / 60)}:${String(now.seconds % 60).padStart(2, "0")}`;
   setText($("call-now"), { ringing: `${now.name} is calling${now.video ? " with video" : ""}`, calling: `Calling ${now.name}`, answering: "Connecting" }[now.state] || `On a ${kind} with ${now.name}, ${time}`);
@@ -262,6 +263,37 @@ function showCall(now) {
       talking && now.camera && now.cameras > 1 && way("Other camera", "next camera"), ...(!talking || !now.draws ? [] : now.board ? [onBoard("Wipe the lines", "wipe"), onBoard("Back to live", "thaw")]
         : [sees && onBoard("Freeze their picture", "freeze theirs"), now.camera && onBoard("Freeze my picture", "freeze mine")]),
       way("Hang up", "hang up", { className: "danger" })]).filter(Boolean));
+}
+// What is said, in words: subtitles in the user's language, and notes that the friend agreed to.
+let wordsTimer = 0, wordsFor = "";
+function showWords(now) {
+  const on = Boolean(now?.translating);
+  $("call-words").hidden = !on;
+  if (on && !wordsTimer) wordsTimer = setInterval(lookAtWords, 400);
+  if (!on) { clearInterval(wordsTimer); wordsTimer = 0; $("call-words").replaceChildren(); }
+  const told = now && [now.translated && `${now.name} has what you say translated.`, now.their_notes === "on" && `${now.name} is taking notes.`,
+    now.notes === "on" && "You are taking notes.", now.notes === "asked" && `Waiting for ${now.name} to say yes to the notes.`].filter(Boolean).join(" ");
+  $("call-told").hidden = !told;
+  setText($("call-told"), told || "");
+  const wanted = now ? [on, now.aloud, now.notes, now.their_notes, now.question, now.translates].join() : "";
+  if (wordsFor === wanted) return;
+  wordsFor = wanted;
+  const way = (text, does, props) => button(text, async () => { await attempt(() => call("/api/call/words", { way: does })); refresh(); }, props);
+  $("call-question").hidden = !now?.question;
+  setText($("call-question").firstElementChild, now?.question || "");
+  $("call-question").lastElementChild.replaceChildren(...(now?.question ? [way("Yes", "yes", { className: "go" }), way("No", "no")] : []));
+  $("call-words-buttons").replaceChildren(...(now?.translates ? [way(on ? "Stop translating" : `Translate what ${now.name} says`, on ? "stop translating" : "translate"),
+    on && way(now.aloud ? "Only show it" : "Say it too", now.aloud ? "not aloud" : "aloud"),
+    now.notes || now.their_notes === "on" ? way("Stop the notes", "stop the notes") : way("Take notes", "take notes")] : []).filter(Boolean));
+}
+async function lookAtWords() {
+  try {
+    const { lines, problem } = await call("/api/call/words");
+    if (!wordsTimer) return;
+    const shown = [...lines.map((l) => ({ key: l.n, text: l.meaning || l.words, hint: l.meaning ? l.words : "" })), ...(problem ? [{ key: "problem", text: "", hint: problem }] : [])];
+    keyed($("call-words"), shown, (l) => l.key, () => el("p", {}, el("span"), el("span", { className: "hint" })),
+      (node, l) => { setText(node.firstChild, l.text); setText(node.lastChild, l.hint); });
+  } catch { /* the next look may work */ }
 }
 // A picture that stands still, for both to draw on. What the other one draws is fetched a few times a second.
 let board = null, boardTimer = 0, stroke = null;

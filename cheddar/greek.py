@@ -45,6 +45,10 @@ PHRASES = {
     "τι χρειαζομαστε": "what do we need", "τι εχει το ψυγειο": "what's in the fridge", "τι να μαγειρεψω": "what can i cook", "τι να μαγειρεψουμε": "what can i cook",
     "κλεισε το τηλεφωνο": "hang up", "τερματισε την κληση": "hang up", "απαντησε": "answer", "απορριψη": "decline", "κλεισε τον υπολογιστη": "turn off the computer",
     "κλειδωσε τον υπολογιστη": "lock the computer", "τι τραγουδι ειναι αυτο": "what song is this", "λειπει κατι": "do i have everything", "ξεχασα κατι": "do i have everything",
+    "διερμηνευσε μασ": "interpret for us", "διερμηνευε μασ": "interpret for us", "κανε διερμηνεια": "interpret for us", "κανε μασ διερμηνεια": "interpret for us", "μεταφραζε μασ": "interpret for us",
+    "σταματα τη διερμηνεια": "stop interpreting", "σταματα να διερμηνευεισ": "stop interpreting", "σταματα τη μεταφραση": "stop interpreting", "σταματα να μεταφραζεισ": "stop interpreting",
+    "μεταφρασε την κληση": "translate the call", "μεταφραζε την κληση": "translate the call", "κρατα σημειωσεισ": "take notes", "κρατησε σημειωσεισ": "take notes",
+    "κρατα σημειωσεισ απο την κληση": "take notes of this call", "σταματα τισ σημειωσεισ": "stop the notes", "σταματα να κρατασ σημειωσεισ": "stop taking notes",
 }
 _MY = r"(?:το |τα |τη |την |τον |ο |η |οι |τουσ |τισ )?"
 _things, _foods = ("|".join(sorted(d, key=len, reverse=True)) for d in (THINGS, FOOD))
@@ -68,9 +72,20 @@ ANSWERS = {
     "Nothing that I noticed.": "Τίποτα που να πρόσεξα.", "I didn't catch that.": "Δεν το έπιασα.", "Paused.": "Σε παύση.", "Playing.": "Παίζει.", "Skipped.": "Επόμενο.", "Call ended.": "Η κλήση τελείωσε.",
     "Declined.": "Απορρίφθηκε.", "Nobody is calling.": "Δεν καλεί κανείς.", "Noted.": "Το σημείωσα.", "I'll remember that.": "Θα το θυμάμαι.", "Forgotten.": "Το ξέχασα.", "Crossed off.": "Το έσβησα.",
     "The shopping list is empty.": "Η λίστα για ψώνια είναι άδεια.", "Nothing today.": "Τίποτα σήμερα.", "Nothing tomorrow.": "Τίποτα αύριο.", "Okay, I won't.": "Εντάξει, δεν θα το κάνω.",
+    "I'm interpreting. Wait for me after each sentence.": "Διερμηνεύω. Περιμένετέ με μετά από κάθε πρόταση.", "I stopped interpreting.": "Σταμάτησα να διερμηνεύω.", "I stopped translating.": "Σταμάτησα να μεταφράζω.",
+    "I'm taking notes. Say stop taking notes when you're done.": "Κρατάω σημειώσεις. Πείτε σταμάτα τις σημειώσεις όταν τελειώσετε.", "The notes are on my Tools page.": "Οι σημειώσεις είναι στη σελίδα Tools.",
+    "Does everybody here agree that I write down what is said?": "Συμφωνείτε όλοι να γράφω ό,τι λέγεται;", "Okay, no notes.": "Εντάξει, χωρίς σημειώσεις.", "Nobody is taking notes.": "Κανείς δεν κρατάει σημειώσεις.",
+    "The notes are deleted.": "Οι σημειώσεις διαγράφηκαν.", "Okay, they are deleted.": "Εντάξει, διαγράφηκαν.",
 }
 ANSWER_PATTERNS = [
     (re.compile(r"(?P<n>\S.*) is (?P<v>video )?calling\. Say answer to answer, or decline to decline\."), lambda m: f"Σε καλεί{' με βίντεο' if m['v'] else ''}: {m['n']}. Πες απάντησε, ή απόρριψη."),
+    (re.compile(r"(?P<n>\S.*) would like to take notes of this call\. Say yes or no\."), lambda m: f"Θέλει να κρατήσει σημειώσεις από την κλήση: {m['n']}. Πες ναι ή όχι."),
+    (re.compile(r"The notes are stopped\. Say yes if (?P<n>.+) may keep them so far, or no\."), lambda m: f"Οι σημειώσεις σταμάτησαν. Να τις κρατήσει ως εδώ; ({m['n']}) Πες ναι ή όχι."),
+    (re.compile(r"(?P<n>\S.*) switched on translation\."), lambda m: f"Άνοιξε τη μετάφραση: {m['n']}."),
+    (re.compile(r"(?P<n>\S.*) is taking notes now\."), lambda m: f"Κρατάει τώρα σημειώσεις: {m['n']}."),
+    (re.compile(r"(?P<n>\S.*) stopped (?:taking|the) notes\."), lambda m: f"Σταμάτησε τις σημειώσεις: {m['n']}."),
+    (re.compile(r"(?P<n>\S.*) said yes, so I'm taking notes\."), lambda m: f"Είπε ναι: {m['n']}. Κρατάω σημειώσεις."),
+    (re.compile(r"I'm asking (?P<n>.+)\."), lambda m: f"Ρωτάω: {m['n']}."),
     (re.compile(r"Calling (?P<n>.+)\."), lambda m: f"Καλώ: {m['n']}."),
     (re.compile(r"(?P<n>.+) says: (?P<w>.*[\u0370-\u03ff].*)"), lambda m: f"Μήνυμα από: {m['n']}. {m['w']}"),
 ]

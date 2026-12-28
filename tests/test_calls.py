@@ -260,7 +260,7 @@ def test_ending_it_myself_is_not_a_lost_connection(two, how, monkeypatch):
 def test_a_command_can_come_right_after_what_was_said_to_the_friend(sentence, command):
     asked = []
     store = SimpleNamespace(ghost=False, people=lambda: [])
-    assistant = SimpleNamespace(calls=SimpleNamespace(call=object(), expects=lambda s: False), on_forget=[], store=store, pending=None,
+    assistant = SimpleNamespace(calls=SimpleNamespace(call=object(), expects=lambda s: False), on_forget=[], store=store, pending=None, tools=SimpleNamespace(together=None, room=None),
                                 handle=lambda c, voice: asked.append(c) or SimpleNamespace(text="", spoken="", quit=False))
     ears = SimpleNamespace(transcribe=lambda samples: sentence, voiceprint=lambda samples: None)
     Conversation(assistant, ears, lambda words: 0).hear(np.zeros(RATE, np.float32))
@@ -407,7 +407,7 @@ def test_two_friends_calling_each_other_at_once_is_only_busy(two):
         t.start()
     for t in threads:
         t.join(timeout=10)
-    assert len(results) == 2 and any("another call" in r for r in results)
+    assert len(results) == 2 and any("another call" in r or "on a call with" in r for r in results)     # the second depends on who was quicker
 
 
 # -- the sound -------------------------------------------------------------------------------------------------------------------

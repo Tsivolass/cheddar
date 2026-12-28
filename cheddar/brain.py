@@ -55,6 +55,10 @@ on the web or saw in a picture. Say what its answer says, in your own words: if 
 You cannot do anything that is not in your tools. If asked to, say so plainly."""
 
 
+class Unreachable(CheddarError):
+    """Claude can't be asked at all: no internet, no key, no credit. Somebody else may know."""
+
+
 def speakable(text):
     """Strip formatting that would sound silly out loud."""
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
@@ -113,6 +117,7 @@ class Brain:
         self.lock = threading.Lock()
         self.can_search = True  # until Claude refuses the web search tool
         self.turns = []  # recent plain-text exchanges, so "and how much is it?" makes sense
+        self.spare, self.down = None, 0.0  # the small AI on this computer (ownbrain.py), and until when Claude isn't tried
 
     # -- plumbing ---------------------------------------------------------------------
 
@@ -130,13 +135,13 @@ class Brain:
             try:
                 import anthropic
             except ImportError:
-                raise CheddarError("The anthropic package isn't installed, so I can't reach Claude.") from None
+                raise Unreachable("The anthropic package isn't installed, so I can't reach Claude.") from None
             try:
                 client = anthropic.Anthropic(api_key=self.key or None, timeout=60.0, max_retries=2)
             except anthropic.AnthropicError:
-                raise CheddarError(SETUP_HINT) from None
+                raise Unreachable(SETUP_HINT) from None
             if not (client.api_key or client.auth_token or getattr(client, "credentials", None)):
-                raise CheddarError(SETUP_HINT)
+                raise Unreachable(SETUP_HINT)
             self._client = client
         return self._client
 
@@ -171,31 +176,44 @@ class Brain:
     def _guarded(self, work):
         """Run a call to Claude, turning every failure into a sentence."""
         if self.store.spend() >= self.budget:
-            raise CheddarError(f"I've used this month's {self.budget:g} dollar Claude budget, so I'm sticking to what I "
-                               "can do offline. You can raise it with --budget.")
+            raise Unreachable(f"I've used this month's {self.budget:g} dollar Claude budget, so I'm sticking to what I "
+                              "can do offline. You can raise it with --budget.")
         client = self._connect()
         import anthropic
         try:
             with self.lock:
                 return work(client)
         except anthropic.AuthenticationError:
-            raise CheddarError("Claude doesn't accept my key any more. You can enter another one on my Settings page.") from None
+            raise Unreachable("Claude doesn't accept my key any more. You can enter another one on my Settings page.") from None
         except anthropic.PermissionDeniedError:
-            raise CheddarError("My Claude account isn't allowed to do that.") from None
+            raise Unreachable("My Claude account isn't allowed to do that.") from None
         except anthropic.RateLimitError:
-            raise CheddarError("Claude is limiting how fast I can ask. Try again in a minute.") from None
+            raise Unreachable("Claude is limiting how fast I can ask. Try again in a minute.") from None
         except anthropic.APITimeoutError:
-            raise CheddarError("Claude took too long to answer. Try again in a moment.") from None
+            raise Unreachable("Claude took too long to answer. Try again in a moment.") from None
         except anthropic.APIConnectionError:
-            raise CheddarError("I can't reach Claude right now. Everything offline still works.") from None
+            raise Unreachable("I can't reach Claude right now. Everything offline still works.") from None
         except anthropic.APIStatusError as error:
             if "credit" in str(error).lower():
-                raise CheddarError("My Claude account is out of credit.") from None
+                raise Unreachable("My Claude account is out of credit.") from None
             if error.status_code == 400:  # trying again won't help, so say what is wrong
                 raise CheddarError(f"Claude refused my request: {_reason(error)}") from None
-            raise CheddarError(f"Claude had a problem (error {error.status_code}). Try again in a moment.") from None
+            raise Unreachable(f"Claude had a problem (error {error.status_code}). Try again in a moment.") from None
         except anthropic.AnthropicError:
-            raise CheddarError(SETUP_HINT) from None
+            raise Unreachable(SETUP_HINT) from None
+
+    def _or_here(self, claude, here):
+        """What Claude says, or what the small AI on this computer says while Claude can't be asked."""
+        spare = self.spare
+        if spare is None or not spare.ready:
+            return claude()
+        if not spare.first and time.monotonic() >= self.down:
+            try:
+                return claude()
+            except Unreachable as error:
+                self.down = time.monotonic() + 60       # so that the next question doesn't wait for nothing
+                spare.note(f"{error} My own brain answers for now.")
+        return here(spare)
 
     @staticmethod
     def _words(message):
@@ -217,6 +235,11 @@ class Brain:
         {"places": {id: [names]}, "do": f}, where f(action) does an action and says how it went, or None. `about`: what the user told
         me about themselves and anything else that belongs to the question. `style`: how to put things."""
         from anthropic import beta_tool
+        used = []
+
+        def act(how, *what):
+            used.append(how)
+            return hands[how](*what)
 
         @beta_tool
         def memory() -> str:
@@ -253,7 +276,7 @@ class Brain:
                 on: the place, one of those listed with the question. Empty for this computer, or where something is playing already.
             """
             action = {"do": do, "what": what, "way": way, "colour": colour, "kind": kind, "on": on, "level": level if level >= 0 else None}
-            return hands["do"](action)
+            return act("do", action)
 
         @beta_tool
         def note(fact: str) -> str:
@@ -262,7 +285,7 @@ class Brain:
             Args:
                 fact: The fact as they would say it, such as "I'm allergic to nuts" or "Maria's birthday is 3 May".
             """
-            return hands["note"](fact)
+            return act("note", fact)
 
         @beta_tool
         def schedule(sentence: str) -> str:
@@ -276,7 +299,7 @@ class Brain:
                     comes into the ROOM", "I wake up", "my THING is gone", "you see THING" or "I say WORDS", and DO is one or more things the control
                     tool can do, "say WORDS", "send me a message that WORDS" or "give me the briefing", joined by "and".
             """
-            return hands["later"](sentence)
+            return act("later", sentence)
 
         @beta_tool
         def write_to_app(app: str, words: str, to: str = "") -> str:
@@ -288,20 +311,23 @@ class Brain:
                 words: The message, written as the user would write it, in the language they asked for.
                 to: Who gets it, the way the user called them. Empty for Claude and the like.
             """
-            return hands["write"](app, to, words)
+            return act("write", app, to, words)
 
         @beta_tool
         def records(sentence: str) -> str:
-            """Look something up in, or add it to, what I keep about papers, loans, notes and exercise. Returns the answer.
+            """Look something up in, or add it to, what I keep about papers, loans, notes, exercise, sizes, prices, parcels and what I watch. Returns the answer.
 
             Args:
                 sentence: Put as one of these: "is my THING still under warranty", "when did i buy my THING", "how much did i pay for my THING",
                     "find the receipt for my THING", "what is due soon", "i lent NAME my THING", "what have i lent", "what does NAME have of mine",
                     "note: WORDS", "make a note for PROJECT: WORDS", "my notes for PROJECT", "what is wrong with my unity build",
                     "tell me when PROGRAM is done", "clean up my downloads folder", "clean up my desktop by date", "how are my push ups going",
-                    "where could my THING be".
+                    "where could my THING be", "tell me when THING drops below N euros", "what is the price of THING", "track NUMBER with COURIER",
+                    "where is my parcel", "the THING is 60 by 30 by 80 cm", "how big is my THING", "will the THING fit in PLACE",
+                    "do i already have a THING", "tell me when THING boils" (the cameras watch it), "what are you watching",
+                    "guide me through DOING SOMETHING" (steps for something done by hand), "is my safe copy up to date".
             """
-            return hands["say"](sentence)
+            return act("say", sentence)
 
         pictured = []
         # No user_location: the API rejects countries its search provider lacks. The prompt says Greece instead.
@@ -320,8 +346,8 @@ class Brain:
             messages += [{"role": "user", "content": asked}, {"role": "assistant", "content": answered}]
         stamp = time.strftime("%A %d %B %Y, %H:%M")
         places = f" Places for the control tool: {'; '.join(names[0] for names in hands['places'].values() if names)}." if hands else ""
-        about = f"\n[{about}]" if about else ""
-        messages.append({"role": "user", "content": f"[It is {stamp}.{places}]{about}\n{question}"})
+        told = f"\n[{about}]" if about else ""
+        messages.append({"role": "user", "content": f"[It is {stamp}.{places}]{told}\n{question}"})
 
         def attempt(client, tools):
             runner = client.beta.messages.tool_runner(
@@ -349,7 +375,15 @@ class Brain:
                 print(f"(Claude won't let me search the web, so I'll answer without it: {refused})")
             return message
 
-        said = self._words(self._guarded(work))
+        def claude():
+            try:
+                return self._words(self._guarded(work))
+            except Unreachable as error:
+                if used:        # half of it is done, so nobody else should start again
+                    raise CheddarError(str(error)) from None
+                raise
+
+        said = self._or_here(claude, lambda spare: spare.answer(question, remember(), [t[1:] for t in self.turns], about, style))
         if letters.foreign(said):
             return "Say that again?"
         self.turns.append((now, question, said))
@@ -533,7 +567,7 @@ class Brain:
                 messages=[{"role": "user", "content": f"<text>{words}</text>"}])
             self._charge(message, CHAT_MODEL)
             return message
-        return re.sub(r"</?text>", "", self._words(self._guarded(work))).strip()
+        return self._or_here(lambda: re.sub(r"</?text>", "", self._words(self._guarded(work))).strip(), lambda spare: spare.translate(words, into, names))
 
     def read(self, frame):
         """{'text', 'sure'}: the writing on whatever is being shown."""
