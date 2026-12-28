@@ -7,7 +7,7 @@ says that somebody took something unless they said so themselves. And nothing he
 import logging
 import re
 import threading
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from . import CheddarError, text, when
 from .store import GhostModeError
@@ -77,6 +77,7 @@ class Medicine:
         self.lock = threading.RLock()
         self.doses = {}             # (medicine, day, time): what is known about it, also while ghost mode keeps it from being written down
         self.question = None        # (when, [keys]) of what I asked about last
+        self.reminded = 0.0, []     # the same for the last reminder: what "it" is
         self.read = False
         self.stopping, self.thread = threading.Event(), None
 
@@ -122,7 +123,7 @@ class Medicine:
 
     def forget(self):
         with self.lock:
-            self.doses, self.question = {}, None
+            self.doses, self.question, self.reminded = {}, None, (0.0, [])
             self.shelf.remove()
             self.taken.remove()
 
@@ -188,7 +189,7 @@ class Medicine:
                 for dose in self._of_day(m, self._day(1)) + self._of_day(m, self._day()):
                     if dose.get("unsaved") and not self.store.ghost:
                         self._keep(dose)
-                    if dose["how"] or now < dose["due"] or dose["asked"] >= 3:
+                    if dose["how"] or not 0 <= now - dose["due"] <= LATE + PHONE or dose["asked"] >= 3:
                         continue
                     if not dose["asked"]:
                         if now - dose["due"] <= LATE:
@@ -204,8 +205,9 @@ class Medicine:
                         last.append((m, dose))
             for m, dose in first + ask + last:
                 self._keep(dose, asked=max(dose["asked"] + 1, 2 if (m, dose) in ask else 1), asked_at=now)
-            if ask:
-                self.question = now, [(d["medicine"], d["day"], d["time"]) for _, d in ask]
+            if ask or first:
+                self.reminded = now, [(d["medicine"], d["day"], d["time"]) for _, d in ask or first]
+                self.question = self.reminded if ask else self.question
         for due, words in ((first, "Time for {}."), (ask, "Did you take {}?")):
             for who in sorted({m["who"] for m, _ in due}):
                 said = words.format(text.join([self.called(m) for m, _ in due if m["who"] == who]))
@@ -235,8 +237,9 @@ class Medicine:
         """The doses that "I took it" can be about: those I asked about, or are due and unanswered, or else the next one if it is due soon."""
         now = self.clock()
         meant = [m for m in (self.named(name, who) if name else self.rows(who))]
-        if self.asking and (asked or not name or ANY.fullmatch(name)):
-            doses = [self.doses[k] for k in self.question[1] if k in self.doses and k[0] in {m["id"] for m in meant}]
+        at, keys = self.question if self.asking else (0.0, []) if asked else self.reminded
+        if now - at < OPEN and (asked or not name or ANY.fullmatch(name)):
+            doses = [self.doses[k] for k in keys if k in self.doses and k[0] in {m["id"] for m in meant} and not self.doses[k]["how"]]
             if doses:
                 return doses
         if asked:
@@ -264,7 +267,7 @@ class Medicine:
                 self.question = None
                 return "Noted." if how == "taken" else "Okay, skipped."
             meant = self.named(name, who) if name else []
-            if ANY.fullmatch(name) and len(meant) > 1:
+            if asked or ANY.fullmatch(name) and (len(meant) > 1 or not self.lately):
                 return None
             if how == "skipped" or not meant or any(d["how"] and 0 <= self.clock() - d["said"] < OPEN for m in meant for d in self._of_day(m, self._day())):
                 return self.today(who, name) or None
@@ -329,8 +332,9 @@ class Medicine:
     def mark(self, medicine, day, time, how):
         """From the page. `how` can also be "" for not known."""
         with self.lock:
-            m = self.shelf.get(medicine)
-            dose = m and next((d for d in self._of_day(m, date.fromisoformat(day)) if d["time"] == time), None)
+            if not self.read:
+                self._load()
+            dose = self.doses.get((medicine, day, time))
             if not dose:
                 raise CheddarError("I don't have that any more.")
             self._keep(dose, how=how, said=self.clock() if how else 0.0)

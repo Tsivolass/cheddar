@@ -196,18 +196,18 @@ def _guiding(self):
 
 
 @early(r"(?:next|next step|(?:go )?on to the next(?: step| one)?|go on|move on|continue|carry on|(?:what is|and) next|what now|(?:i(?:'m| am)|we(?:'re| are)|that is|it is|all) (?:done|finished|ready)|done|finished|ready|"
-       r"(?:i )?(?:did|got|have) (?:it|that)|skip (?:this |that |the )?step|next song)(?: next)?")
-def _next_step(self, voice):
+       r"(?:i )?(?:did|got|have) (?:it|that)|skip (?:this |that |the )?step|(?P<song>next song))(?: next)?")
+def _next_step(self, voice, song=None):
     guide, workout = _guiding(self), self.coach and self.coach.workout
-    if not guide or re.search(r"done|finished", self._said, re.I) and workout and workout.active or normalise(self._said) == "next song":
-        return None         # in Greek, one word means "next" and "next song"
+    if not guide or re.search(r"done|finished", self._said, re.I) and workout and workout.active or song and text.bare(self._said) != "επομενο":
+        return None         # one Greek word means "next" and "next song"
     return guide.go()
 
 
-@early(r"(?:go )?(?:back|one back|back one(?: step)?|to the previous(?: step| one)?)|(?:the )?(?:previous|last)(?: step| one)?|(?:the )?step before(?: that)?|previous song")
-def _step_back(self, voice):
+@early(r"(?:go )?(?:back|one back|back one(?: step)?|to the previous(?: step| one)?)|(?:the )?(?:previous|last)(?: step| one)?|(?:the )?step before(?: that)?|(?P<song>previous song)")
+def _step_back(self, voice, song=None):
     guide = _guiding(self)
-    return guide.go(-1) if guide and normalise(self._said) != "previous song" else None
+    return guide.go(-1) if guide and (not song or text.bare(self._said) == "προηγουμενο") else None
 
 
 @early(rf"(?:go (?:back )?to |jump to |read |show me |what is )?(?:the )?step (?:number )?(?P<n>{when.N})")

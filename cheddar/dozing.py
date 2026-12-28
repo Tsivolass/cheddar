@@ -133,7 +133,7 @@ class Dozing:
                 self._see(w, now)
         w = self._somebody_asleep(now)
         if w and now - self.awake_at > AGAIN and self._worth_it(now):
-            self.asked = now, w.name, [s.points[-1] for s in self.people[w.name]], 0
+            self.asked = now, w.name, [np.median(s.points, axis=0) for s in self.people[w.name]], 0
             self.ask("Are you awake?")
             self.asked = self.clock(), *self.asked[1:]
 
@@ -196,11 +196,11 @@ class Dozing:
             return self.awake()     # somebody came in, or got up
         now_ = [self._points(frame, box) for box in w.people]
         still = all(any(not moved(before, p) for before in lay) for p in now_) and len(now_) == len(lay)
-        moves = 0 if still else moves + 1
+        moves += not still
         self.asked = when, name, lay, moves
         if moves >= 2:
             return self.awake()
-        if now - when >= ANSWER and not moves:
+        if now - when >= ANSWER:
             self.asked, self.people, self.awake_at = None, {}, now
             self.all_off(w)
 

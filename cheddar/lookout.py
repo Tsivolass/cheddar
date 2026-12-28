@@ -32,7 +32,7 @@ FIRST, LONGER, LONGEST = 60, 1.5, 3600      # seconds to the first look without 
 AGREE = 4                       # seconds until Claude is asked a second time
 SOONEST, PATIENCE = 8, 300      # seconds between looks because something changed: at first, and after many for nothing
 STOPPED = 45                    # seconds without moving, since a washing machine rests in between
-REACHING = 10                   # seconds that something has to look different while somebody is at it
+HOLDS = 10                      # seconds that something has to look different: a hand or a shadow is gone by then
 UNSEEN = 600                    # seconds without a picture before I give up
 BLIND = 3                       # answers of "can't tell" before I look for the thing anew
 WITHOUT = "I need Claude to see that. By myself I can only tell you when something moves or stops moving."
@@ -260,7 +260,7 @@ class Lookout:
             if found == "moving" and not moves:
                 watch.spot.alive = True
             watch.since = (watch.since or now) if found in (("changed", "moving") if moves else ("still",)) else None
-            if watch.since and now - watch.since >= ((REACHING if somebody else 0) if moves else STOPPED):
+            if watch.since and now - watch.since >= (HOLDS if moves else STOPPED):
                 self._finish(watch, f"{text.capitalize(self._subject(watch))} {'moved' if moves else 'stopped moving'}.")
 
     def _subject(self, watch):

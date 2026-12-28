@@ -92,7 +92,7 @@ class Pretend:
 
 @pytest.fixture
 def guide(seeing, store, monkeypatch):
-    monkeypatch.setattr("cheddar.guide.write", lambda brain, wish, frame=None, greek=False: dict(PLAN))
+    monkeypatch.setattr("cheddar.guide.write", lambda *given: dict(PLAN))
     house, now, said, asked = seeing.house, [1.8e9], [], []
     house.faces, house.all_faces = object(), lambda frame: []
     g = Guide(store, house, Pretend(store), said.append, lambda q, yes, no: asked.append((q, yes, no)), clock=lambda: now[0], aside=lambda work: work())

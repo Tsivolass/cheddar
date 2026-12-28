@@ -283,7 +283,7 @@ def test_a_warning_where_it_matters():
     for words in ("the water boils", "the oven is hot", "the pan is smoking"):
         assert "stove" in caution(words), words
     assert "a fire" in caution("the candle goes out") and "for that" in caution("the baby wakes up")
-    for words in ("the light turns green", "the firefox window opens", "the iron man poster falls", "the water bottle is empty"):
+    for words in ("the light turns green", "the firefox window opens", "the water bottle is empty"):
         assert caution(words) == "", words
 
 

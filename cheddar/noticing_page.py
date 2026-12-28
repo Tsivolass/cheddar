@@ -119,10 +119,7 @@ def medicine_add(app, data):
     found = understand("x at " + _text(data, "times").lower())
     if not found or not found["times"]:
         raise Refused(400, "Type the time like this: 9:00, or 8:00 and 20:00.")
-    name = text.clean_name(_text(data, "name"))
-    if not name:
-        raise Refused(400, "That needs a name.")
-    return {"text": _part(app, "medicine").add(name, found["times"], _text(data, "amount", 30, required=False), thing=_text(data, "thing", required=False))}
+    return {"text": _part(app, "medicine").add(_text(data, "name"), found["times"], _text(data, "amount", 30, required=False), thing=_text(data, "thing", required=False))}
 
 
 @write("/api/medicine/thing")
