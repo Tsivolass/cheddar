@@ -39,9 +39,10 @@ def amount(words):
     return round(int(re.sub(r"\D", "", whole) or 0) + int((cents or "").ljust(2, "0")) / 100, 2)
 
 
-def euros(value):
-    """'€1,299.50'"""
-    return f"€{value:,.2f}".removesuffix(".00")
+def euros(value, language="en"):
+    """'€1,299.50', or '€1.299,50' in Greek"""
+    shown = f"€{value:,.2f}".removesuffix(".00")
+    return shown.translate({44: ".", 46: ","}) if language == "el" else shown
 
 
 def _shop(paper):
@@ -182,7 +183,7 @@ class Insurance:
         valued = [e["value"] for e in chosen if e["value"]]
         pdf.text(EDGE, y + 24, say["things"].format(len(chosen)), 11, grey=0.35)
         if valued:
-            pdf.text(right, y + 24, f"{say['total']}: {euros(sum(valued))}  ({say['valued'].format(len(valued), len(chosen))})", 11, True, right=True)
+            pdf.text(right, y + 24, f"{say['total']}: {euros(sum(valued), language)}  ({say['valued'].format(len(valued), len(chosen))})", 11, True, right=True)
         y += 44
         for e in chosen:
             lines = self._about(e, say, language, receipts)
@@ -208,7 +209,7 @@ class Insurance:
                 pdf.text(EDGE + 118, at - 2, line, 9, grey=0.3)
                 at += 12
             if e["value"]:
-                pdf.text(right, y + 18, euros(e["value"]), 12, True, right=True)
+                pdf.text(right, y + 18, euros(e["value"], language), 12, True, right=True)
             y += tall
             self.step = (self.step[0] + 1, self.step[1])
         for paper, number in receipts.values():

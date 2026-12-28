@@ -474,6 +474,7 @@ def test_the_list_in_greek(owner, store):
     owner.tools.insurance.start()
     owner.tools.insurance.thread.join(30)
     words = words_of(owner.tools.insurance.make([e for e in owner.tools.insurance.entries() if e["on"]], "el"))
+    assert insurance.euros(1299.5, "el") == "€1.299,50" and insurance.euros(1299.5) == "€1,299.50"
     assert "Συνολική αξία: €450" in words and "Απόδειξη 1 από ΝΑΚΑΣ ΑΕ" in words
 
 
