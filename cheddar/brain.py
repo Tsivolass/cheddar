@@ -287,12 +287,11 @@ class Brain:
 
         @beta_tool
         def records(sentence: str) -> str:
-            """Look something up in, or add it to, what I keep about papers, loans, notes, time and work. Returns the answer.
+            """Look something up in, or add it to, what I keep about papers, loans, notes and exercise. Returns the answer.
 
             Args:
                 sentence: Put as one of these: "is my THING still under warranty", "when did i buy my THING", "how much did i pay for my THING",
                     "find the receipt for my THING", "what is due soon", "i lent NAME my THING", "what have i lent", "what does NAME have of mine",
-                    "how was my week", "how long did i work this week", "how long did i work on PROJECT last week", "how much did i play today",
                     "note: WORDS", "make a note for PROJECT: WORDS", "my notes for PROJECT", "what is wrong with my unity build",
                     "tell me when PROGRAM is done", "clean up my downloads folder", "clean up my desktop by date", "how are my push ups going",
                     "where could my THING be".

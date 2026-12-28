@@ -263,7 +263,7 @@ scan the code. The phone can then show the page, be a camera, listen, and get al
   list. Never to a friend's Cheddar. **Memory**, **About you** shows it and forgets it.
 * A photo of the fridge goes to Claude and is not kept.
 * Rewind, screen memory, the week and the posture reminder are off until you switch them on, stay on this computer and stop in ghost mode. Rewind is
-  deleted after 24 hours, screen memory after 14 days, the week after five weeks. Screen memory is never sent to Claude.
+  deleted after 24 hours, screen memory after 14 days, the week after five weeks. None of it is ever sent to Claude, except the pictures of a guarded visit below.
 * With a key, Claude gets the photo of a paper you show, a few pictures of a drawer you scan, up to 10 times a day a few pictures of a visit while the guard is on, and
   the names of the files in a folder if you ask for a special way of tidying.
 * What you dictate, and what you have typed into other programs, is not kept.

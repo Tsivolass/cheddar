@@ -10,7 +10,7 @@ from .commands import ROUTES, YES, Reply
 
 EARLY = []
 NO = r"(?:no|nope|don't|do not|never|cancel|stop|wait|not now)\b"
-ALLOWED = set()      # what Claude may use too, by the name of the function
+ALLOWED = set()      # what Claude may use too, by the name of the function. Never what I keep track of: screen, Rewind, time
 
 
 def early(*patterns, claude=False):
@@ -224,7 +224,7 @@ def _screen_forget(self, voice, when=None):
 
 
 @early(r"how (?:was|is|did) my (?P<when>week|day|month)(?: (?:going|go|been|looking))?", r"(?:show me |give me )?(?:an? |the |my )?honest (?P<when>week|day)",
-       rf"(?:what did i do|how did i spend my time|where did my time go)(?: (?P<when>{when.PAST}))?", claude=True)
+       rf"(?:what did i do|how did i spend my time|where did my time go)(?: (?P<when>{when.PAST}))?")
 def _week(self, voice, when=None):
     self._known_voice(voice, "tell how the time went")
     d = _service(self, "desk")
@@ -240,7 +240,7 @@ def _past(words):
     return start.timestamp(), end.timestamp(), said
 
 
-@early(rf"how (?:long|much|many hours)(?: time)? (?:did|have|was|do) i (?:been )?(?P<what>work|worked|working|play|played|playing|game|gaming|spend on|spent on|spend in|on)(?: (?:on|in|with))?(?: (?P<name>.+?))??(?: (?P<when>{when.PAST}))?", claude=True)
+@early(rf"how (?:long|much|many hours)(?: time)? (?:did|have|was|do) i (?:been )?(?P<what>work|worked|working|play|played|playing|game|gaming|spend on|spent on|spend in|on)(?: (?:on|in|with))?(?: (?P<name>.+?))??(?: (?P<when>{when.PAST}))?")
 def _how_long(self, voice, what, name=None, when=None):
     self._known_voice(voice, "tell how the time went")
     d = _service(self, "desk")

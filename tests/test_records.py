@@ -77,6 +77,15 @@ def test_every_example_in_the_computer_guide_is_understood(web, monkeypatch):
     assert reached.count("put") == 5 and "send" in reached
 
 
+def test_what_claude_never_gets_to_ask(web):
+    a = web.a
+    for key in ("screen", "week", "rewind"):
+        ok(web.post("/api/computer", {key: True}))
+    for words in ("how was my week", "how long did i work today", "what was that site i had open yesterday", "rewind to 10 minutes ago", "count my squats"):
+        assert a._claude_says(words, None).startswith("I don't understand that."), words
+    assert a._claude_says("what have i lent", None) == "Nobody has anything of yours."
+
+
 def test_papers(web):
     assert ok(web.post("/api/paper", {"photo": PHOTO, "about": "headset"}))["text"].startswith("Got it: ")
     got = ok(web("GET", "/api/records"))["papers"][0]
