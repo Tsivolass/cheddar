@@ -217,6 +217,8 @@ class Player:
         while True:
             window, looks = self._bring(step, until), looks + 1
             result = self._find(step, window, thorough=looks % 6 == 5)      # that takes much longer
+            if isinstance(result, str) and step.get("name") and looks % 4 == 1:     # a field looks different while the cursor is in it
+                result = self._by_name(step, window) or result
             if not isinstance(result, str) and self._confirmed(step, result):
                 break
             if self.clock() > until:
@@ -267,6 +269,12 @@ class Player:
         found = finding.find(picture, step["look"], expected, scale, step["twin"], known if thorough else None, thorough)
         return found if isinstance(found, str) else found._replace(x=found.x + left, y=found.y + top)
 
+    def _by_name(self, step, window):
+        """Windows' own word for where it is, if there is only one of that name. Browsers and most programs tell."""
+        inside = lambda box: window.box[0] <= box[0] + 1 and window.box[1] <= box[1] + 1 and box[2] - 1 <= window.box[2] and box[3] - 1 <= window.box[3]
+        found = [c for c in self.controls.named(window.handle, step["name"]) if c.kind == step["control"] and c.box and c.box[2] - c.box[0] > 3 and c.box[3] - c.box[1] > 3 and inside(c.box)]
+        return finding.Place((found[0].box[0] + found[0].box[2]) // 2, (found[0].box[1] + found[0].box[3]) // 2, window.scale / step["window"]["scale"], 1.0) if len(found) == 1 else None
+
     def _confirmed(self, step, place):
         """Put the mouse there and look once more: is it still there, and does a click reach the right program?"""
         self._move(place.x, place.y)
@@ -274,6 +282,9 @@ class Player:
         there = self.windows.under(place.x, place.y)
         if there is None or there.program.lower() != step["window"]["program"].lower():
             return False
+        control = self.controls.at(place.x, place.y) if step.get("name") else None
+        if control and control.kind == step["control"] and steps.name_of(control) == step["name"]:
+            return True
         wide, tall = (round(v * place.scale) + 16 for v in step["look"].picture.shape[1::-1])
         picture, corner = self.windows.picture((place.x - wide, place.y - tall, place.x + wide, place.y + tall))
         return picture is not None and finding.still_there(picture, step["look"], place.x - corner[0], place.y - corner[1], place.scale)

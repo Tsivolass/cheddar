@@ -111,6 +111,11 @@ class Desktop:
         bx, by, w, h = (v * a.scale for v in a.buttons[name])
         return Control(name.split("#")[0], 50004 if name.startswith("_") else 50000, False, tuple(map(round, (a.box[0] + bx, a.box[1] + by, a.box[0] + bx + w, a.box[1] + by + h))), 1000 + a.handle)
 
+    def named(self, handle, name, within=0):
+        a = next(a for a in self.apps if a.handle == handle)
+        places = [(a.box[0] + (x + 5) * a.scale, a.box[1] + (y + 5) * a.scale) for label, (x, y, _, _) in a.buttons.items() if label.split("#")[0] == name]
+        return [c for c in (self.at(*p) for p in places) if c]
+
     def focused(self, within=0):
         return Control("", 50004, self.password, None, 1000 + self.apps[0].handle) if self.names and self.apps else None
 
@@ -337,6 +342,26 @@ def test_of_several_that_look_the_same_the_row_decides():
     assert isinstance(finding.find(rows_with_delete(["same"] * 4).draw(), look, (x, y), twin=True), str)
 
 
+def form(cursor=None, ring=True):
+    """Two empty fields, one of them with the cursor in it. Browsers draw another line around that one."""
+    picture = np.full((372, 522, 3), 240, np.uint8)
+    for n, y in enumerate((151, 191)):
+        cv2.rectangle(picture, (38, y), (283, y + 20), (255, 255, 255), -1)
+        cv2.rectangle(picture, (38, y), (283, y + 20), (105, 105, 105), 1)
+        if cursor == n:
+            if ring:
+                cv2.rectangle(picture, (37, y - 1), (284, y + 21), (0, 0, 0), 2)
+            cv2.line(picture, (42, y + 3), (42, y + 17), (0, 0, 0), 1)
+    return picture
+
+
+@pytest.mark.parametrize("before, after", [(None, None), (None, 0), (None, 1), (0, None), (0, 1), (1, 0)])
+def test_an_empty_field_is_where_it_was(before, after):
+    look = finding.look(form(before, ring=False), 160, 161, reach=finding.ROW)
+    assert near(finding.find(form(after, ring=False), look, (160, 161), twin=True), (160, 161))
+    assert near(finding.find(form(after, ring=False), finding.look(form(before, ring=False), 160, 201, reach=finding.ROW), (160, 201), twin=True), (160, 201))
+
+
 # -- what is written down ----------------------------------------------------------------------------------------------------------------------------------------
 
 
@@ -431,6 +456,23 @@ def test_shown_once_and_done_again(able):
     app.box, app.theme = (-1000, 300, -360, 780), DARK      # on the other screen, in other colours
     assert again(able) == "Done: export the video." and app.clicked == ["File", "Export video"]
     assert able.learned.rows()[0]["runs"] == 1 and not able.desk.listeners and not any(d.open for d in able.desk.drawn)
+
+
+def test_what_looks_different_is_found_by_its_name(able):
+    """As a field in a browser does, once the cursor is in it. Not if there are two of that name, or none."""
+    shown(able)
+    app, draw = able.desk.apps[0], able.desk.apps[0].draw
+    app.box = 300, 200, 940, 680
+
+    def other():
+        picture = draw()
+        for x, y, w, h in (place for label, place in app.buttons.items() if label.startswith("Export video")):
+            cv2.rectangle(picture, (x - 3, y - 3), (x + w + 3, y + h + 3), (30, 90, 200), -1)
+        return picture
+    app.draw = other
+    assert again(able) == "Done: export the video." and app.clicked == ["File", "Export video"]
+    app.buttons["Export video#2"] = (300, 380, 130, 30)
+    assert "step 2" in again(able) and app.clicked == ["File", "Export video", "File"]
 
 
 @pytest.mark.parametrize("said", ["export the video", "Export my video!", "do the export", "run export the video", "please export the video again", "do the video export thing"])

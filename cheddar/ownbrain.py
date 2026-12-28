@@ -288,6 +288,8 @@ class OwnBrain:
     def stop(self):
         self.stopping.set()
         self._stop()
+        if self.thread:
+            self.thread.join(2)
 
 
 def relevant(memory, question, most=5000):

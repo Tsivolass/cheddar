@@ -107,6 +107,12 @@ def _stop_interpreting(self, voice, short=None):
 # -- notes -----------------------------------------------------------------------------------------------------------------------------
 
 
+@early(r"(?:start )?(?:take|taking|make|making|keep) (?:some )?(?:notes|minutes) (?:of|about|on|during|for) (?:this|the|our|my) call", r"(?:start )?translat(?:e|ing) (?:this|the|our|my) call")
+def _no_call(self, voice):
+    """During a call these are taken before they get here."""
+    return "You're not on a call."
+
+
 @early(r"(?:start )?(?:take|taking|make|making|keep) (?:some )?(?:notes|minutes) (?:of|about|on|during|for) (?:this|the|our) (?:conversation|meeting|talk|chat|discussion)", r"(?:start taking|take) (?:notes|minutes)(?: (?:for us|of what (?:we|everybody|everyone) says?|of what is said))?",
        r"write down what (?:we|everybody|everyone) says?")
 def _take_notes(self, voice):

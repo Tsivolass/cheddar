@@ -328,3 +328,18 @@ def test_the_page(web):  # noqa: F811
     ok(post("/api/price/remove", {"id": got["prices"][0]["id"]}))
     ok(post("/api/parcel/remove", {"id": got["parcels"][0]["id"]}))
     assert Parcels(t.parcels.shelf, print).where() == "I'm not following a parcel." and Prices(t.prices.shelf, print).in_words() == "I'm not watching any prices."
+
+
+def test_asked_for_by_name_alone(kit):
+    """Without the words price or parcel, only what I really watch or follow is meant."""
+    say = lambda words: kit.handle(words).text
+    assert say("where is my keyboard?") == "I haven't seen your keyboard."
+    kit.tools.parcels.add("1234567890", "keyboard", "acs")
+    assert say("where is my keyboard?") == "No courier knows your keyboard yet."
+    assert "wallet" in say("where is my wallet?")
+    assert say("the keyboard arrived") == "Good." and not kit.tools.parcels.coming()
+    assert say("where is my keyboard?") == "I haven't seen your keyboard."
+    kit.tools.prices.add("Steam Deck", 300, "https://shop.example/deck")
+    assert say("what prices are you watching?") == "I'm watching Steam Deck."
+    assert say("stop watching the Steam Deck") == "Okay, I stopped watching the price of Steam Deck."
+    assert not kit.tools.prices.shelf.rows()

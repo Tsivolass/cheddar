@@ -6,7 +6,7 @@ Both are also on the Tools page.
 
 > tell me when the PS5 Pro drops below 650 euros
 > watch the price of a Steam Deck
-> what am I watching?
+> what prices are you watching?
 > stop watching the Steam Deck
 
 Cheddar looks at the shop's own page every eight hours and tells you once when the price is under yours, on your phone too if alerts are on. The easiest way is to paste the shop's address on the

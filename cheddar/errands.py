@@ -66,6 +66,14 @@ def _price_of(self, voice, thing):
     return Reply(known) if known and self.tools.prices.called(thing) else None
 
 
+@early(r"(?:stop|quit) (?:watching|tracking|following) (?:the |my |a |an )?(?P<thing>.+)")
+def _stop_watching_it(self, voice, thing):
+    """Without the word price, only for something whose price I do watch."""
+    if self.tools.prices is None or not self.tools.prices.called(thing):
+        return None
+    return _stop_price(self, voice, thing)
+
+
 @early(r"(?:stop|quit) (?:watching|tracking|following) (?:the )?prices?(?: (?:of|for) (?P<thing>.+))?", r"forget the price of (?P<thing>.+)")
 def _stop_price(self, voice, thing=None):
     self._may_change(voice)
@@ -129,6 +137,26 @@ def _parcel_came(self, voice, name=None):
     if not rows:
         return None
     return Reply("Good." if name or len(rows) == 1 else f"Which one, {text.join(r['name'] or r['number'] for r in rows[:4])}?")
+
+
+@early(r"where(?: is|'s| are) (?:my|the|our) (?P<name>[\w' ]+?)(?: now)?")
+def _where_is_it(self, voice, name):
+    """Something that isn't here yet, asked for by its name alone. What the cameras know comes first."""
+    parcels = self.tools.parcels
+    if parcels is None or not parcels.called(name) or self.store.find_object(name)[1] == text.STRONG or self._search_stashes(name)[0]:
+        return None
+    self._known_voice(voice, "talk about parcels")
+    return Reply(parcels.where(name))
+
+
+@early(r"(?:my|the|our) (?P<name>[\w' ]+?) (?:has |have |just |is |are )*(?:arrived|came|here|got here|delivered)(?: today)?")
+def _it_came(self, voice, name):
+    parcels = self.tools.parcels
+    if parcels is None or not parcels.called(name):
+        return None
+    self._may_change(voice)
+    parcels.arrived(name)
+    return Reply("Good.")
 
 
 @early(rf"(?:stop|quit) (?:following|tracking|watching) (?:my|the|that)?(?: (?P<name>[\w' ]+?))? ?{PARCEL}")

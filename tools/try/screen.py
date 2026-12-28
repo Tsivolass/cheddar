@@ -236,6 +236,21 @@ def a_page(folder, store):
             raise AssertionError("it went past the password")
         except learned.CheddarError as error:
             print("   it said:", error)
+            assert "password" in str(error)
+        window = next(w for w in desktop.windows() if w.program == "msedge" and w.title)
+        print("   by name:", timed("asking for one by its name", lambda: controls.named(window.handle, "Name", 5)), len(controls.named(window.handle, "nothing like it", 5)))
+        part.watch("only the name")
+        hand.click("Name")
+        hand.types("anna")
+        hand.click("Continue")
+        row, more = part.finish()
+        tell(row, more)
+        title = next(w.title for w in desktop.windows() if w.title.startswith("Pressed"))
+        timed("doing it again", lambda: part.run(row))
+        time.sleep(1)
+        after = next(w.title for w in desktop.windows() if w.title.startswith("Pressed"))
+        print("  ", title, "->", after)
+        assert after.split(" - ")[0].count("anna") == title.split(" - ")[0].count("anna") + 1
     finally:
         part.stop()
         subprocess.run(["taskkill", "/f", "/t", "/pid", str(process.pid)], capture_output=True)

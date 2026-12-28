@@ -164,6 +164,17 @@ def places(grey, what, scale=1.0, known=None):
     return out
 
 
+def _exact(grey, what, expected):
+    """The Place where it was, if everything around it looks as it did. An empty field has nothing in it that says how far left or right it is."""
+    picture, (left, top, right, bottom) = _grey(what.picture), what.core
+    x, y = expected[0] - what.at[0], expected[1] - what.at[1]
+    there, mine = grey[max(0, y + top):y + bottom, max(0, x + left):x + right], _part(picture, what.core)
+    if there.shape != mine.shape or not mine.size or blank(mine):
+        return None
+    fit, same = pieces(mine, there), _around(grey, picture, x, y)
+    return Place(*expected, 1.0, same) if np.median(fit) >= MOSTLY and (fit >= SAME).mean() >= 0.7 and same >= 0.9 else None
+
+
 def twins(screen, what, x, y):
     """Is there something else that looks the same as what was clicked at x, y? Then its surroundings matter."""
     return any(abs(p.x - x) > 6 or abs(p.y - y) > 6 for p in places(_grey(screen), what))
@@ -179,6 +190,9 @@ def find(screen, what, expected=None, scale=1.0, twin=False, known=None, thoroug
         return Place(*expected, 1.0, 1.0) if expected and _still_blank(grey, what, expected) else NOTHING
     for size in (scale, *(s * scale for s in SCALES)) if thorough else (scale,):
         found = [p for p in places(grey, what, size, known) if not twin or p.around >= 0.9]
+        exact = _exact(grey, what, expected) if expected and size == 1 else None
+        if exact:
+            found = [exact, *(p for p in found if abs(p.y - exact.y) > 4 or abs(p.x - exact.x) > 60)]
         if not found:
             continue
         here = [p for p in found if expected and abs(p.x - expected[0]) <= 4 and abs(p.y - expected[1]) <= 4]

@@ -500,7 +500,7 @@ def test_notes_of_a_call(pair):
     soon(lambda: tsiv.last_said == "Fame said no, so I'm not taking notes.")
     tsiv.type("take notes")
     soon(lambda: tsiv.said.count("Fame said no, so I'm not taking notes.") == 2)      # and isn't asked again at once
-    assert len(fame.said) == 2 and tsiv.voice.ears.fed == 0
+    assert sum("Say yes or no." in s for s in fame.said) == 1 and tsiv.voice.ears.fed == 0
     fame.line.refused = 0
     agreed(tsiv, fame)
     talk_a_little(tsiv)
@@ -922,3 +922,7 @@ def test_a_real_room_is_interpreted(home):
     assert not home.room.interpreter.now
     heard = [e["words"] for e in home.room.interpreter.lines]
     assert len(heard) == 2 and "train station" in heard[0]
+
+
+def test_without_a_call(cheddar):
+    assert cheddar.handle("take notes of this call").text == cheddar.handle("translate the call").text == "You're not on a call."

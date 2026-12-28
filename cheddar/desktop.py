@@ -88,7 +88,7 @@ def _library():
         "advapi32": {"OpenProcessToken": (BOOL, HANDLE, DWORD, P(HANDLE)), "GetTokenInformation": (BOOL, HANDLE, INT, HANDLE, DWORD, P(DWORD))},
         "dwmapi": {"DwmGetWindowAttribute": (ctypes.c_int32, HANDLE, DWORD, HANDLE, DWORD)},
         "ole32": {"CoInitializeEx": (ctypes.c_int32, HANDLE, DWORD), "CoCreateInstance": (ctypes.c_int32, HANDLE, HANDLE, DWORD, HANDLE, P(HANDLE))},
-        "oleaut32": {"SysFreeString": (None, HANDLE)}}
+        "oleaut32": {"SysAllocString": (HANDLE, TEXT), "SysFreeString": (None, HANDLE)}}
     out = SimpleNamespace(HOOK=HOOK)
     for library, functions in wanted.items():
         dll = ctypes.WinDLL(library, use_last_error=True)
@@ -352,6 +352,11 @@ def _number(words):
     return ctypes.create_string_buffer(uuid.UUID(words).bytes_le, 16)
 
 
+class Variant(ctypes.Structure):
+    """A value for Windows, here always words."""
+    _fields_ = [("kind", ctypes.c_uint16), ("a", ctypes.c_uint16), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("words", ctypes.c_void_p), ("rest", ctypes.c_void_p)]
+
+
 class Controls:
     """What programs tell screen readers about a button or a field: its name, and whether it holds a password.
 
@@ -366,14 +371,38 @@ class Controls:
     def focused(self, within=0.5):
         return self._ask(lambda it, out: _method(it, 8, ctypes.POINTER(ctypes.c_void_p))(it, out), within)
 
-    def _ask(self, which, within):
+    def named(self, handle, name, within=1.5):
+        """Every Control of a window that has this name, at most 20."""
+        return self._ask(lambda it, out: self._all_named(it, handle, name), within, whole=True) or []
+
+    def _all_named(self, it, handle, name):
+        api, pointer = _windows_functions(), ctypes.POINTER(ctypes.c_void_p)
+        top, like, row, count, out = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_int(), []
+        words = api.SysAllocString(name)
+        try:
+            if (_method(it, 6, ctypes.c_void_p, pointer)(it, handle, ctypes.byref(top)) or not top
+                    or _method(it, 23, ctypes.c_int, Variant, pointer)(it, 30005, Variant(kind=8, words=words), ctypes.byref(like)) or not like
+                    or _method(top, 6, ctypes.c_int, ctypes.c_void_p, pointer)(top, 4, like, ctypes.byref(row)) or not row
+                    or _method(row, 3, ctypes.POINTER(ctypes.c_int))(row, ctypes.byref(count))):
+                return out
+            for n in range(min(count.value, 20)):
+                out.append(self._about(api, row, lambda it, one, n=n: _method(it, 4, ctypes.c_int, pointer)(it, n, one)))
+            return [c for c in out if c]
+        finally:
+            api.SysFreeString(words)
+            for thing in (row, like, top):
+                if thing:
+                    _method(thing, 2)(thing)
+
+    def _ask(self, which, within, whole=False):
+        """`whole`: `which` gives the answer itself, and not one thing to be described."""
         with self.lock:
             if self.thread is None:
                 _windows_functions()
                 self.thread = threading.Thread(target=self._run, name="controls", daemon=True)
                 self.thread.start()
         answer = queue.SimpleQueue()
-        self.asked.put((which, answer, time.monotonic() + within))
+        self.asked.put((which, answer, time.monotonic() + within, whole))
         try:
             return answer.get(timeout=within)
         except queue.Empty:
@@ -384,11 +413,11 @@ class Controls:
         api.CoInitializeEx(None, 0)
         failed = api.CoCreateInstance(_number("ff48dba4-60ef-4201-aa87-54103eef594e"), None, 1, _number("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), ctypes.byref(it))
         while True:
-            which, answer, until = self.asked.get()
+            which, answer, until, whole = self.asked.get()
             found = None
             if not failed and it and time.monotonic() < until:
                 try:
-                    found = self._about(api, it, which)
+                    found = which(it, None) if whole else self._about(api, it, which)
                 except OSError as error:        # a program that ended meanwhile
                     log.info("a control didn't answer: %s", type(error).__name__)
             answer.put(found)
