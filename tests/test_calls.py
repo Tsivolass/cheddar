@@ -407,7 +407,7 @@ def test_two_friends_calling_each_other_at_once_is_only_busy(two):
         t.start()
     for t in threads:
         t.join(timeout=10)
-    assert len(results) == 2 and any("another call" in r for r in results)
+    assert len(results) == 2 and any("another call" in r or "on a call with" in r for r in results)     # the second depends on who was quicker
 
 
 # -- the sound -------------------------------------------------------------------------------------------------------------------
