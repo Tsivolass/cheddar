@@ -24,7 +24,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - run: ruff check .
-      - run: pytest -q
+      - run: pytest -q -rs
       - run: cheddar --version
       - run: cheddar cameras
       # A real update from one installed version to the next, with pretend releases.
