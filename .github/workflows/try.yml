@@ -1,0 +1,18 @@
+name: try
+on:
+  push:
+    branches: [claude/cheddar-core-build-8wty31]
+    paths: [".github/workflows/try.yml", "tools/try/**"]
+permissions:
+  contents: read
+jobs:
+  brain:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -e .
+      - run: python tools/try/brain.py
+        env: {PYTHONUTF8: "1"}
