@@ -320,6 +320,10 @@ class Writer:
             self.keys.press("ctrl", "a")    # words from an earlier search
             self.keys.write(wanted)
             self.sleep(1.3)
+            self._still(window)
+            if self._in_the_message(window, wanted):
+                self.keys.erase(len(wanted))
+                raise CheddarError(f"{keys.shown(app.jump)} doesn't open the search in {app.name}, so I stopped. You can choose other keys on my Settings page, under Typing.")
             for step in app.pick:
                 self._still(window)
                 self.keys.press(step)
@@ -361,6 +365,16 @@ class Writer:
             return "", False
         # The name of an open chat is at the top, right of the list of chats.
         return "", any(told_apart(words, wanted) for words, box in lines if box[3] < 0.17 and box[0] > 0.25)
+
+    def _in_the_message(self, window, wanted):
+        """Did the name end up where messages are written, because the keys did something else? Enter would send it to somebody."""
+        picture = self.keys.grab(window)
+        try:
+            lines = self.read(picture) if picture is not None else []
+        except CheddarError:
+            return False
+        flat = lambda words: re.sub(r"\W+", "", reading.plain(words))
+        return any(box[1] > 0.85 and box[0] > 0.2 and flat(words) == flat(wanted) for words, box in lines)
 
     def _still(self, window):
         if self.keys.front()[0] != window:

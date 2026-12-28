@@ -123,6 +123,13 @@ def test_it_says_so_if_it_cannot_tell_whose_chat_it_is(typing):
     assert typing.say("message Fame on Viber: hello") == "To Fame: hello. Send it?"
 
 
+def test_a_wrong_shortcut_never_sends_the_name(typing):
+    typing.screen.program, typing.screen.title = "Viber", "Viber"
+    typing.writer.read = lambda picture: [("Fame", (0.02, 0.3, 0.1, 0.33)), ("Fame|", (0.35, 0.93, 0.42, 0.97))]
+    assert typing.say("message Fame on Viber: hello") == "Ctrl+F doesn't open the search in Viber, so I stopped. You can choose other keys on my Settings page, under Typing."
+    assert "enter" not in typing.screen.did and "hello" not in typing.screen.did and typing.screen.text == ""
+
+
 def test_another_window_stops_it(typing):
     real = typing.screen.press
 
