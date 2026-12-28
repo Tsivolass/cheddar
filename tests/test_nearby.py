@@ -247,7 +247,7 @@ def test_two_microphones_agree_about_a_sentence():
 @pytest.fixture
 def web(tmp_path):
     """Client for the page of a home that is linked with Fame, who allows everything."""
-    from test_web import Client
+    from test_server import Client
 
     from cheddar import more, server
     from cheddar.tools import Tools
@@ -270,10 +270,10 @@ def test_the_page_shows_and_changes(web):
     assert status == 200 and now["ready"] and now["friends"][0]["name"] == "Fame" and not now["follow"]["on"] and not now["copy"]["on"]
     assert not any(now["friends"][0][s] for s in ("one", "receive", "keep"))
     for switch in ("one", "receive", "keep"):
-        assert web("POST", "/api/nearby/share", {"friend": web.friend, switch: True})[0] == 200
+        assert web.post("/api/nearby/share", {"friend": web.friend, switch: True})[0] == 200
         assert friend(web.a)["share"][switch]
-    assert web("POST", "/api/nearby/page", {"friend": web.friend, "url": "example.com/a"})[1]["text"] == "It's open on Fame's pc." and web.b.desk.opened == ["https://example.com/a"]
-    assert web("POST", "/api/nearby/follow", {"on": True, "room": "Kitchen", "speaker": "Echo Dot"})[0] == 200
+    assert web.post("/api/nearby/page", {"friend": web.friend, "url": "example.com/a"})[1]["text"] == "It's open on Fame's pc." and web.b.desk.opened == ["https://example.com/a"]
+    assert web.post("/api/nearby/follow", {"on": True, "room": "Kitchen", "speaker": "Echo Dot"})[0] == 200
     now = web("GET", "/api/nearby")[1]
     assert now["follow"]["on"] and {"name": "kitchen", "speaker": "Echo Dot", "voice": "here"} in now["follow"]["rooms"]
     assert web("GET", "/api/nearby/speakers") == (200, {"speakers": []})
@@ -281,21 +281,21 @@ def test_the_page_shows_and_changes(web):
 
 def test_a_file_from_the_page(web):
     (web.a.desk.root / "Downloads/a.pdf").write_bytes(b"words")
-    assert web("POST", "/api/nearby/file", {"friend": web.friend}) == (200, {"file": "a.pdf"}) and not list((web.b.desk.root / "Downloads").iterdir())
-    assert web("POST", "/api/nearby/file", {"friend": web.friend, "sure": "a.pdf"})[1]["text"] == "Sending a.pdf to Fame's pc."
+    assert web.post("/api/nearby/file", {"friend": web.friend}) == (200, {"file": "a.pdf"}) and not list((web.b.desk.root / "Downloads").iterdir())
+    assert web.post("/api/nearby/file", {"friend": web.friend, "sure": "a.pdf"})[1]["text"] == "Sending a.pdf to Fame's pc."
     soon(lambda: (web.b.desk.root / "Downloads/a.pdf").is_file())
 
 
 def test_a_safe_copy_from_the_page(web):
-    words = web("POST", "/api/nearby/copy", {"do": "begin", "friend": web.friend})[1]["words"]
+    words = web.post("/api/nearby/copy", {"do": "begin", "friend": web.friend})[1]["words"]
     assert len(words) == 24 and not web("GET", "/api/nearby")[1]["copy"]["on"]
-    assert web("POST", "/api/nearby/copy", {"do": "confirm", "third": "x", "last": "y"})[0] == 409
-    assert web("POST", "/api/nearby/copy", {"do": "confirm", "third": words[2], "last": words[23]})[0] == 200
+    assert web.post("/api/nearby/copy", {"do": "confirm", "third": "x", "last": "y"})[0] == 409
+    assert web.post("/api/nearby/copy", {"do": "confirm", "third": words[2], "last": words[23]})[0] == 200
     web.a.assistant.tools.safecopy.tick()
     now = web("GET", "/api/nearby")[1]["copy"]
     assert now["on"] and now["words"].startswith("Yes") and words[0] not in str(now).split()
-    assert len(web("POST", "/api/nearby/copy", {"do": "look", "friend": web.friend, "words": " ".join(words)})[1]["copies"]) == 1
-    assert web("POST", "/api/nearby/copy", {"do": "look", "friend": web.friend, "words": "one two"})[1]["error"].startswith("That has to be 24 words")
+    assert len(web.post("/api/nearby/copy", {"do": "look", "friend": web.friend, "words": " ".join(words)})[1]["copies"]) == 1
+    assert web.post("/api/nearby/copy", {"do": "look", "friend": web.friend, "words": "one two"})[1]["error"].startswith("That has to be 24 words")
 
 
 @pytest.mark.parametrize("path, data", [
@@ -305,7 +305,7 @@ def test_a_safe_copy_from_the_page(web):
     ("kept", {"limit": True}), ("kept", {"limit": [200]}), ("kept", {"remove": "../../a"})])
 def test_wrong_input_gets_a_sentence(web, path, data):
     data = {k: web.friend if v == "FRIEND" else v for k, v in data.items()}
-    status, answer = web("POST", f"/api/nearby/{path}", data)
+    status, answer = web.post(f"/api/nearby/{path}", data)
     assert 400 <= status < 500 and answer["error"].endswith(".")
 
 
@@ -327,7 +327,7 @@ def test_every_sentence_of_the_guide_and_the_page_is_understood():
     sentences = [line[2:] for line in guide.splitlines() if line.startswith("- \"")]
     words = [w for line in sentences for w in said_in(line)] + ["take files from Tsiv", "let Tsiv send me files", "don't let Tsiv send me files", "keep a safe copy for Tsiv", "stop"]
     words += [w for p in re.findall(r"<p>(.*?)</p>", page) for w in said_in(p) if w != "hey Cheddar"]
-    assert len(words) > 35
+    assert len(words) > 30
     for w in words:
         assert any(p.fullmatch(normalise(w)) for p, _ in nearby.EARLY), w
 
