@@ -48,7 +48,7 @@ def own(store, tmp_path):
     o = OwnBrain(store, tmp_path / "own", note=lambda line: o.notes.append(line))
     o.notes = []
     o.program.parent.mkdir(parents=True)
-    o.program.write_text(PRETEND.format(python=sys.executable))
+    o.program.write_text(PRETEND.format(python=sys.executable), "utf-8")
     o.program.chmod(0o755)
     o.model.write_bytes(b"model")
     yield o
