@@ -16,7 +16,7 @@ from . import text
 from .camera import encode_jpeg, looks_broken
 from .detect import FURNITURE, WORN_ONCE, confusable, crop, iou, overlap
 from .faces import UNKNOWN, Sightings, blur, who
-from .store import NO_IDEA, GhostModeError, in_view
+from .store import NO_IDEA, GhostModeError, box_of, in_view
 from .visits import Visits
 from .world import APPEAR_SCORE, KEEP_SCORE, Match, Presence, Taught, World, describe_place, within_reach
 
@@ -196,6 +196,8 @@ class Watcher:
 
     slower = staticmethod(lambda: 1.0)      # set by the program: more than 1 while a game is running
 
+    guarded = staticmethod(lambda watcher, now: None)   # set by the program: told when the guard sees somebody come in
+
     room = property(lambda self: self.shared.name)
     lock = property(lambda self: self.shared.lock)
     presence = property(lambda self: self.shared.presence)
@@ -370,6 +372,7 @@ class Watcher:
             message = message.format(room=self.room)
             self.announce("Heads up. " + message)
             self.alert("guard", message)
+            self.guarded(self, now)
 
     def _spot_taught(self, frame, detections):
         """The detector is unsure about things it has no word for, like a passport.
@@ -481,7 +484,7 @@ class Watcher:
             if track.name not in FURNITURE and not self.world.turned:
                 taken = track.reached and (track.missing_since or now) - track.reached <= TAKEN_WITHIN
                 self.store.log(track.object_id, track.name, "gone", track.place, now, self.room,
-                               (track.near or "someone") if taken else "")
+                               (track.near or "someone") if taken else "", self.name, box_of(row), track.missing_since or None)
             return
         if event.kind == "appeared":
             self._name(track, now)
@@ -522,7 +525,8 @@ class Watcher:
         if event.kind == "appeared" and (self.still or now - self._turned_at < NEWS_WINDOW):
             return
         moved = event.kind == "moved" or known is not None and known["source"] == "seen"
-        self.store.log(track.object_id, track.name, "moved" if moved else "appeared", track.place, now, self.room)
+        self.store.log(track.object_id, track.name, "moved" if moved else "appeared", track.place, now, self.room, "", self.name,
+                       box_of(known) if event.kind == "moved" and known is not None else track.box)
 
     def _name(self, track, now=0.0):
         """Give a track the name it was taught under. One particular object can only be in one place,

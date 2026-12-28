@@ -62,6 +62,25 @@ function keyed(parent, items, keyOf, create, update = () => {}) {
   });
 }
 
+/** A photo or a moment of a video, small enough to send: a JPEG as base64. */
+function toJpeg(picture, width, height, most, quality = 0.85) {
+  const scale = Math.min(1, most / Math.max(width, height));
+  const sheet = el("canvas", { width: Math.round(width * scale), height: Math.round(height * scale) });
+  sheet.getContext("2d").drawImage(picture, 0, 0, sheet.width, sheet.height);
+  return sheet.toDataURL("image/jpeg", quality).split(",")[1];
+}
+async function photoFrom(file, most) {
+  const address = URL.createObjectURL(file), picture = el("img", { src: address });
+  try {
+    await picture.decode();
+    return toJpeg(picture, picture.naturalWidth, picture.naturalHeight, most);
+  } catch {
+    throw new Error("I can't read that picture.");
+  } finally {
+    URL.revokeObjectURL(address);
+  }
+}
+
 // ---- telling the user something ---------------------------------------------------
 
 let noticeTimer = 0;

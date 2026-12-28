@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -138,18 +139,33 @@ CREATE TABLE IF NOT EXISTS facts (
     at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS scenes (file TEXT PRIMARY KEY, camera TEXT NOT NULL, room TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, program TEXT NOT NULL, project TEXT NOT NULL, start REAL NOT NULL, until REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS activity_until ON activity(until);
+CREATE TABLE IF NOT EXISTS screens (
+    id INTEGER PRIMARY KEY, program TEXT NOT NULL, title TEXT NOT NULL, site TEXT NOT NULL, words TEXT NOT NULL, at REAL NOT NULL, until REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS papers (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL, words TEXT NOT NULL, day TEXT NOT NULL DEFAULT '',
+    until TEXT NOT NULL DEFAULT '', deadline TEXT NOT NULL DEFAULT '', price TEXT NOT NULL DEFAULT '', picture TEXT, at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, project TEXT NOT NULL, words TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS loans (
+    id INTEGER PRIMARY KEY, thing TEXT NOT NULL, who TEXT NOT NULL, mine INTEGER NOT NULL, key TEXT NOT NULL DEFAULT '', at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workouts (id INTEGER PRIMARY KEY, exercise TEXT NOT NULL, reps INTEGER NOT NULL, seconds REAL NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 SCENE_DAYS = 3
-LEARNED = ("outings", "always take", "never take", "done", "habits said", "fridge", "shopping", "entries")    # state that is a memory and not a setting
+LEARNED = ("outings", "always take", "never take", "done", "habits said", "fridge", "shopping", "entries", "sitting", "message names", "papers said", "loans said", "workout goal")    # state that is a memory and not a setting
 
 # Columns added after the first release. (table, column, definition)
 ADDED = [("taught", "picture", "TEXT"), ("taught", "box", "TEXT"), ("taught", "by", "TEXT NOT NULL DEFAULT ''"),
          ("doubts", "asked", "INTEGER NOT NULL DEFAULT 0"),
          ("events", "room", "TEXT NOT NULL DEFAULT ''"), ("events", "who", "TEXT NOT NULL DEFAULT ''"),
-         ("presence", "room", "TEXT NOT NULL DEFAULT ''")]
+         ("presence", "room", "TEXT NOT NULL DEFAULT ''"),
+         ("events", "camera", "TEXT NOT NULL DEFAULT ''"), ("events", "box", "TEXT"), ("events", "since", "REAL")]
 
 NOT_A_THING = ""      # the name under which crops the user said are nothing are filed
 NO_IDEA = "?"     # in doubts: no second guess
@@ -274,6 +290,23 @@ class Store:
                     yield
             finally:
                 self._joined = False
+            if self._to_flush:
+                self._to_flush = False
+                self._flush()
+
+    _to_flush = False
+
+    def rows(self, sql, *args):
+        return self._all(sql, *args)
+
+    def put(self, sql, *args):
+        """Something new to remember. Not in ghost mode."""
+        return self._write(sql, *args)
+
+    def drop(self, sql, *args):
+        """Delete something, also in ghost mode."""
+        with self.lock, self.db if not self._joined else contextlib.nullcontext():
+            return self.db.execute(sql, args).rowcount
 
     # -- small persistent settings ------------------------------------------
 
@@ -461,6 +494,9 @@ class Store:
 
     def _flush(self):
         """Deleted text otherwise lingers in SQLite's write-ahead log."""
+        if self._joined:        # not in the middle of something. `_together` does it at the end
+            self._to_flush = True
+            return
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     @staticmethod
@@ -469,10 +505,11 @@ class Store:
 
     # -- events ----------------------------------------------------------------
 
-    def log(self, object_id, name, kind, place="", at=None, room=None, who=""):
-        """`who` is who was next to a thing when it disappeared, if anyone was."""
-        self._write("INSERT INTO events (object_id, name, kind, place, at, room, who) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    object_id, name, kind, place, at or time.time(), room or self.room, who)
+    def log(self, object_id, name, kind, place="", at=None, room=None, who="", camera="", box=None, since=None):
+        """`who` is who was next to a thing when it disappeared, if anyone was. `box`: where in the picture of `camera` it was until then, or where
+        it turned up. `since`: from when on it wasn't seen there, if that is known better than `at`."""
+        self._write("INSERT INTO events (object_id, name, kind, place, at, room, who, camera, box, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    object_id, name, kind, place, at or time.time(), room or self.room, who, camera, _box(box), since)
 
     def events(self, limit=10, object_id=None, name=None):
         if object_id is not None:
@@ -804,6 +841,7 @@ class Store:
         with self.lock:
             count = self._write("DELETE FROM faces WHERE name = ?", name.lower()).rowcount
             self._write("UPDATE visits SET name = '' WHERE name = ?", name.lower())
+            shutil.rmtree(self.folder / "tape", ignore_errors=True)      # Rewind hides only faces that nobody taught me, so theirs is in there
             self._flush()
             return count
 
@@ -818,6 +856,13 @@ class Store:
             self._write("INSERT INTO pictures (file, name, box, at) VALUES (?, ?, ?, ?)", file, name, _box(box), time.time())
             self._prune()
             return file
+
+    def save_paper(self, jpeg):
+        """The picture of a receipt or a letter. It stays for as long as the row that names it, so add that under the same lock."""
+        with self.lock:
+            if self.ghost:
+                raise GhostModeError
+            return self._keep_picture(jpeg)
 
     def picture(self, file):
         return self._one("SELECT * FROM pictures WHERE file = ?", file)
@@ -852,7 +897,7 @@ class Store:
         """Delete picture files that nothing refers to any more."""
         used = {r[0] for r in self._all("SELECT file FROM pictures UNION SELECT file FROM captures"
                                         " UNION SELECT picture FROM taught UNION SELECT snapshot FROM objects"
-                                        " UNION SELECT picture FROM borrowed UNION SELECT file FROM scenes")}
+                                        " UNION SELECT picture FROM borrowed UNION SELECT file FROM scenes UNION SELECT picture FROM papers")}
         for path in (self.snapshots.glob("*.jpg") if files is None else [self.snapshots / f for f in files]):
             if path.name not in used:
                 _delete(path)
@@ -883,7 +928,8 @@ class Store:
         with self.lock:
             with self.db:
                 for table in ("objects", "events", "presence", "visits", "stash_items", "stashes", "taught", "known",
-                              "pictures", "captures", "faces", "doubts", "borrowed", "facts", "scenes"):
+                              "pictures", "captures", "faces", "doubts", "borrowed", "facts", "scenes",
+                              "activity", "screens", "papers", "notes", "loans", "workouts"):
                     self.db.execute(f"DELETE FROM {table}")
             self.set_state("apart", [])
             for key in LEARNED:
@@ -891,6 +937,7 @@ class Store:
             self.db.commit()
             for path in self.snapshots.glob("*.jpg"):
                 _delete(path)
+            shutil.rmtree(self.folder / "tape", ignore_errors=True)     # Rewind
             self.db.execute("VACUUM")
             self._flush()
 

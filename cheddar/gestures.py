@@ -150,7 +150,7 @@ class Gestures:
             return {}
         if a.routines and a.routines.ringing:
             return {"palm": "stop", "up": "stop"}
-        if a.pending and a.pending[1] > now and a.pending[0] in ("do", "buy", "habit"):
+        if a.pending and a.pending[1] > now and a.pending[0] in ("do", "buy", "habit", "ask"):
             return {"up": "yes", "down": "no"}
         hands = a.hands
         if hands and hands.playing_since and now - hands.playing_since < LISTEN:

@@ -41,10 +41,29 @@ HANG_UP = re.compile(r"(?:hang(?:ed)? up|hangup|end|end call|stop|finish|leave|c
 MUTE = re.compile(r"(?:mute|turn off)(?: (?:me|my mic(?:rophone)?|the mic(?:rophone)?|it))?|(?:turn|switch) (?:my |the )?mic(?:rophone)? off")
 UNMUTE = re.compile(r"(?:unmute|un mute)(?: (?:me|my mic(?:rophone)?|the mic(?:rophone)?))?|(?:turn|switch) (?:on (?:my |the )?mic(?:rophone)?|(?:my |the )?mic(?:rophone)? on)")
 CAMERA = re.compile(r"(?:turn|switch) (?:(?P<a>on|off) (?:my |the )?(?:camera|video)|(?:my |the )?(?:camera|video) (?P<b>on|off))|(?P<c>start|stop|show|hide) (?:my |the |me |sending )?(?:camera|video)")
+FREEZE = re.compile(r"freeze(?: (?:the|that|this|it|his|her|their)?(?: ?(?:picture|video|camera|screen))?)?(?P<mine> ?(?:my|mine)(?: (?:picture|camera|desk|side|video))?)?|(?:let me|i want to|can i|let's) draw(?: on (?:it|that|this|the picture))?|open the (?:board|workbench)")
+WIPE = re.compile(r"(?:wipe|clear|erase)(?: (?:it|that|the (?:picture|board|drawing|lines)))?")
+THAW = re.compile(r"(?:unfreeze|un freeze|thaw)(?: it| the picture)?|(?:back to|go) (?:the )?live(?: picture)?|close the (?:board|workbench)")
 LOUDER = re.compile(r"(?:turn (?:it|them|him|her|\w+) |volume )?(?P<way>up|down)|(?P<word>louder|quieter|softer)")
 
 # What Greek answers sound like to somebody who expects English is hopeless, so these are taken as they are.
 GREEK = {"answer": ("απαντησε", "απαντα", "ναι", "σηκωσε το", "δεξου", "δεξου το"), "decline": ("απορριψη", "απορριψε", "οχι", "κλεισε το", "κλεισε", "αγνοησε το", "αγνοησε")}
+
+
+class Board:
+    """A picture that stands still during a call, for both to draw on."""
+
+    STROKES, POINTS = 400, 60
+
+    def __init__(self, number, mine):
+        self.id, self.mine, self.jpeg, self.strokes, self.wiped = number, mine, None, [], 0     # `mine`: my camera took it
+
+
+def clean_stroke(points):
+    """[[x, y]] as fractions of the picture, or None."""
+    good = isinstance(points, list) and 1 <= len(points) <= Board.POINTS and all(
+        isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and -0.01 <= v <= 1.01 for v in p) for p in points)
+    return [[round(min(1.0, max(0.0, float(v))), 4) for v in p] for p in points] if good else None
 
 
 class Speaker:
@@ -94,6 +113,7 @@ class Call:
         self.playing = 0.0                      # how loud the friend was just now
         self.out, self.some = deque(maxlen=40), threading.Condition()       # sound on its way out, newest last
         self.picture, self.number, self.picture_at = None, 0, 0.0           # what the friend's camera sees
+        self.board, self.can_draw = None, False     # a picture that both draw on, and whether their Cheddar knows how
 
     @property
     def name(self):
@@ -289,6 +309,7 @@ class Calls:
             raise CheddarError("My microphone is gone, so I can't take the call.")
         call.speaker = self.make_speaker()
         call.answered, call.state = time.time(), "talking"
+        self._event(call, "board")
         from .voice import Resampler
         call.to_speaker, call.from_speaker = Resampler(RATE, call.speaker.rate), Resampler(call.speaker.rate)
         voice.on_call(self.heard, lambda samples, rate: call.speaker.playing.mix(Resampler(rate, call.speaker.rate)(samples)))
@@ -337,14 +358,14 @@ class Calls:
     def _still_allowed(self, call):
         return any(f["id"] == call.friend["id"] and f["share"]["calls"] for f in self.link.friends())
 
-    def _event(self, call, event):
+    def _event(self, call, event, **more):
         call.leaving = call.leaving or event in ("end", "decline")
         with call.some:
             if call.wire is None:
                 call.unsent.append(event)
                 return
         try:
-            call.wire.send(b"E", json.dumps({"event": event}).encode())
+            call.wire.send(b"E", json.dumps({"event": event, **more}, separators=(",", ":")).encode())
         except OSError:
             pass
 
@@ -358,6 +379,8 @@ class Calls:
                     call.speaker.playing.add(call.to_speaker(sound))
                 elif kind == b"E":
                     self._happened(call, data)
+                elif kind == b"B" and call.state == "talking":
+                    self._still(call, data)
         except OSError:
             self._lost(call)
         except Exception:
@@ -366,9 +389,16 @@ class Calls:
 
     def _happened(self, call, data):
         try:
-            event = json.loads(data).get("event")
+            given = json.loads(data)
+            event = given.get("event")
         except (ValueError, AttributeError, RecursionError):
             return
+        if event == "board":
+            call.can_draw = True        # an older Cheddar would hang up if it got a picture to draw on
+        elif event == "freeze" and call.state == "talking" and call.camera:
+            self._freeze_mine(call)
+        elif event in ("still", "stroke", "wipe", "thaw") and call.state == "talking":
+            self._board_event(call, event, given)
         if event == "end":
             words = "" if call.state == "talking" else f"{call.name} isn't answering." if call.outgoing else ""
             self._over(call, words)
@@ -426,7 +456,7 @@ class Calls:
         except OSError:
             pass
 
-    def view(self, call):
+    def view(self, call, wide=WIDE, quality=60):
         """What my camera sees just now, as a JPEG, or None."""
         if self.ghost() or not self.house or not self.house.watchers:
             return None
@@ -435,8 +465,8 @@ class Calls:
         frame = call.watcher.current()
         if frame is None:
             return None
-        scale = WIDE / frame.shape[1]
-        return encode_jpeg(cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame, 60)
+        scale = wide / frame.shape[1]
+        return encode_jpeg(cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame, quality)
 
     def next_camera(self):
         call = self.call
@@ -445,6 +475,100 @@ class Calls:
             call.watcher = self.house.watchers[(at + 1) % len(self.house.watchers)]
             return call.watcher.name
         return ""
+
+    # -- the workbench: a picture that stands still, with drawings from both sides ----------------------------------------------
+
+    def _talking(self):
+        call = self.call
+        if not call or call.state != "talking":
+            raise CheddarError("There is no call.")
+        if not call.can_draw:
+            raise CheddarError(f"{call.name}'s Cheddar is too old for that. It has to be updated first.")
+        return call
+
+    def freeze(self, mine):
+        """Let the picture of my camera, or of theirs, stand still on both sides."""
+        call = self._talking()
+        if mine:
+            if not call.camera:
+                raise CheddarError("Your camera is off.")
+            if not self._freeze_mine(call):
+                raise CheddarError("My camera has no picture just now.")
+        else:
+            if not call.picture:
+                raise CheddarError(f"I don't see anything from {call.name} to freeze.")
+            self._event(call, "freeze")
+        return "Now you can both draw on it."
+
+    def _freeze_mine(self, call):
+        jpeg = self.view(call, 1280, 82)
+        if jpeg is None or not call.can_draw:
+            return False
+        board = Board(secrets.token_hex(4), True)
+        board.jpeg = jpeg
+        call.board = board
+        try:
+            call.wire.send(b"B", board.id.encode() + jpeg)
+        except OSError:
+            pass
+        return True
+
+    def _still(self, call, data):
+        if data[8:11] == b"\xff\xd8\xff" and re.fullmatch(rb"[0-9a-f]{8}", data[:8]):
+            board = Board(data[:8].decode(), False)
+            board.jpeg = data[8:]
+            call.board = board
+
+    def _board_event(self, call, event, given):
+        board = call.board
+        if not board or given.get("id") != board.id:
+            return
+        if event == "stroke":
+            points = clean_stroke(given.get("points"))
+            if points and len(board.strokes) < Board.STROKES:
+                board.strokes.append({"mine": False, "points": points})
+        elif event == "wipe":
+            board.strokes, board.wiped = [], board.wiped + 1
+        elif event == "thaw":
+            call.board = None
+
+    def draw(self, number, points):
+        """Add a line to the picture, here and there."""
+        call, points = self._talking(), clean_stroke(points)
+        board = call.board
+        if points is None or not board or board.id != number or len(board.strokes) >= Board.STROKES:
+            raise CheddarError("That picture isn't there any more." if points else "That isn't a line.")
+        board.strokes.append({"mine": True, "points": points})
+        self._event(call, "stroke", id=board.id, points=points)
+
+    def wipe(self):
+        call = self._talking()
+        if call.board:
+            call.board.strokes, call.board.wiped = [], call.board.wiped + 1
+            self._event(call, "wipe", id=call.board.id)
+        return "Wiped."
+
+    def thaw(self):
+        call = self._talking()
+        if call.board:
+            self._event(call, "thaw", id=call.board.id)
+            call.board = None
+        return "Back to the live picture."
+
+    def board(self, after=0, wiped=-1):
+        """For the page: what is new since it last asked."""
+        call = self.call
+        b = call.board if call else None
+        if not b or not b.jpeg:
+            return None
+        strokes = list(b.strokes)
+        after = after if wiped == b.wiped and after <= len(strokes) else 0
+        return {"id": b.id, "mine": b.mine, "wiped": b.wiped, "from": after, "strokes": strokes[after:]}
+
+    def still(self, number):
+        """The picture that stands still, for the page."""
+        b = self.call.board if self.call else None
+        return b.jpeg if b and b.id == number else None
 
     # -- the end ------------------------------------------------------------------------------------------------
 
@@ -514,6 +638,13 @@ class Calls:
             return self.film(next(g for g in found.groups() if g) in ("on", "start", "show"))
         if re.fullmatch(r"(?:switch|change|next|other|use the other) camera", t):
             return f"Now the {self.next_camera()} camera."
+        found = FREEZE.fullmatch(t)
+        if found:
+            return self.freeze(mine=bool(found["mine"]) or not call.picture)
+        if WIPE.fullmatch(t):
+            return self.wipe()
+        if THAW.fullmatch(t):
+            return self.thaw()
         found = LOUDER.fullmatch(t)
         if found:
             up = (found["way"] or found["word"]) in ("up", "louder")
@@ -539,7 +670,7 @@ class Calls:
         if not call:
             return None
         return {"name": call.name, "state": call.state, "video": call.asked_for_video, "camera": call.camera, "muted": call.muted,
-                "sees": bool(call.picture) and time.time() - call.picture_at < 5, "cameras": len(self.house.watchers) if self.house else 0,
+                "board": bool(call.board and call.board.jpeg), "draws": call.can_draw, "sees": bool(call.picture) and time.time() - call.picture_at < 5, "cameras": len(self.house.watchers) if self.house else 0,
                 "seconds": int(time.time() - call.answered) if call.answered else 0}
 
     def next_picture(self, after):

@@ -269,11 +269,16 @@ def run(args):
         assistant.hands, assistant.announce = Hands(store), say
         assistant.routines = Routines(assistant, Weather(store), say)
         assistant.agenda = Agenda(store, say, quiet=assistant.routines.quiet)
+        from . import more
+        extra = more.add(assistant, say, note=say)[:4]      # not what needs a microphone, or would look at a screen full of tests
         assistant.routines.start()
         assistant.agenda.start()
+        for part in extra:
+            part.start()
         try:
             return type_loop(assistant.handle)
         finally:
+            more.stop(extra)
             assistant.agenda.stop()
             assistant.routines.stop()
             store.close()
@@ -369,6 +374,8 @@ def run(args):
     from .asking import SecondLook
     second_look = SecondLook(store, house, brain, lambda line: app.note(f"cheddar: {line}"))
     app = App(assistant, args.host, args.port, args.quiet, done.set, also=args.address, remember=remember, alerts=alerts)
+    from . import more
+    extra = more.add(assistant, announce, alerts, lambda: app.local_voice, app.show, lambda line: app.note(f"cheddar: {line}"))
     from .update import AGAIN, Updates, say_up, told
     updates = assistant.updates = app.updates = Updates(folder, lambda: (again.set(), done.set()), assistant.routines.busy)
     try:
@@ -393,6 +400,8 @@ def run(args):
     if assistant.scenes:
         assistant.scenes.start()
     second_look.start()
+    for part in extra:
+        part.start()
 
     app.listen_with = listen_with = microphone_chooser(app, assistant, speakers, args.quiet, done.set)
 
@@ -426,6 +435,7 @@ def run(args):
     finally:
         updates.stop()
         second_look.stop()
+        more.stop(extra)
         assistant.routines.stop()
         assistant.agenda.stop()
         assistant.gaming.stop()

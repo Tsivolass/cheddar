@@ -104,6 +104,10 @@ Then:
 * During the call: "hey Cheddar, mute me", "unmute me", "camera off", "louder", "hang up". Anything else waits until after the call.
 * "Hey Cheddar, tell Fame dinner is ready" is said out loud at Fame's. No call needed.
 
+* On a video call, press **Freeze their picture** or say "freeze the picture". Both of you see the same still picture and can draw on it with a finger or the
+  mouse. "Wipe it" clears the lines, "unfreeze" goes back. Point a camera at your desk and it works as a shared workbench. You both need 3.1.4.
+* "I lent Fame my drill" is written down at both homes, if the same switch is on.
+
 You talk through the computer where Cheddar runs, with its microphone, speaker and camera, also when you press the button on a phone. In quiet
 hours it doesn't ring unless somebody was in view in the last ten minutes; the call is noted instead. If you hear yourself, turn the speakers down a little
 at the *other* end, or use headphones there.

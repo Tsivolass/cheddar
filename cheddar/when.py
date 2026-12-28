@@ -161,3 +161,81 @@ def split(t, now=None):
             if when:
                 out.append((when, found["rest"].strip(" ,")))
     return out
+
+
+# -- the past: "on tuesday", "yesterday at 3", "last week" ---------------------------------------------------------------------
+
+_DAYPART = {"morning": (5, 12), "afternoon": (12, 18), "evening": (17, 24), "night": (20, 29)}
+PAST = (rf"(?:(?:earlier |later )?today|yesterday(?: (?:morning|afternoon|evening|night))?|last night|this (?:morning|afternoon|evening|week|month)|last (?:week|month)|"
+        rf"(?:on |last |this )?(?:{'|'.join(DAYS)})(?: (?:morning|afternoon|evening|night))?|(?:{N}) (?:days?|weeks?) ago|(?:in )?the last (?:(?:{N}) )?(?:hours?|days?|weeks?)|"
+        r"the day before yesterday|an? (?:hour|week|day) ago)")
+
+
+def past(words, now=None):
+    """(start, end, how to say it) of a stretch of time that is over or still going on, or None."""
+    now = now or datetime.now()
+    midnight, t = now.replace(hour=0, minute=0, second=0, microsecond=0), words.strip()
+    day = lambda back: midnight - timedelta(days=back)
+    t = re.sub(r"^(?:on|in) ", "", t)
+    part = re.search(r"(?:^| )(morning|afternoon|evening|night)$", t)
+    if t in ("today", "earlier today", "later today"):
+        return midnight, now, "today"
+    if t == "last night":
+        return day(1) + timedelta(hours=20), min(now, midnight + timedelta(hours=5)), t
+    if t == "the day before yesterday":
+        return day(2), day(1), t
+    if t.startswith("yesterday"):
+        start, said = day(1), t
+    elif t == "this week":
+        return day(now.weekday()), now, t
+    elif t == "last week":
+        return day(now.weekday() + 7), day(now.weekday()), t
+    elif t == "this month":
+        return midnight.replace(day=1), now, t
+    elif t == "last month":
+        end = midnight.replace(day=1)
+        return (end - timedelta(days=1)).replace(day=1), end, t
+    elif found := re.fullmatch(rf"the last (?:({N}) )?(hour|day|week)s?", t):
+        n = count(found[1]) if found[1] else 1
+        return now - timedelta(**{found[2] + "s": n}), now, f"in the last {found[1] + ' ' if found[1] else ''}{found[2]}{'s' if n != 1 else ''}"
+    elif found := re.fullmatch(rf"(an?|{N}) (hour|day|week)s? ago", t):
+        n = 1 if found[1] in ("a", "an") else count(found[1])
+        if found[2] == "hour":
+            return now - timedelta(hours=n, minutes=30), now - timedelta(hours=n) + timedelta(minutes=30), t
+        start, said = day(n * (7 if found[2] == "week" else 1)), t
+        if found[2] == "week":
+            return start - timedelta(days=3), start + timedelta(days=4), t
+    elif found := re.match(rf"(last |this )?({'|'.join(DAYS)})", t):
+        back = (now.weekday() - DAYS.index(found[2])) % 7 or 7      # "on tuesday" said on a tuesday means the last one
+        start, said = day(back), f"on {found[2].capitalize()}" + (f" {part[1]}" if part else "")
+    elif part and t.startswith("this "):
+        start, said = midnight, t
+    else:
+        return None
+    if part:
+        first, last = _DAYPART[part[1]]
+        return start + timedelta(hours=first), min(now, start + timedelta(hours=last)), said
+    return start, min(now, start + timedelta(days=1)), said
+
+
+def past_moment(words, now=None):
+    """A datetime for "3 pm", "yesterday at half past two", "10 minutes ago", or None."""
+    now, t = now or datetime.now(), words.strip()
+    found = re.fullmatch(rf"({N}|an?|half an) (minute|hour)s? ago", t)
+    if found:
+        n = 0.5 if found[1] == "half an" else 1 if found[1] in ("a", "an") else count(found[1])
+        return now - timedelta(**{found[2] + "s": n})
+    found = re.fullmatch(rf"(?:({PAST}) )?(?:at |around |about )*(.+?)(?: ({PAST}))?", t)
+    if not found:
+        return None
+    day_words = found[1] or found[3]
+    span_, moment = past(day_words, now) if day_words else None, clock(found[2])
+    if moment is None:
+        return None
+    hour, minute, certain = moment
+    day = (span_[0] if span_ else now).replace(hour=0, minute=0, second=0, microsecond=0)
+    options = [day + timedelta(hours=h, minutes=minute) for h in ([hour] if certain else [hour, hour + 12])]
+    inside = [o for o in options if o <= now and (not span_ or span_[0] <= o <= span_[1])] or [o for o in options if o <= now]
+    if inside:
+        return inside[-1]
+    return None if day_words else options[-1] - timedelta(days=1)

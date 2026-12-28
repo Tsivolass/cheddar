@@ -251,6 +251,14 @@ class Computer:
         except OSError as error:
             raise CheddarError(f"I couldn't open the browser ({error.strerror}).") from None
 
+    def ask_claude(self, words, app):
+        """Open a new chat with this filled in, in the Claude app or on its site. Nothing is sent."""
+        from urllib.parse import quote
+        try:
+            self._hand_over(("claude://claude.ai/new" if app else "https://claude.ai/new") + ("?q=" + quote(words, safe="") if words else ""))
+        except OSError as error:
+            raise CheddarError(f"I couldn't open Claude ({error.strerror}).") from None
+
     def show(self, path):
         """Open a folder, or a file that `find_file` found."""
         try:

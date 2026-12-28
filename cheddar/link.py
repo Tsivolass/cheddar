@@ -301,7 +301,7 @@ class Wire:
     """A connection that stays open for a call. Every message is signed with a key made for this connection, and numbered, so that
     nothing can be changed, repeated or put in between."""
 
-    MOST = {b"A": 64 << 10, b"V": 400 << 10, b"E": 2 << 10}     # sound, a picture, something that happened
+    MOST = {b"A": 64 << 10, b"V": 400 << 10, b"E": 2 << 10, b"B": 900 << 10}     # sound, a picture, something that happened, a picture to draw on
     SILENCE = 12        # seconds without anything at all before the other side counts as gone
 
     def __init__(self, connection, key, calling):

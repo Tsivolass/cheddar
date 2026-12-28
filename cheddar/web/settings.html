@@ -12,7 +12,7 @@
 <body>
 <header>
   <h1>Cheddar</h1>
-  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/settings" aria-current="page">Settings</a></nav>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/records">Records</a><a href="/settings" aria-current="page">Settings</a></nav>
 </header>
 <div class="page narrow-page">
   <p id="loading" class="hint">Getting your settings</p>
@@ -119,6 +119,42 @@
       <p class="hint under">I use much less of the graphics card and don't talk over the game. Alarms, timers and calls still come through. You can also say "gaming mode". <span id="gaming-now"></span></p>
     </section>
 
+    <section id="typing" class="panel" hidden>
+      <h2>Typing for you</h2>
+      <p>Say "message Fame on Discord: dinner is ready", "ask my Claude how magnets work" or "type hello". I type it, read it back, and only send it after your yes.</p>
+      <p id="typing-cannot" class="note" hidden>I can only type into other programs when I run on Windows.</p>
+      <details><summary>Programs and their keys</summary>
+        <ul id="app-list" class="lines"></ul>
+      </details>
+      <div class="row"><button type="button" id="app-add">Add a program</button></div>
+      <p class="hint">The keys open the program's search for people. If I end up in the wrong place, press that shortcut in the program yourself to see what it does, and correct it here.</p>
+      <h3 class="gap">Other names</h3>
+      <p class="hint">If somebody is saved differently in a program, tell me: "Fame is called Φήμη on Viber".</p>
+      <ul id="alias-list" class="lines"></ul>
+      <div class="row"><button type="button" id="alias-add">Add a name</button></div>
+      <h3 class="gap">Dictation</h3>
+      <div class="row"><label for="dictation">Hold this key and talk</label><select id="dictation"></select></div>
+      <p class="hint">What you say is typed where the cursor is, in English, or also in Greek if that is my language. Say "new line" for a new line. All of it happens on this computer.</p>
+    </section>
+
+    <section id="keeping" class="panel" hidden>
+      <h2>What I keep track of</h2>
+      <p>All of this stays on this computer, deletes itself, and stops in ghost mode. It never goes to a friend.</p>
+      <label class="switch" id="rewind-row"><input type="checkbox" id="keep-rewind"><span>Rewind: the last 24 hours of the cameras</span></label>
+      <p class="hint under">Then you can say "show me when my wallet left the desk". Faces of people I don't know are hidden. It takes up to 4 GB. <a href="/rewind">Open Rewind</a></p>
+      <label class="switch"><input type="checkbox" id="keep-screen"><span>Screen memory: what you had open, for 14 days</span></label>
+      <p class="hint under">Then you can ask "what was that site I had open on Tuesday?". I keep the words, not pictures. I skip private windows, banks, passwords and what you add here. <button type="button" id="screen-forget" class="link">Forget all of it</button></p>
+      <form id="skip-form" class="row under"><label for="skip-name">Also skip</label><input id="skip-name" maxlength="60" required autocomplete="off" placeholder="WhatsApp"><button type="submit">Add</button><span id="skipped" class="row tight"></span></form>
+      <label class="switch"><input type="checkbox" id="keep-week"><span>Honest week: how long you worked, played or were on your phone</span></label>
+      <p class="hint under">Which program was in front and for how long, for five weeks. Switching it off deletes it. <a href="/records#week">See your week</a></p>
+      <label class="switch" id="posture-row"><input type="checkbox" id="keep-posture"><span>Posture and breaks</span></label>
+      <p class="hint under">Sit well in front of a camera, then switch this on. I speak up when you slouch for minutes, or sit for more than an hour. No pictures are kept.</p>
+      <label class="switch"><input type="checkbox" id="keep-done"><span>Notice when downloads and game installs are done</span></label>
+      <p class="hint under">I write it down and tell your phone. For anything else, say "tell me when it's done".</p>
+      <label class="switch"><input type="checkbox" id="keep-unity"><span>Say so when Unity can't compile</span></label>
+      <p class="hint under">You can always ask "what's wrong with the build?".</p>
+    </section>
+
     <section id="calendar" class="panel">
       <h2>Calendar</h2>
       <p>Then I know what your day looks like, and tell you when it's time to leave.</p>
@@ -139,7 +175,7 @@
     <section class="panel">
       <h2>Guard</h2>
       <label class="switch"><input type="checkbox" id="guard"><span>Tell me when someone I don't know comes in</span></label>
-      <p class="hint">I say so out loud and write it down, but keep no pictures of them. Until I know at least one face, I speak up for anyone.</p>
+      <p class="hint">I say so out loud, and send your phone what they did, with a short clip. Their face is hidden in it, and it's deleted after a week. The clips are on the <a href="/rewind">Rewind</a> page. Until I know at least one face, I speak up for anyone.</p>
     </section>
 
     <section id="alerts" class="panel">
@@ -204,5 +240,6 @@
 <p id="notice" role="status" hidden></p>
 <script src="/shared.js"></script>
 <script src="/settings.js"></script>
+<script src="/typing.js"></script>
 </body>
 </html>

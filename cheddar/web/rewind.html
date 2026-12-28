@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rewind - Cheddar</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/records" aria-current="page">Records</a><a href="/settings">Settings</a></nav>
+</header>
+<div class="page narrow-page">
+  <section class="panel">
+    <h2>Rewind</h2>
+    <p id="nothing" class="hint">Looking for pictures</p>
+    <div id="player" hidden>
+      <div id="cameras" class="switcher" role="group" aria-label="Cameras and clips"></div>
+      <div id="tape"><img id="tape-picture" alt="What the camera saw then"></div>
+      <p id="tape-at" role="status"></p>
+      <label for="tape-slider" class="hidden">Moment</label>
+      <input id="tape-slider" type="range" min="0" max="0" value="0" step="1">
+      <div class="row"><button type="button" id="play">Play</button><button type="button" id="back">Back</button><button type="button" id="on">Forward</button></div>
+      <p id="about" class="hint"></p>
+    </div>
+  </section>
+  <section id="moments-panel" class="panel" hidden>
+    <h2>What happened</h2>
+    <ul id="moments" class="lines"></ul>
+  </section>
+  <section id="clips-panel" class="panel" hidden>
+    <h2>While I was on guard</h2>
+    <ul id="clips" class="lines"></ul>
+    <p class="hint">Clips are deleted after a week. Faces of people I don't know are hidden.</p>
+  </section>
+  <div class="row"><button type="button" id="erase" class="danger" hidden>Delete all of it</button></div>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/rewind.js"></script>
+</body>
+</html>

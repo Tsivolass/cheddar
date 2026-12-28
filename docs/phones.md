@@ -63,7 +63,8 @@ pictures**, and do it again: 3 or 4 rounds with three cameras are plenty.
 ## Alerts
 
 On the phone, open **Settings**, **Alerts on your phone**, and press **Send alerts to this device**. You get a message when someone
-Cheddar doesn't know comes in (guard mode has to be on), or when everybody has left and something you want to be reminded about is still there.
+Cheddar doesn't know comes in (guard mode has to be on), or when everybody has left and something you want to be reminded about is still there. With the guard on, the message opens a short clip of what happened. It also says when something you asked
+about is done.
 
 On an iPhone, first press **Share**, **Add to Home Screen**, and open Cheddar from the Home Screen. Apple allows messages only there.
 

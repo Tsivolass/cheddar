@@ -170,7 +170,7 @@ $("autostart").onchange = async () => {
 
 // ---- alerts ------------------------------------------------------------------------------
 
-const ALERTS = [["guard", "Someone I don't know comes in"], ["left", "You left without a thing you want to be reminded of"], ["rules", "What your own rules and reminders send"]];
+const ALERTS = [["guard", "Someone I don't know comes in"], ["left", "You left without a thing you want to be reminded of"], ["rules", "What your own rules and reminders send"], ["done", "A download, a render or a build is done"]];
 const bytes = (words) => Uint8Array.from(atob(words.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const letters = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const iphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;

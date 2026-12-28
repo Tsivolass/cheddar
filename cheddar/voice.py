@@ -150,6 +150,10 @@ class Ears:
         again = self._hear(samples[max(0, int((starts[skip] - 0.2 - 0.12) * RATE)):], hint="").text.strip()
         return f"Hey Cheddar, {again if greek.is_greek(again) or greek.command(again) else rest}"
 
+    def dictated(self, samples):
+        """What was said, when all of it is meant to be written down."""
+        return self._hear(samples, hint="").text.strip()
+
     def voiceprint(self, samples):
         """A unit vector for the speaker, or None if there was too little speech."""
         if len(samples) < MIN_VOICE_SECONDS * RATE:
@@ -449,6 +453,7 @@ class LocalVoice(threading.Thread):
         self.stopping = threading.Event()
         self.call = self.aside = None       # while on a call: what takes the friend's voice out of the sound and sends it on, and what plays mine
         self.heard = queue.Queue(maxsize=750)
+        self.tap = None                     # while somebody dictates: gets the sound instead of me
 
     @property
     def level(self):
@@ -523,7 +528,10 @@ class LocalVoice(threading.Thread):
                         self.log("(The microphone stopped. Restart me when it's plugged in again.)")
                         return
                     continue
-                passes = self.call
+                passes, tap = self.call, self.tap
+                if tap and not passes:
+                    tap(block)
+                    continue
                 try:
                     block = passes(block) if passes else block
                     self.heard.put_nowait(block)

@@ -124,6 +124,13 @@ It can open programs and websites, play YouTube and Spotify, work an LG TV, ligh
 your own. Programs, websites and YouTube work at once; the rest is connected on the **Control** page.
 [Everything you can say, and how to connect things](docs/control.md).
 
+### At your computer and around the room
+
+On Windows it types messages into Discord, Viber, your Claude and 20 other programs, or any you add, and sends them after your yes. Hold a key to
+dictate in any window. It keeps receipts and warranties, who has your drill, notes for each project, and the last 24 hours of your cameras. It lists what's in a drawer you
+film, tells you when a render is done, tidies a folder and can put it all back, and counts your push-ups.
+[Everything about that](docs/computer.md).
+
 ## Teaching it your things
 
 Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a lighter may be called a bottle. You fix that by showing it.
@@ -255,6 +262,11 @@ scan the code. The phone can then show the page, be a camera, listen, and get al
 * What you told it about yourself goes along with general questions to Claude, and so do your next two weeks from the calendar and the shopping
   list. Never to a friend's Cheddar. **Memory**, **About you** shows it and forgets it.
 * A photo of the fridge goes to Claude and is not kept.
+* Rewind, screen memory, the week and the posture reminder are off until you switch them on, stay on this computer and stop in ghost mode. Rewind is
+  deleted after 24 hours, screen memory after 14 days, the week after five weeks. None of it is ever sent to Claude, except the pictures of a guarded visit below.
+* With a key, Claude gets the photo of a paper you show, a few pictures of a drawer you scan, up to 10 times a day a few pictures of a visit while the guard is on, and
+  the names of the files in a folder if you ask for a special way of tidying.
+* What you dictate, and what you have typed into other programs, is not kept.
 * A call goes from one Cheddar to the other through Tailscale, which encrypts it. It is never recorded, and nobody sees or hears anything before
   somebody answers. Your camera is only shown in a video call, or when you say "camera on".
 * Your calendar's address is a secret, so backups leave it out, like the key for Claude.
@@ -306,6 +318,10 @@ There was no hardware where this was built. It was tested with photos, generated
 browser with a pretend camera and microphone. The automatic tests also run on Windows and macOS; on Windows the installed program and its
 models are tried too. **Not** tested:
 
+* typing into the real programs: it was tried on Windows in a window of its own. The keys for Discord, Slack, Teams, Telegram, Signal and ChatGPT come from their makers'
+  pages, the others from guides, so some may need correcting in Settings
+* dictation with a real key and microphone, real receipts, a real Unity project, a real render
+* counting exercises on people in a real room. It was tried on a few published videos
 * a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
 * faces of people who move about in a real room: the face numbers come from published photos
 * Tailscale, or two real homes: the link, calls and the training were tested between two copies on one computer. For calls, a pretend sound card
@@ -358,6 +374,10 @@ passed there on Linux and Windows, GitHub builds the installer and publishes it,
 | `link.py`, `friends.py`, `training.py` | Talking to a friend's Cheddar, what it is told, and learning from it |
 | `calls.py`, `sound.py` | Calls and spoken messages between friends, and taking the echo out |
 | `daily.py`, `changes.py`, `habits.py`, `agenda.py`, `everyday.py` | What changed, leaving, habits, about you, calendar, kitchen, and their part of the pages |
+| `messages.py`, `keys.py`, `dictation.py` | Typing into other programs, the keyboard, dictation |
+| `atdesk.py`, `desk.py`, `screens.py`, `unity.py`, `waiting.py`, `jobs.py` | What is said at the computer; the week and notes, screen memory, Unity, "it's done", tidying |
+| `athome.py`, `papers.py`, `reading.py`, `lending.py`, `scan.py`, `rewind.py`, `body.py` | What is said around the room; papers, reading text, lending, scanning, Rewind, exercise and posture |
+| `more.py`, `records.py` | Putting those together, and their part of the pages |
 | `gestures.py`, `gaming.py`, `greek.py` | Hand signs, gaming mode, Greek |
 | `phones.py`, `alerts.py` | The page's private address for phones, and messages to them |
 | `update.py`, `keeper.py` | New versions: finding, installing, going back. The keeper is the process that starts Cheddar again |
@@ -371,4 +391,5 @@ After changing the detector's words, run `tools/make_words.py`. `CHEDDAR_BUILD_S
 
 Cheddar is Apache-2.0. The models it downloads have their own: D-FINE is Apache-2.0 in its original repository (the converted copy
 doesn't state one), SigLIP 2 Apache-2.0, Parakeet Ultra by Moondream (hears English), made from NVIDIA's Parakeet TDT 0.6b v3, both CC BY 4.0, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0,
-YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0, MediaPipe's palm and hand models Apache-2.0.
+YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0, MediaPipe's palm and hand models Apache-2.0,
+PP-OCRv5 (reads text) Apache-2.0, RTMPose (finds joints) Apache-2.0.

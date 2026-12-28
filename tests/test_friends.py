@@ -141,7 +141,7 @@ def computers(homes):
         home.told = []
         home.friends.hands = home.assistant.hands = Hands(home.store, FakeComputer(), home.friends, sleep=lambda s: None)
         home.friends.hands.rename_here(name)
-        home.friends.tell = home.told.append
+        home.friends.tell = lambda words, quiet=False, told=home.told: told.append(words)
     return homes
 
 
@@ -221,3 +221,22 @@ def test_by_voice(computers):
     while not fame.friends.hands.computer.done and time.monotonic() < until:
         time.sleep(0.01)
     assert [d[0] for d in fame.friends.hands.computer.done] == ["start"] and tsiv.friends.hands.computer.done == []
+
+
+def test_a_loan_is_remembered_in_both_homes(computers):
+    from cheddar.lending import Lending
+    for home in computers:
+        home.lending = home.friends.lending = Lending(home.store, home.friends)
+        home.friends.link.set_sharing(home.friends.link.friends()[0]["name"], calls=True)
+    tsiv, fame = computers
+
+    def soon(check):
+        until = time.time() + 5
+        while not check() and time.time() < until:
+            time.sleep(0.02)
+        assert check()
+    assert tsiv.lending.lent("drill", "Fame") == "Okay, Fame has your drill."
+    soon(lambda: fame.told == ["Tsiv lent you their drill."])
+    assert fame.lending.in_words() == "You have Tsiv's drill."
+    fame.lending.back("drill")
+    soon(lambda: not tsiv.lending.rows())
