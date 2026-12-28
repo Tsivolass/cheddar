@@ -94,6 +94,51 @@
     <!-- end of noticing -->
 
     <!-- belongings -->
+    <section id="owned" class="panel" hidden>
+      <h2>Do I have this already?</h2>
+      <p>In a shop, or with a screw or cable in your hand: take a photo of one thing. I look for the same at home, and tell you what it's called. With a camera, hold it up and ask "what part is this?" or "do I have another one of these?".</p>
+      <div class="row"><button type="button" id="owned-go">Take a photo</button><input id="owned-photo" type="file" accept="image/*" hidden></div>
+      <p id="owned-answer" class="big-answer" role="status"></p>
+      <button type="button" id="owned-picture" class="kept" hidden><img alt="The one you have"></button>
+      <p id="owned-what" hidden></p>
+      <div class="row" id="owned-more" hidden><button type="button" id="owned-shops">Where can I buy it?</button></div>
+      <p id="owned-shops-said" role="status"></p>
+      <p class="hint">With a Claude key, the photo goes to Claude to name what's in it, once, with faces hidden. I don't keep it. Leave bank cards out of it.</p>
+    </section>
+
+    <section id="fit" class="panel" hidden>
+      <h2>Will it fit?</h2>
+      <p>Lay a card flat next to the thing, or against the wall next to the gap, and take a photo. I know how big a card is, so I can measure what's next to it. Then ask "will the desk fit next to the fridge?".</p>
+      <p class="hint">Use the back of a bank card, or a loyalty card of the same size. I cover the card before I keep the photo, and nothing goes to Claude.</p>
+      <div class="row"><button type="button" id="fit-go">Take a photo with a card</button><input id="fit-photo" type="file" accept="image/*" hidden></div>
+      <p id="fit-help" class="hint" role="status"></p>
+      <div id="fit-work" hidden>
+        <div id="fit-frame"><canvas id="fit-picture" role="img" aria-label="Your photo with the lines you measure"></canvas><canvas id="fit-near" width="120" height="120" aria-hidden="true" hidden></canvas></div>
+        <p id="fit-length" class="big-answer" role="status"></p>
+        <p class="hint">Only what lies as flat as the card, and just as far away, is measured right. A thing that stands up in front of the card looks bigger than it is.</p>
+        <div class="row"><button type="button" id="fit-line">Add a second line</button><label for="fit-one" id="fit-one-label">This is the</label><select id="fit-one"><option value="width">width</option><option value="height">height</option><option value="depth">depth</option></select><label for="fit-two" id="fit-two-label" hidden>and line 2 the</label><select id="fit-two" hidden><option value="height">height</option><option value="width">width</option><option value="depth">depth</option></select></div>
+        <form id="fit-save" class="row"><label for="fit-name">What is it?</label><input id="fit-name" maxlength="60" autocomplete="off" placeholder="gap next to the fridge" required><button type="submit">Save</button><button type="button" id="fit-drop">Cancel</button></form>
+      </div>
+      <h3>Sizes I know</h3>
+      <form id="fit-check" class="row" hidden><label for="fit-thing">Will the</label><select id="fit-thing"></select><label for="fit-space">fit in the</label><select id="fit-space"></select><button type="submit">Check</button></form>
+      <p id="fit-answer" class="big-answer" role="status"></p>
+      <ul id="fit-list" class="lines"></ul>
+      <details><summary>Type a size</summary>
+        <form id="fit-type"><div class="row"><label for="fit-typed">What is it?</label><input id="fit-typed" maxlength="60" autocomplete="off" placeholder="desk" required></div>
+        <div class="row sizes"><label for="fit-width">Width</label><input id="fit-width" inputmode="decimal" autocomplete="off"><label for="fit-height">Height</label><input id="fit-height" inputmode="decimal" autocomplete="off"><label for="fit-depth">Depth</label><input id="fit-depth" inputmode="decimal" autocomplete="off"><span>cm</span><button type="submit">Save</button></div></form>
+      </details>
+    </section>
+
+    <section id="insurance" class="panel" hidden>
+      <h2>Insurance list</h2>
+      <p>A PDF of what you own, by room, with a picture of each thing, when I first saw it, and what it cost if I know that from a receipt or you type it here. You can also say "make my insurance list".</p>
+      <div class="row"><button type="button" id="insurance-go">Make the PDF</button><a id="insurance-open" class="button" href="/insurance.pdf" target="_blank" hidden>Open it</a></div>
+      <p id="insurance-said" class="hint" role="status"></p>
+      <details><summary id="insurance-count">Choose what goes in</summary>
+        <p class="hint">Private things, guesses and what you borrowed are left out until you choose them.</p>
+        <div id="insurance-rooms"></div>
+      </details>
+    </section>
     <!-- end of belongings -->
 
     <!-- showing -->
