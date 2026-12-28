@@ -335,8 +335,8 @@ pytest          # add the real models with: cheddar download
 ruff check .
 ```
 
-To publish a version, change `__version__` in `cheddar/__init__.py`, describe it in `NEWS.md`, and get it onto `main`. When all tests have
-passed there, GitHub builds the installer and publishes it, and every Cheddar finds it.
+To publish a version, change `__version__` in `cheddar/__init__.py`, describe it in `NEWS.md`, and get it onto `main`. When the tests have
+passed there on Linux and Windows, GitHub builds the installer and publishes it, and every Cheddar finds it. The tests on a Mac run too, but don't hold it up.
 
 | File | Job |
 |---|---|
