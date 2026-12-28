@@ -177,16 +177,21 @@ def _guide(self, voice, wish=None, hands=None):
 PATIENCE = 6        # seconds to wait for the steps before saying that they take a moment
 
 
+def _waiting_for_an_answer(self):
+    """Then another question would get the "yes" that belongs to the first."""
+    return bool(self.pending and time.time() < self.pending[1])
+
+
 def _may_i_look(self):
     """Asked once, when there is a camera."""
     guide = self.tools.guide
-    if guide.looking is not None or not self._can_look():
+    if guide.looking is not None or not self._can_look() or _waiting_for_an_answer(self):
         return ""
 
     def choose(yes):
         self.store.set_state("guide looks", yes)
         return "Okay. Say next when you're ready."
-    return " " + ask(self, "Shall I look along through the camera?", lambda: choose(True), lambda: choose(False), seconds=120).text
+    return " " + ask(self, "Shall I look along, and send Claude a picture when a step looks done?", lambda: choose(True), lambda: choose(False), seconds=120).text
 
 
 def _guiding(self):
@@ -452,8 +457,9 @@ def add(a, kit):
     routines = a.routines
 
     def question(words, yes, no):
-        ask(a, words, yes, no)
-        kit.announce(words)
+        if not _waiting_for_an_answer(a):
+            ask(a, words, yes, no)
+            kit.announce(words)
 
     def busy():
         return bool(a.calls and a.calls.call or kit.playing() or routines and routines.ringing)
@@ -465,8 +471,8 @@ def add(a, kit):
                                 away=lambda: bool(kit.playing() or routines and routines.home is False))
     parts = [a.tools.lookout, a.tools.guide, a.tools.medicine]
     if a.house and a.hands:
-        a.tools.dozing = Dozing(a.store, a.house, a.hands, lambda words: _softly(kit, a.in_my_language(words)), kit.note, busy,
-                                lambda: routines.last_asked if routines else 0.0)
+        a.tools.dozing = Dozing(a.store, a.house, a.hands, lambda words: _softly(kit, a.in_my_language(words)),
+                                lambda words: kit.note(f"cheddar: {a.in_my_language(words)}"), busy, lambda: routines.last_asked if routines else 0.0)
         parts.append(a.tools.dozing)
     return parts
 

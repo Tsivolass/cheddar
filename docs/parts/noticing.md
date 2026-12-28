@@ -45,7 +45,7 @@ This is off until you switch it on, and all of it stays on your computer.
 - "I'm awake": you can also just move
 - "turn it back on": undoes it
 
-You have to lie down, or your head has to sink, and you have to be still for 12 minutes, in the evening or at night, or while something plays or the TV is on. Then Cheddar asks quietly, once, "Are you awake?". If you don't move or answer for a minute, it stops the music and turns off the TV and the lights in that room. It never turns off a computer, and does nothing while somebody else in the room is awake, or during a game or a call.
+You have to lie down, or your head has to sink, and you have to be still for 12 minutes, in the evening or at night, or while something plays or the TV is on. Then Cheddar asks quietly, once, "Are you awake?". If you don't move or answer for a minute, it stops the music and turns off the TV and the lights in that room. It never turns off a computer, and does nothing while somebody else in the room is awake, or during a game or a call. If somebody is in another room with a camera, it only turns off the lights in yours.
 
 Sitting up during a long film doesn't count. Lying very still during one can, so you may hear the question once.
 

@@ -218,14 +218,15 @@ class Dozing:
         """The music, the TV and the lights here, as far as they are on. Never a computer."""
         did, back, hands = [], [], self.hands
         on, played = hands._it(None), self.playing
-        if on == "tv" and hands.tv.known or on not in ("here", "tv", "spotify"):
+        alone = not any(room.people for room in self.house.rooms if room is not w.shared)       # or somebody else may be watching
+        if not alone or on == "tv" and hands.tv.known or on not in ("here", "tv", "spotify"):
             pass        # it goes off as a whole, or it's another computer
         # On this computer the key for pausing would start what somebody has paused by hand. The one for stopping never does.
         elif self._do({"do": "media", "way": "pause" if on == "spotify" else "stop", "on": on}) and played:
             did.append("stopped what was playing")
             back.append({"do": "media", "way": "play", "on": on})
         off = []
-        if hands.tv.known and hands.tv.is_on and self._do({"do": "power", "way": "off", "on": "tv"}):
+        if alone and hands.tv.known and hands.tv.is_on and self._do({"do": "power", "way": "off", "on": "tv"}):
             off.append("the TV")
             back.append({"do": "power", "way": "on", "on": "tv"})
         lamps = [lamp for lamp in self._lamps(w) if self._do({"do": "light", "way": "off", "what": lamp})]

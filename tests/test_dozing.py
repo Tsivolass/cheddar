@@ -178,6 +178,13 @@ def test_guests_are_left_alone(home, store, monkeypatch):
     assert not home.said
 
 
+def test_with_somebody_in_another_room_only_the_lights_here_go_off(home, monkeypatch):
+    kitchen = SimpleNamespace(cameras=[], people=1, names=[], name="kitchen")
+    monkeypatch.setattr(type(home.dozing.house), "rooms", property(lambda house: [home.w.shared, kitchen]))
+    home.pass_(15)
+    assert home.did == [("Ceiling", False)]
+
+
 def test_a_lamp_that_does_not_answer(home, monkeypatch):
     def fails(*given):
         raise CheddarError("Ceiling doesn't answer.")

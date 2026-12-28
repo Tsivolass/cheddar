@@ -115,7 +115,7 @@ def test_beginning_a_guide(a, monkeypatch):
     a.house.faces, a.house.all_faces = object(), lambda frame: []
     monkeypatch.setattr("cheddar.guide.write", lambda brain, wish, frame=None, greek=False: wishes.append((wish, frame is not None)) or dict(PLAN))
     first = a.handle("help me build this shelf").text
-    assert wishes == [("build this shelf", True)] and first.startswith("Take the wheel off first. You need") and first.endswith("Shall I look along through the camera?")
+    assert wishes == [("build this shelf", True)] and first.startswith("Take the wheel off first. You need") and first.endswith("Shall I look along, and send Claude a picture when a step looks done?")
     assert a.handle("yes").text == "Okay. Say next when you're ready." and a.store.get_state("guide looks") is True
     assert a.handle("next").text == "Step 1. Do thing 1."
     assert a.handle("guide me through changing a tyre").text.endswith("ready.") and wishes[1] == ("changing a tyre", False), "asked only once"

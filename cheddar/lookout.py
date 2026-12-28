@@ -88,7 +88,8 @@ class Watch:
         self.spot = Spot(box)
         self.through = True if ALIVE.search(f"{name} {until}") else None        # is somebody in front of it all the time? None until I looked
         self.start = None                       # how it looked when it began, for Claude
-        self.like, self.settling, self.lies = None, 0.0, None   # for something that was held up: what it looks like, until when it may take to put it down, and where it lies since when
+        # For something that was held up: what it looks like, how long putting it down may take, and where it lies since when.
+        self.like, self.settling, self.lies = None, 0.0, None
         self.next, self.wait = now + FIRST, FIRST
         self.asked, self.patience = now, SOONEST
         self.reason = self.maybe = self.asking = False
@@ -96,7 +97,8 @@ class Watch:
         self.since, self.seen = None, now       # since when it has moved, or stopped
 
     def kept(self):
-        return {"id": self.id, "name": self.name, "until": self.until, "how": self.how, "camera": self.camera, "box": list(self.box), "ends": self.ends, "looks": self.looks}
+        return {"id": self.id, "name": self.name, "until": self.until, "how": self.how, "camera": self.camera, "box": list(self.box),
+                "began": self.began, "ends": self.ends, "looks": self.looks}
 
 
 class Lookout:
@@ -112,8 +114,8 @@ class Lookout:
     # -- beginning and ending --------------------------------------------------------------------------------------
 
     def begin(self, name, until, how, shown=False, place=None):
-        """`name`: "the printer". `until`: "the printer is finished". `shown`: it's what is held up to a camera or right in front of it. `place`: a camera or a room.
-        Returns what to say."""
+        """`name`: "the printer". `until`: "the printer is finished". `shown`: it's what is held up to a camera or right in front of it.
+        `place`: a camera or a room. Returns what to say."""
         if self.store.ghost:
             raise GhostModeError
         if not self.house or not self.house.working:
@@ -146,7 +148,7 @@ class Lookout:
         return [w.name for w in meant]
 
     def in_words(self):
-        return text.join([re.sub(r"^my ", "your ", w.name) if w.name != "it" else "what you showed me" for w in self.watches])
+        return text.join([self._subject(w) for w in self.watches])
 
     def _keep(self):
         """So that a restart doesn't make me forget."""
@@ -353,9 +355,10 @@ class Lookout:
     # -- running ---------------------------------------------------------------------------------------------------------------
 
     def start(self):
-        now = self.clock()
-        with self.lock:
-            self.watches += [Watch(r["name"], r["until"], r["how"], r["camera"], tuple(r["box"]), now, r["id"], r["ends"], r["looks"]) for r in self.store.get_state("watches", [])]
+        for r in self.store.get_state("watches", []):
+            watch = Watch(r["name"], r["until"], r["how"], r["camera"], tuple(r["box"]), self.clock(), r["id"], r["ends"], r["looks"])
+            watch.began = r["began"]
+            self.watches.append(watch)
         self.thread = threading.Thread(target=self._run, name="lookout", daemon=True)
         self.thread.start()
 
