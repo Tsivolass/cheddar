@@ -171,9 +171,10 @@ class Owned:
             if found and (found.exact or not alike or alike[0][0] < SAME):
                 return found
         for likeness, row in alike[:1]:
-            together = bool(text.match_strength(seen.kind, row["name"]) or text.match_strength(seen.name, row["name"])) if seen.kind else likeness >= SAME
-            if likeness >= (ALIKE if together else TWINS if seen.kind else SAME):
-                return self._match(row, exact=likeness >= SAME and together)
+            named = bool(seen.kind) and seen.sure       # a word that I'm not sure of can't say that they differ
+            together = bool(seen.kind) and any(text.match_strength(n, row["name"]) for n in (seen.kind, seen.name))
+            if likeness >= (ALIKE if together else TWINS if named else SAME):
+                return self._match(row, exact=likeness >= SAME and (together or not named))
         return found or None
 
     def _by_name(self, name, full, rows, exact, likeness):

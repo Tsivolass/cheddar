@@ -359,6 +359,8 @@ def test_by_look_and_by_name(home, store, vector, name, kind, answer):
     v = np.array(vector, np.float32)
     match = home.tools.owned.find(owned.Seen(name=name, kind=kind, vector=v / np.linalg.norm(v)))
     assert answer in owned.Owned.words(match)
+    guess = home.tools.owned.find(owned.Seen(name="toothbrush", kind="toothbrush", sure=False, vector=np.array([1, 0.1, 0], np.float32) / np.hypot(1, 0.1)))
+    assert owned.Owned.words(guess).startswith("Yes, a hammer")       # my own word for it was only a guess
 
 
 # -- the list for the insurance ----------------------------------------------------------------------------------------------------------------
