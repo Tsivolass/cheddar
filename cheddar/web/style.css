@@ -331,3 +331,8 @@ form.under { margin: 0 0 14px !important; }
 .goods .hint { grid-column: 1; }
 .goods .remark { grid-column: 1 / -1; }
 #owned-go { background: var(--cheddar); border-color: var(--cheddar); color: #24262a; font-size: 18px; font-weight: 600; padding: 12px 24px; }
+
+/* Tools: what I watch, and the step of a guide, to read from across a workbench */
+.lines .spot { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; }
+.step { font-size: clamp(24px, 6vw, 34px); line-height: 1.3; margin: 14px 0; overflow-wrap: anywhere; }
+.main { background: var(--cheddar); border-color: var(--cheddar); color: #24262a; flex: 1; min-height: 52px; font-size: 18px; }
