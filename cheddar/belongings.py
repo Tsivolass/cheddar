@@ -11,7 +11,7 @@ from .detect import FURNITURE, NAMES
 from .fitting import PLACES, SIDES, TOO, UPRIGHT, Sizes, fits, said, together, told, unnamed
 from .insurance import Insurance, save
 from .inventory import _BEINGS
-from .owned import RECENT, Owned, Seen, held
+from .owned import RECENT, Owned, Seen, held, with_a
 from .store import GhostModeError
 
 EARLY, early = tools.sentences()
@@ -123,7 +123,7 @@ def _measure_this(self):
     outline = measure.beside(frame, card.corners, maps)
     if outline is None:
         return "I see the card, but not where the thing next to it begins and ends. Put both on something plain, or use my Tools page."
-    (long, off), (short, off2) = measure.shownof(outline, maps, size)
+    (long, off), (short, off2) = measure.size_of(outline, maps, size)
     self.tools.sizes.last = time.time(), {"width": (long, off), "depth": (short, off2)}
     if short < 20:
         return f"About {long:.0f} by {short:.0f} mm."
@@ -195,7 +195,7 @@ def names_it(seen, match=None):
         return "I can't tell what that is."
     alike = f", easily mistaken for {seen.alike}" if seen.alike else ""
     have, start = f" {Owned.words(match)}" if match else "", "That's" if seen.sure else "I think that's"
-    return f"{start} {text.a(seen.name)}{alike}.{have}"
+    return f"{start} {with_a(seen.name)}{alike}.{have}"
 
 
 @early(rf"(?:what|which)(?: (?:sort|kind|type|size)(?: of)?)? {PART} (?:is|are) (?:this|that|these|those|it)(?: called)?", rf"what is (?:this|that) {PART}(?: called)?",
@@ -205,7 +205,7 @@ def _which_part(self, voice):
     owned = _part(self, "owned")
     seen, itself = _shown(self)
     match = owned.find(seen, itself)
-    return Reply(names_it(seen, match if match and match.exact else None), match.picture if match and match.exact else None)
+    return Reply(names_it(seen, match), match and match.picture)
 
 
 @early(r"(?:do i have|have i got|do we have|have we got) (?:another one|one|more|others?|any more|any)(?: (?:of|like) (?:this|these|that|those|it|them))?(?: (?:already|at home|somewhere))*",

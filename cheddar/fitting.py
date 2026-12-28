@@ -190,6 +190,8 @@ def fits(thing, space, how="next to"):
         tried.append((n, left, tight, missing))
     whole = [w for w in tried if w[1] and not w[3]]
     spare = lambda w: w[1][w[2]]
+    short_of = lambda w: f"{_about(-spare(w)[0])} too {TOO[w[2]]}"
+    they = "they're" if many else "it's"
     best = whole and (whole[0] if whole[0][0] == 0 and spare(whole[0])[0] >= max(SURE, spare(whole[0])[1]) else max(whole, key=lambda w: spare(w)[0] - spare(w)[1]))
     turned = best and best[0] != 0
     if best and spare(best)[0] >= -spare(best)[1]:
@@ -207,8 +209,11 @@ def fits(thing, space, how="next to"):
     if open_:
         n, left, tight, missing = min(open_, key=lambda w: (len(w[3]), w[0]))
         what = f"I don't know how {text.join(TOO[s] for s in missing)} {its} {'are' if many else 'is'}."
+        if tried[0] not in open_ and tried[0][1]:
+            return f"No, {they} {short_of(tried[0])}, unless you turn {'them' if many else 'it'}: {what}"
+        if len(left) > 1:
+            return f"The {text.join(ways[n][s] for s in left)} fit, but {what}"
         return f"The {ways[n][tight]} fits, with {_about(max(0, left[tight][0]))} to spare, but {what}" if left else what
-    if not best:        # it fails already on what is known
-        best = max((w for w in tried if w[1]), key=lambda w: spare(w)[0])
-        turned = best[0] != 0
-    return f"No, {'even turned ' if turned else ''}{'they' if many else 'it'}'{'re' if many else 's'} {_about(-spare(best)[0])} too {TOO[best[2]]}."
+    best = best or max((w for w in tried if w[1]), key=lambda w: spare(w)[0])       # or it fails already on what is known
+    turned = len({way[best[2]] for way in ways}) > 1
+    return f"No, {'even turned ' if turned else ''}{they} {short_of(best)}."

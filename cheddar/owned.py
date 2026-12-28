@@ -43,7 +43,17 @@ class Match:
     count: int = 1
     exact: bool = True      # the same sort of thing, or only a similar one
     picture: str = None
+    about: str = ""         # "blue", of what they told me
     told: str = ""          # the whole answer, if it is with somebody else
+
+
+def with_a(name):
+    """text.a, which also knows how short names are spelled out: "an M4 screw", "a USB cable", "an 8 mm drill bit"."""
+    first = re.match(r"[A-Z\d]+(?![a-z])", name)
+    if not first or re.match(r"(?:SATA|SIM|RAM|ROM|LAN|SAS|LEGO|AA|AAA)\b", first[0]) or text.is_plural(name):
+        return text.a(name)
+    vowel = re.match(r"[AEFHILMNORSX]|8|1[18](?!\d)", first[0])
+    return f"{'an' if vowel else 'a'} {name}"
 
 
 def faceless(house, frame):
@@ -157,7 +167,7 @@ class Owned:
         rows = [r for r in every if r["id"] not in but]
         alike = self._by_look(seen.vector, rows, {r["name"] for r in every if r["id"] in but}) if seen.vector is not None else []
         for name, exact in ((seen.name, True), (seen.kind, text.same_exact(seen.kind, seen.name))):
-            found = name and text.tokens(name) and self._by_name(name, rows, exact, dict((r["id"], s) for s, r in alike if r))
+            found = name and text.tokens(name) and self._by_name(name, seen.name, rows, exact, dict((r["id"], s) for s, r in alike if r))
             if found and (found.exact or not alike or alike[0][0] < SAME):
                 return found
         for likeness, row in alike[:1]:
@@ -166,7 +176,7 @@ class Owned:
                 return self._match(row, exact=likeness >= SAME and together)
         return found or None
 
-    def _by_name(self, name, rows, exact, likeness):
+    def _by_name(self, name, full, rows, exact, likeness):
         told = self.a._search_stashes(name)[0]
         mine = [r for r in rows if text.match_strength(name, r["name"]) == STRONG]
         category = self.a._category(name)
@@ -175,13 +185,12 @@ class Owned:
             mine += [r for r in rows if r["name"] in members and r not in mine]
         mine.sort(key=lambda r: (-likeness.get(r["id"], 0), r["source"] != "seen", -r["last_seen"]))
         if told:
-            i = max(told, key=lambda i: i["quantity"])
-            here = [x for x in told if x["place"] == i["place"] and x["name"] == i["name"]]
-            return Match(i["name"], inventory.spot(i["place"]), sum(x["quantity"] for x in here), exact, mine[0]["snapshot"] if mine and likeness.get(mine[0]["id"], 0) > ALIKE else None)
+            i = max(told, key=lambda i: (text.coverage(full, f"{i['name']} {i['description']}"), i["quantity"]))
+            return Match(i["name"], inventory.spot(i["place"]), i["quantity"], exact, mine[0]["snapshot"] if mine and likeness.get(mine[0]["id"], 0) > ALIKE else None, about=i["description"])
         if mine:
             return self._match(mine[0], exact)
         lent = self.a.lending and self.a.lending.with_whom(name)
-        return Match(name, "", 1, exact, None, lent) if lent else None
+        return Match(name, "", 1, exact, told=lent) if lent else None
 
     def _match(self, row, exact=True):
         if row["source"] == "told" or not row["place"]:
@@ -189,7 +198,7 @@ class Owned:
         else:
             where = self.a._spot(row) + ("" if in_view(row) else f", {text.humanize(row['last_seen'])}")
         lent = self.a.lending and not in_view(row) and self.a.lending.with_whom(row["name"])
-        return Match(row["name"], where, 1, exact, row["snapshot"] if self.store.snapshot_path(row["snapshot"]) else None, lent or "")
+        return Match(row["name"], where, 1, exact, row["snapshot"] if self.store.snapshot_path(row["snapshot"]) else None, told=lent or "")
 
     def _by_look(self, vector, rows, itself):
         """[(likeness, object)], the most alike first. What was taught counts too, also if it was never seen since, but not the lessons about `itself`."""
@@ -219,15 +228,16 @@ class Owned:
     @staticmethod
     def words(match, unsure=""):
         """The answer in one line. `unsure`: what I think it is, if I'm not certain of that."""
-        think = f"I think that's {text.a(unsure)}. " if unsure else ""
+        think = f"I think that's {with_a(unsure)}. " if unsure else ""
         if match is None:
             return think + "Not that I know of."
         if match.told:
-            return think + (f"Yes. {match.told}" if match.exact else f"You have {text.a(match.name)}. {match.told}")
+            return think + (f"Yes. {match.told}" if match.exact else f"You have {with_a(match.name)}. {match.told}")
+        about = f" ({match.about})" if match.about else ""
         where = f", {match.where}" if match.where and match.count == 1 else f" {match.where}" if match.where else ""
         if match.count > 1:
-            return f"{think}You have {text.pluralize(match.count, match.name)}{where}."
-        return f"{think}Yes, {text.a(match.name)}{where}." if match.exact else f"{think}You have one that's similar: {text.a(match.name)}{where}."
+            return f"{think}You have {'' if match.exact else 'similar ones: '}{text.pluralize(match.count, match.name)}{about}{where}."
+        return f"{think}Yes, {with_a(match.name)}{about}{where}." if match.exact else f"{think}You have one that's similar: {with_a(match.name)}{about}{where}."
 
 
 def held(assistant):

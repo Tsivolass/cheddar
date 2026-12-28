@@ -1,7 +1,6 @@
 """Measuring with a card, what fits where, naming parts, having things already, and the insurance list."""
 
 import base64
-import json
 import re
 import time
 import zlib
@@ -17,7 +16,8 @@ from test_records import web  # noqa: F401  (a fixture)
 
 from cheddar import CheddarError, belongings, fitting, insurance, measure, owned
 from cheddar.camera import decode_jpeg, encode_jpeg
-from cheddar.commands import Assistant
+from cheddar.commands import Assistant, normalise
+from cheddar.lending import Lending
 from cheddar.pdf import Pdf
 from cheddar.store import Store
 
@@ -57,6 +57,10 @@ def scene(tilt=25.0, turn=20.0, card=(150, 40, 30), table=(150, 175, 190), thing
 
 def photo_of(frame):
     return base64.b64encode(encode_jpeg(frame, 92)).decode()
+
+
+def send(web, path, **data):  # noqa: F811
+    return web.post(path, data)
 
 
 @pytest.fixture
@@ -146,7 +150,9 @@ def row(name, width=None, height=None, depth=None, off=1):
 
 @pytest.mark.parametrize("thing,space,how,answer", [
     (row("desk", 600), row("gap next to the fridge", 620), "next to", "Yes, with 2 cm to spare."),
-    (row("desk", 650), row("gap next to the fridge", 620), "next to", "No, it's 3 cm too wide."),
+    (row("desk", 650), row("gap next to the fridge", 620), "next to", "No, it's 3 cm too wide, unless you turn it: I don't know how deep the desk is."),
+    (row("desk", 650, None, 700), row("gap next to the fridge", 620), "next to", "No, even turned it's 3 cm too wide."),
+    (row("rug", 650), row("door", 620, 2000), "through", "No, it's 3 cm too wide, unless you turn it: I don't know how high the rug is."),
     (row("desk", 1200, None, 600), row("gap next to the fridge", 620), "next to", "Yes, if you turn it, with 2 cm to spare."),
     (row("desk", 618), row("gap next to the fridge", 620), "next to", "Just barely: 2 mm to spare."),
     (row("desk", 615, off=8), row("gap next to the fridge", 620), "next to", "Too close to say: 5 mm to spare, and I can be off by 9 mm."),
@@ -166,10 +172,10 @@ def test_sizes_by_voice(home):
     assert says(home, "The shelf is 60 by 30 by 80 centimetres") == "Okay, the shelf is 60 cm wide, 80 cm high and 30 cm deep."
     assert says(home, "the gap next to the fridge is 62 cm wide") == "Okay, the gap next to the fridge is 62 cm wide."
     assert says(home, "My Desk is 1.2 metres wide and 60cm deep") == "Okay, the Desk is 120 cm wide and 60 cm deep."
-    assert says(home, "the height of the desk is seventy five centimetres") == "Okay, the desk is 75 cm high." or True
+    assert says(home, "the height of the desk is seventy five centimetres") == "Okay, the Desk is 75 cm high."
     assert says(home, "will the desk fit next to the fridge?") == "Yes, if you turn it, with 2 cm to spare."
     assert says(home, "is the gap beside the fridge wide enough for the shelf") == "Yes, with 2 cm to spare."
-    assert says(home, "Will a 70 cm wide dishwasher fit next to the fridge?") == "No, it's 8 cm too wide."
+    assert says(home, "Will a 70 cm wide dishwasher fit next to the fridge?") == "No, it's 8 cm too wide, unless you turn it: I don't know how deep it is."
     assert says(home, "how wide is the gap next to the fridge?") == "The gap next to the fridge is 62 cm wide."
     assert says(home, "how tall is the gap next to the fridge?") == "I only know that the gap next to the fridge is 62 cm wide."
     assert says(home, "will the desk fit behind the door") == "I don't know how big the space behind the door is. Tell me, or measure it on my Tools page."
@@ -189,15 +195,10 @@ LOOK_ALIKES = ["my dad is 1.80 m tall", "my height is 1.8 m", "my tv is 55 inche
 def test_other_sentences_are_left_alone(home, words, monkeypatch):
     mine = []
     for pattern, function in belongings.EARLY:
-        match = pattern.fullmatch(belongings_normalise(words))
+        match = pattern.fullmatch(normalise(words))
         if match and function(home, None, **match.groupdict()) is not None:
             mine.append(function.__name__)
     assert mine == [] and home.tools.sizes.rows() == []
-
-
-def belongings_normalise(words):
-    from cheddar.commands import normalise
-    return normalise(words)
 
 
 def test_who_may_change_sizes(home, store):
@@ -240,7 +241,7 @@ def test_how_big_is_this(seeing, watcher, store):
     numbers = [float(n) for n in re.fullmatch(r"About ([\d.]+) by ([\d.]+) cm\.", said).groups()]
     assert abs(numbers[0] - 9) < 0.5 and abs(numbers[1] - 6) < 0.5
     assert says(seeing, "save that as the Box").startswith("Okay, the Box is ")
-    assert says(seeing, "the cupboard is 50 by 40 by 30 cm") and says(seeing, "will it fit in the cupboard?").startswith("Yes, ")
+    assert says(seeing, "the cupboard is 50 by 40 by 30 cm") and says(seeing, "will it fit in the cupboard?") == "The width and depth fit, but I don't know how high it is."
     assert store.rows("SELECT COUNT(*) AS n FROM pictures")[0]["n"] == 0        # the card's picture is nowhere
 
 
@@ -285,7 +286,7 @@ def test_what_part_is_this(shown, store):
     store.add_stash_items("garage drawer", [("screw", 20, "M4 countersunk")])
     said = says(shown, "what screw is this?")
     assert said.startswith("That's an M4 x 12 mm countersunk screw, easily mistaken for M5 screws.")
-    assert "20 screws in the garage drawer" in said
+    assert said.endswith("You have similar ones: 20 screws (M4 countersunk) in the garage drawer.")
     assert re.search(r"measured with a card next to it: about (?:8[6-9]|9[0-4]) by (?:5[7-9]|6[0-4]) mm", shown.brain.requests[0])
     sent, = shown.brain.pictures
     white = (sent.min(2) > 215).mean()
@@ -342,6 +343,12 @@ def test_do_i_already_have(home, store):
     assert said.text.startswith("Yes, a hammer, on the shelf") and said.snapshot
     assert says(home, "do i have an hdmi cable at home") == "You have 3 HDMI cables in the bed drawer."
     assert says(home, "have i already got a drill") == "Not that I know of."
+
+
+def test_what_was_lent_is_mine_too(home, store):
+    home.lending = Lending(store)
+    home.lending.lent("drill", "Fame")
+    assert says(home, "do i already have a drill?") == "Yes. You lent it to Fame just now."
 
 
 @pytest.mark.parametrize("vector,name,kind,answer", [
@@ -473,30 +480,30 @@ def test_the_list_in_greek(owner, store):
 def test_measuring_on_the_page(web):  # noqa: F811
     web.a.house.faces = lambda frame, people: []
     photo, to = scene()
-    found = ok(web.post("/api/fit/card", photo=photo_of(photo)))
+    found = ok(send(web, "/api/fit/card", photo=photo_of(photo)))
     assert found["found"] and found["sure"] and len(found["maps"]) == 16
     mm, off = measure.length([(w, m) for w, m in found["maps"]], *to([[-20, -30], [150, -30]]), (found["width"], found["height"]))
     assert abs(mm - 170) < off
     corners = found["corners"]
-    ok(web.post("/api/fit/keep", name="gap next to the fridge", sides={"width": {"mm": mm, "off": off}}, photo=photo_of(photo), corners=corners))
+    ok(send(web, "/api/fit/keep", name="gap next to the fridge", sides={"width": {"mm": mm, "off": off}}, photo=photo_of(photo), corners=corners))
     kept, = ok(web("GET", "/api/fit"))["rows"]
     picture = decode_jpeg(web.store.snapshot_path(kept["picture"]).read_bytes())
     scale = picture.shape[1] / 1600
     x, y = (to([[30, 32]])[0] * scale).round().astype(int)
     assert np.abs(picture[y, x].astype(int) - 128).max() < 12       # the card is painted over
     assert (picture.min(2) > 215).mean() < 0.0005
-    ok(web.post("/api/fit/keep", name="desk", sides={"width": {"mm": 120}}))
+    ok(send(web, "/api/fit/keep", name="desk", sides={"width": {"mm": 120}}))
     rows = {r["name"]: r["id"] for r in ok(web("GET", "/api/fit"))["rows"]}
-    assert ok(web.post("/api/fit/check", thing=rows["Desk"], space=rows["Gap next to the fridge"]))["text"].startswith("Yes, with 5 cm to spare.")
-    ok(web.post("/api/fit/remove", id=rows["Desk"]))
-    ok(web.post("/api/fit/remove", id=rows["Gap next to the fridge"]))
+    assert ok(send(web, "/api/fit/check", thing=rows["Desk"], space=rows["Gap next to the fridge"]))["text"].startswith("Yes, with 5 cm to spare.")
+    ok(send(web, "/api/fit/remove", id=rows["Desk"]))
+    ok(send(web, "/api/fit/remove", id=rows["Gap next to the fridge"]))
     assert web.store.snapshot_path(kept["picture"]) is None
 
 
 def test_a_photo_is_only_kept_without_faces(web):  # noqa: F811
     photo, _ = scene()
-    corners = ok(web.post("/api/fit/card", photo=photo_of(photo)))["corners"]
-    ok(web.post("/api/fit/keep", name="gap", sides={"width": {"mm": 100, "off": 2}}, photo=photo_of(photo), corners=corners))     # I have no way to look for faces here
+    corners = ok(send(web, "/api/fit/card", photo=photo_of(photo)))["corners"]
+    ok(send(web, "/api/fit/keep", name="gap", sides={"width": {"mm": 100, "off": 2}}, photo=photo_of(photo), corners=corners))     # I have no way to look for faces here
     assert ok(web("GET", "/api/fit"))["rows"][0]["picture"] == ""
 
 
@@ -510,26 +517,26 @@ def test_a_photo_is_only_kept_without_faces(web):  # noqa: F811
     ("/api/insurance/make", {})])
 def test_wrong_input(web, path, data):  # noqa: F811
     photo = photo_of(np.random.default_rng(0).integers(0, 255, (300, 400, 3), np.uint8))
-    status, body = web.post(path, **{k: photo if v == "PHOTO" else v for k, v in data.items()})
-    assert status in (400, 404, 409) and json.loads(body)["error"]
+    status, body = send(web, path, **{k: photo if v == "PHOTO" else v for k, v in data.items()})
+    assert status in (400, 404, 409) and body["error"]
     assert web.a.tools.sizes.rows() == []
 
 
 def test_the_list_on_the_page(web):  # noqa: F811
     add_object(web.store, "guitar", room="bedroom")
     assert web("GET", "/insurance.pdf")[0] != 200
-    ok(web.post("/api/insurance/change", name="guitar", room="bedroom", value=99.5, note="blue"))
+    ok(send(web, "/api/insurance/change", name="guitar", room="bedroom", value=99.5, note="blue"))
     for wrong in ({"value": "5"}, {"value": -1}, {"on": 3}):
-        assert web.post("/api/insurance/change", name="guitar", room="bedroom", **wrong)[0] == 400
+        assert send(web, "/api/insurance/change", name="guitar", room="bedroom", **wrong)[0] == 400
     entry, = ok(web("GET", "/api/insurance"))["entries"]
     assert (entry["value"], entry["note"], entry["on"]) == (99.5, "blue", True)
-    ok(web.post("/api/insurance/make"))
+    ok(send(web, "/api/insurance/make"))
     web.a.tools.insurance.thread.join(30)
     assert ok(web("GET", "/api/insurance"))["made"]["count"] == 1
     status, body = web("GET", "/insurance.pdf")
     assert status == 200 and body.startswith(b"%PDF") and "€99.50" in words_of(body)
-    ok(web.post("/api/insurance/change", name="guitar", room="bedroom", on=False))
-    assert web.post("/api/insurance/make")[0] == 409
+    ok(send(web, "/api/insurance/change", name="guitar", room="bedroom", on=False))
+    assert send(web, "/api/insurance/make")[0] == 409
 
 
 def test_a_photo_from_a_shop(web):  # noqa: F811
@@ -537,11 +544,11 @@ def test_a_photo_from_a_shop(web):  # noqa: F811
     web.a.brain = Claude(name="claw hammer", kind="hammer", alike="")
     add_object(web.store, "hammer")
     photo = photo_of(np.random.default_rng(0).integers(0, 255, (300, 400, 3), np.uint8))
-    found = ok(web.post("/api/owned/look", photo=photo))
+    found = ok(send(web, "/api/owned/look", photo=photo))
     assert "a hammer" in found["text"] and found["picture"] and found["what"] == "That's a claw hammer."
-    assert ok(web.post("/api/owned/shops", name=found["name"]))["text"].startswith("Praktiker")
+    assert ok(send(web, "/api/owned/shops", name=found["name"]))["text"].startswith("Praktiker")
     web.store.ghost = True
-    assert web.post("/api/owned/look", photo=photo)[0] == 409
+    assert send(web, "/api/owned/look", photo=photo)[0] == 409
 
 
 # -- the guide -------------------------------------------------------------------------------------------------------------------------------------
@@ -551,9 +558,8 @@ def test_every_example_in_the_guide_is_understood(home):
     examples = re.findall(r'"([A-Z][^"]+?)"', GUIDE.read_text(encoding="utf-8"))
     asked = [e for e in examples if not re.match(r"Yes|No,|Just|Not that", e)]
     assert len(asked) > 15
-    mine = {f.__name__ for _, f in belongings.EARLY}
     for words in asked:
-        assert home.route_of(words) in mine, words
+        assert any(p.fullmatch(normalise(words)) for p, _ in belongings.EARLY), words
 
 
 def test_problems_are_sentences(home):

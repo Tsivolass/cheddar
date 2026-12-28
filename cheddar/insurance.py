@@ -159,7 +159,7 @@ class Insurance:
 
     def picture(self, ids):
         """The clearest of the newest pictures of a thing, cut out."""
-        best, most = None, 0.0
+        best, most = None, -1.0
         for p in [p for number in ids[:3] for p in self.store.pictures(number)[:4]]:
             frame, box = self._frame(p["file"]), box_of(p)
             if frame is None or box is None:
