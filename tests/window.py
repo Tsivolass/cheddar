@@ -1,4 +1,4 @@
-"""A real window of another program, and somebody who uses it. For tests on Windows, and for tools/try/screen.py."""
+"""A real window of another program, and somebody who uses it. For tests on Windows."""
 
 import ctypes
 import json
