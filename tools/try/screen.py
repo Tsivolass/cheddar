@@ -213,7 +213,9 @@ def a_page(folder, store):
         print("  ", window)
         controls = desktop.Controls()
         print("   focused:", controls.focused(5))
-        area = next(c for y in range(window.box[1] + 60, window.box[3], 40) for c in [controls.at(window.box[0] + 90, y, 3)] if c and c.kind == 50030)
+        page_of = lambda: next((c for y in range(window.box[1] + 60, window.box[3], 40) for c in [controls.at(window.box[0] + 90, y, 3)] if c and c.kind == 50030), None)
+        timed("until the browser tells about the page", lambda: until(page_of, 20))
+        area = page_of()
         places = [list(map(int, one.split(","))) for one in next(w for w in desktop.windows() if "Sign in here" in w.title).title.split("[")[1].split("]")[0].split(";")]
         hand.boxes = {n: (area.box[0] + x, area.box[1] + y, w, h) for n, (x, y, w, h) in zip(("Name", "Secret", "Continue"), places)}
         for n in hand.boxes:
