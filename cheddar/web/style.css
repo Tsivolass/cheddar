@@ -296,3 +296,8 @@ th:first-child, td:first-child { text-align: left; }
 #tape-slider { width: 100%; padding: 0; accent-color: var(--cheddar); }
 form.under { margin: 0 0 14px !important; }
 @media (max-width: 520px) { .found { grid-template-columns: 58px minmax(0, 1fr) 40px; } .found .where { grid-column: 2; grid-row: 2; } }
+
+/* The words of a safe copy */
+.words { columns: 3; margin: 12px 0; padding-left: 34px; font-size: 18px; line-height: 1.8; }
+@media (max-width: 520px) { .words { columns: 2; } }
+.needs-link h3 { margin: 24px 0 8px; }

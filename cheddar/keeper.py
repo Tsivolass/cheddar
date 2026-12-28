@@ -4,6 +4,7 @@ Everything this needs is loaded at the beginning, because the files are replaced
 """
 
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -102,6 +103,13 @@ def _do(folder, job):
                 print(line, end="")
                 last = line.strip() or last
         update.tell_later(folder, last)
+    elif job.get("do") == "restore":
+        try:
+            old = computer.restore(folder, folder / "safe copy" / "memory.zip")
+            shutil.rmtree(old / "safe copy", ignore_errors=True)
+            update.tell_later(folder, f"My memory is back, as it was on {job.get('made')}.")
+        except CheddarError as error:
+            update.tell_later(folder, str(error))
     elif job.get("do") == "update":
         version, old = job["version"], update.current()[0]
         print(f"Installing version {version}.")

@@ -26,6 +26,7 @@ log = logging.getLogger("cheddar")
 RING_FOR = 40           # seconds
 AGAIN = 5               # seconds between two rings
 PING = 3
+GOES_ON = 20            # seconds for a friend to go on from another computer
 LINKED_IN = 10          # seconds for the line to be there after a call came in
 PICTURES = 12           # a second
 WIDE = 640
@@ -130,6 +131,8 @@ class Calls:
         self.make_speaker = speaker or self._own_speaker
         self.chime = chime or self._chime
         self.call, self.lock = None, threading.RLock()
+        self.also = lambda t, voice: None       # also(t, voice): what else can be said during a call, set by `follow`
+        self.awaited = "", 0.0, False           # (friend id, until when, with pictures): the friend goes on from another computer of theirs
         link.ring = self.ring
 
     @staticmethod
@@ -216,23 +219,41 @@ class Calls:
                 if call and call.id == asked["id"] and call.friend["id"] == friend["id"] and call.state == "talking" and not call.pictures:
                     return "ringing", lambda wire: self._show(call, wire)
                 return "error", None
+            other, until, pictures = self.awaited
+            goes_on = other == friend["id"] and time.time() < until
             if call:
-                self.tell(f"{friend['name']} tried to call you.", quiet=True)
+                if not goes_on:
+                    self.tell(f"{friend['name']} tried to call you.", quiet=True)
                 return "busy", None
             if self.voice() is None:
                 self._missed(friend["name"])
                 return "no_mic", None
-            if not self.awake():
+            if not self.awake() and not goes_on:
                 self._missed(friend["name"])
                 return "asleep", None
+            self.awaited = "", 0.0, False
             call = self.call = Call(friend, asked["id"], False, asked["video"])
 
         def then(wire):
             self._connected(call, wire)
             self._go(self._send, call)
             self._listen(call)
-        self._go(self._announce, call)
+        self._go(*(self._go_on, call, pictures) if goes_on else (self._announce, call))
         return "ringing", then
+
+    def _go_on(self, call, pictures):
+        """The same call from their other computer: nobody has to answer it again."""
+        if not call.linked.wait(LINKED_IN):
+            return self._over(call, "")
+        try:
+            self.answer(pictures)
+            self.tell(f"{call.name} goes on from another computer.")
+        except CheddarError as error:
+            self.tell(str(error))
+
+    def moving(self, call, computer):
+        """Tell the friend that the call goes on from my other computer. An older Cheddar doesn't know this, and rings."""
+        self._event(call, "moving", to=computer)
 
     def _missed(self, name):
         self.tell(f"You missed a call from {name}.", quiet=True)
@@ -402,6 +423,8 @@ class Calls:
         if event == "end":
             words = "" if call.state == "talking" else f"{call.name} isn't answering." if call.outgoing else ""
             self._over(call, words)
+        elif event == "moving" and call.state == "talking" and isinstance(given.get("to"), str):
+            self.awaited = given["to"], time.time() + GOES_ON, call.camera
         elif event == "decline" and call.state == "calling":
             self._over(call, f"{call.name} can't talk right now.")
         elif event == "answer" and call.state == "calling":
@@ -576,6 +599,7 @@ class Calls:
         call = self.call
         if not call:
             raise CheddarError("There is no call.")
+        self.awaited = "", 0.0, False       # whoever I hang up on has to ring again
         self._event(call, "end")
         self._over(call, "", missed=False, chime=False)
         return "Call ended."
@@ -650,6 +674,9 @@ class Calls:
             up = (found["way"] or found["word"]) in ("up", "louder")
             call.speaker.playing.volume = min(3.0, max(0.1, call.speaker.playing.volume * (1.5 if up else 0.65)))
             return "Louder." if up else "Quieter."
+        said = self.also(t, voice)
+        if said:
+            return said
         # The friend's voice comes out of the speaker here, so on a call nothing that is said does anything else.
         return "Not during a call. Say hang up first." if voice is not None else None
 

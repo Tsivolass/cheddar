@@ -3,7 +3,8 @@
 This listens apart from the web page, only on this computer's Tailscale address, and understands three questions:
 who is home, where is a thing, and are you there. Apart from those, one Cheddar can learn from another what things look
 like (`training` decides what that holds), can ask it to do one action from the fixed list in `actions`, such as opening
-a program, and can call it (`calls`). Nothing is shared and nothing can be done until the owner switches it on for that friend.
+a program, and can call it (`calls`). Whatever else two Cheddars have to tell each other goes through `near`, for the `parts` that
+put themselves on the list (see `nearby`). Nothing is shared and nothing can be done until the owner switches it on for that friend.
 
 Tailscale already encrypts the traffic and proves which computer an address belongs to. On top of that every message
 is signed, so another computer on the same Tailscale network can neither ask nor answer:
@@ -39,6 +40,9 @@ import time
 import unicodedata
 from http.server import BaseHTTPRequestHandler
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from . import CheddarError, text
 
 PORT = 8765
@@ -54,14 +58,16 @@ MAX_LOG = 100
 BAD_PER_MINUTE = 10         # unsigned or wrongly signed messages, for each address
 QUESTIONS_PER_MINUTE = 30   # for each friend
 LESSONS_PER_MINUTE = 120
+NEAR_PER_MINUTE = 240
 LESSON_TIMEOUT = 25         # finding and hiding faces in a few pictures takes a while
 MAX_LESSON = 1 << 20
+PIECE = 256 << 10           # of a file
 
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TAILNET6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 
-PAIR, ASK, LEARN, DO, CALL = "/link/pair", "/link/ask", "/link/learn", "/link/do", "/link/call"
-SWITCHES = ("home", "things", "training", "control", "power", "calls")
+PAIR, ASK, LEARN, DO, CALL, NEAR = "/link/pair", "/link/ask", "/link/learn", "/link/do", "/link/call", "/link/near"
+SWITCHES = ("home", "things", "training", "control", "power", "calls", "one", "receive", "keep")
 SHARED_BY = {"home": "home", "thing": "things", "training": "training"}  # question -> the switch that allows it
 
 NO_TAILSCALE = "Tailscale isn't running on this computer, so I can't reach your friends. I'll keep checking for it."
@@ -75,6 +81,10 @@ log = logging.getLogger("cheddar")
 
 class LinkError(CheddarError):
     """Something about friends that did not work, in a sentence for the owner."""
+
+
+class TooOld(LinkError):
+    """The other Cheddar doesn't know what was asked, or doesn't know us any more."""
 
 
 class _Untrusted(Exception):
@@ -263,11 +273,11 @@ class _Limited(io.RawIOBase):
         return count
 
 
-def _exchange(own, address, port, path, message):
+def _exchange(own, address, port, path, message, within=None):
     """POST and return the reply's body. A plain socket: no proxies and no redirects."""
-    deadline = time.monotonic() + (LESSON_TIMEOUT if path in (LEARN, DO) else TIMEOUT)
+    deadline = time.monotonic() + (within or (LESSON_TIMEOUT if path in (LEARN, DO) else TIMEOUT))
     # Sending from our Tailscale address means that nothing leaves by another route when Tailscale is off.
-    with socket.create_connection((address, port), TIMEOUT, source_address=(own, 0)) as s:
+    with socket.create_connection((address, port), min(TIMEOUT, within or TIMEOUT), source_address=(own, 0)) as s:
         s.sendall(f"POST {path} HTTP/1.1\r\nHost: {address}:{port}\r\nContent-Length: {len(message)}\r\n"
                   "Connection: close\r\n\r\n".encode() + message)
         with io.BufferedReader(_Limited(s, deadline, MAX_LESSON if path == LEARN else MAX_MESSAGE)) as reader:
@@ -315,8 +325,15 @@ class Wire:
     def _tag(key, number, kind, data):
         return hmac.new(key, number.to_bytes(8, "big") + kind + data, hashlib.sha256).digest()[:16]
 
+    def _wrap(self, kind, data):
+        return data
+
+    def _unwrap(self, kind, data):
+        return data
+
     def send(self, kind, data):
         with self.lock:
+            data = self._wrap(kind, data)
             tag = self._tag(self.ours, self.sent, kind, data)
             self.sent += 1
             self.connection.sendall(kind + len(data).to_bytes(4, "big") + tag + data)
@@ -339,6 +356,7 @@ class Wire:
         data = self._read(length)
         if not hmac.compare_digest(head[5:], self._tag(self.theirs, self.received, kind, data)):
             raise ConnectionError("not from my friend")
+        data = self._unwrap(kind, data)
         self.received += 1
         return kind, data
 
@@ -348,6 +366,35 @@ class Wire:
         except OSError:
             pass
         self.connection.close()
+
+
+class Sealed(Wire):
+    """The same for files and copies, which are encrypted as well: nobody but the two Cheddars can read them, whatever carries them."""
+
+    MOST = {b"P": PIECE + 16, b"E": 8 << 10}        # a piece, something to say about it
+
+    def _wrap(self, kind, data):
+        return AESGCM(self.ours).encrypt(self.sent.to_bytes(12, "big"), data, kind)
+
+    def _unwrap(self, kind, data):
+        try:
+            return AESGCM(self.theirs).decrypt(self.received.to_bytes(12, "big"), data, kind)
+        except InvalidTag:
+            raise ConnectionError("not from my friend") from None
+
+    def tell(self, **what):
+        self.send(b"E", json.dumps(what).encode())
+
+    def told(self):
+        """What the other side has to say, when it is its turn."""
+        kind, data = self.receive()
+        try:
+            what = json.loads(data) if kind == b"E" else None
+        except (ValueError, RecursionError):
+            what = None
+        if not isinstance(what, dict):
+            raise ConnectionError("not something I know")
+        return what
 
 
 class _Stay(bytes):
@@ -469,12 +516,13 @@ class Link:
             raise ValueError("the link needs one address, not every address")
         self.state, self.answer, self.given, self.port, self.clock = state, answer, address, port, clock
         self.teach, self.obey, self.needs, self.about = teach, obey, needs, about
+        self.parts = {}     # "file": function(friend, what) that answers `near` for a friend: (status, answer) or (status, answer, what goes on with the Sealed)
         self.ring = None    # ring(friend, call) -> (status, None or what goes on with the Wire): somebody calls. Set by `calls`
         self._lock = threading.RLock()      # around every change to what is stored
         self._running = threading.Lock()    # around start and stop
         self._invites = {}                  # id -> (key, expires, the owner's name)
         self._bad, self._asked = _Limiter(BAD_PER_MINUTE), _Limiter(QUESTIONS_PER_MINUTE)
-        self._lessons = _Limiter(LESSONS_PER_MINUTE)
+        self._lessons, self._near_asked = _Limiter(LESSONS_PER_MINUTE), _Limiter(NEAR_PER_MINUTE)
         self._server = self._thread = self._stopping = None
         self._problem = NOT_STARTED
 
@@ -557,6 +605,10 @@ class Link:
 
     def _friends(self):
         return self.state.get_state("link_friends", {})
+
+    @property
+    def me(self):
+        return self._me()
 
     def _me(self):
         """A random name for this installation, so that a message cannot be sent back to whoever wrote it."""
@@ -797,6 +849,54 @@ class Link:
             return reply.get("status"), None
         return "ringing", Wire(connection, self._call_key(row["secret"], signature, raw), calling=True)
 
+    def near(self, friend, what, within=TIMEOUT):
+        """Ask a friend's Cheddar something that one of its `parts` answers. Returns (status, answer), unchecked. Raises LinkError with a sentence."""
+        _, row = self._find(friend)
+        payload = {"port": self._here()[1], "nonce": secrets.token_hex(16), "what": what}
+        try:
+            reply = self._request(row["address"], row["port"], NEAR, self._me(), row["secret"], row["name"], payload, within)
+        except _Untrusted:
+            raise self._too_old(row["name"]) from None
+        except OSError:
+            raise self._away(row["name"]) from None
+        return self._near_reply(row["name"], reply)
+
+    def open(self, friend, what):
+        """The same with a connection that stays open, for something large: (status, answer, Sealed or None)."""
+        _, row = self._find(friend)
+        own, own_port = self._here()
+        message, signature = self._signed(NEAR, self._me(), row["secret"], {"port": own_port, "nonce": secrets.token_hex(16), "what": what})
+        try:
+            connection, raw = _dial(own, row["address"], row["port"], NEAR, message)
+        except OSError:
+            raise self._away(row["name"]) from None
+        try:
+            status, answer = self._near_reply(row["name"], self._opened(raw, signature, row["secret"], row["name"]))
+        except _Untrusted:
+            connection.close()
+            raise self._too_old(row["name"]) from None
+        except LinkError:
+            connection.close()
+            raise
+        if status != "go on":
+            connection.close()
+            return status, answer, None
+        return status, answer, Sealed(connection, self._call_key(row["secret"], signature, raw), calling=True)
+
+    @staticmethod
+    def _too_old(name):
+        return TooOld(f"{name}'s Cheddar doesn't know this kind of request. It may need to be updated, or they may have removed you as a friend.")
+
+    @staticmethod
+    def _away(name):
+        return LinkError(f"{name}'s Cheddar isn't answering. That computer may be off, or Tailscale may be off on one side.")
+
+    def _near_reply(self, name, reply):
+        status, answer = reply.get("status"), reply.get("answer")
+        if status == "error":
+            raise self._too_old(name)
+        return status if isinstance(status, str) else "", answer if isinstance(answer, dict) else {}
+
     @staticmethod
     def _call_key(secret, signature, reply):
         """Both sides know the signatures of the question and of its answer, and nobody else can make a key of them."""
@@ -838,10 +938,10 @@ class Link:
             return self._result(name, status, f"{name}'s Cheddar has had a lot of questions from you. Try again in a minute.")
         return self._result(name, "error", f"{name}'s Cheddar had a problem with that question.")
 
-    def _request(self, address, port, path, who, key, name, payload):
+    def _request(self, address, port, path, who, key, name, payload, within=None):
         """Send a signed request. Returns the reply, once its signature is checked."""
         message, signature = self._signed(path, who, key, payload)
-        return self._opened(_exchange(self._here()[0], address, port, path, message), signature, key, name)
+        return self._opened(_exchange(self._here()[0], address, port, path, message, *([within] if within else [])), signature, key, name)
 
     def _signed(self, path, who, key, payload):
         """(message, signature)"""
@@ -867,7 +967,7 @@ class Link:
         """The reply to one request, or None to turn it away. Runs in the listener's threads."""
         if self._bad.full(address):
             return None
-        action = {PAIR: self._pair, ASK: self._answer, LEARN: self._teach, DO: self._do, CALL: self._ring}.get(path)
+        action = {PAIR: self._pair, ASK: self._answer, LEARN: self._teach, DO: self._do, CALL: self._ring, NEAR: self._near}.get(path)
         first, _, body = message.partition(b"\n")
         who, _, signature = first.partition(b" ")
         reply = None
@@ -991,6 +1091,41 @@ class Link:
             signed = _Stay(signed)
             signed.then = lambda connection: then(Wire(connection, self._call_key(friend["secret"], signature.decode(), signed), calling=False))
         return signed
+
+    def _near(self, who, signature, body, address):
+        """A friend's Cheddar has something for one of the `parts`, which checks for itself what this friend may do."""
+        friend, request, reply = self._open(NEAR, self._near_asked, who, signature, body, address)
+        if request is None:
+            return reply
+        what = request.get("what")
+        part = self.parts.get(what["do"]) if isinstance(what, dict) and isinstance(what.get("do"), str) else None
+        if part is None:
+            return reply({"status": "error"})
+        try:
+            status, answer, *then = part(self._public(who, friend), what)
+        except CheddarError as error:
+            status, answer, then = "failed", {"text": clean(str(error), 300)}, []
+        except Exception:
+            log.exception("could not do what a friend asked")
+            status, answer, then = "failed", {"text": "Something went wrong there."}, []
+        signed = reply({"status": status, "answer": answer})
+        if then:
+            signed = _Stay(signed)
+            signed.then = lambda connection: self._go_on(then[0], Sealed(connection, self._call_key(friend["secret"], signature.decode(), signed), calling=False))
+        return signed
+
+    @staticmethod
+    def _go_on(then, wire):
+        try:
+            then(wire)
+        except OSError:
+            log.debug("a connection broke off", exc_info=True)
+        finally:
+            wire.close()
+
+    def note_asked(self, friend_name, what, status="answered"):
+        """For the list of what friends asked."""
+        self._log(friend_name, {"ask": "do", "what": what}, status)
 
     def _answer(self, who, signature, body, address):
         friend, request, reply = self._open(ASK, self._asked, who, signature, body, address)

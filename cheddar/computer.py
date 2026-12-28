@@ -137,6 +137,10 @@ def backup(folder, target=None):
     return target
 
 
+# What isn't in a backup and belongs to this computer: models, keys, and what it keeps for friends.
+STAYS = ("models", "kept", "claude-key", "calendar-link", "safe-copy-key")
+
+
 def restore(folder, source):
     """Put a backup in place. What was there is kept next to it. Returns where, or None if there was nothing."""
     try:
@@ -168,11 +172,11 @@ def restore(folder, source):
     try:
         if folder.exists():
             old = folder.with_name(f"{folder.name}-before-{time.strftime('%Y%m%d-%H%M%S')}")
-            steps = [(folder, old), (old / "models", fresh / "models"), (fresh, folder)]  # the models aren't in a backup
+            steps = [(folder, old), *((old / name, fresh / name) for name in STAYS), (fresh, folder)]
         else:
             steps = [(fresh, folder)]
         for here, there in steps:
-            if here.name == "models" and not here.is_dir():
+            if here.name in STAYS and not here.exists():
                 continue
             here.rename(there)
             moved.append((here, there))
