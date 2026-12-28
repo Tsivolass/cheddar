@@ -1,5 +1,5 @@
 "use strict";
-let state = null, busy = false;
+let state = null, working = false;
 
 const line = (...buttons) => el("li", {}, el("div", {}, el("strong"), el("span", { className: "hint" })), ...buttons);
 function name(node, title, words = "") {
@@ -115,8 +115,8 @@ const moment = (film, at) => new Promise((resolve, reject) => {
 $("scan-film").onchange = async () => {
   const file = $("scan-film").files[0];
   $("scan-film").value = "";
-  if (!file || busy) return;
-  busy = $("scan-go").disabled = true;
+  if (!file || working) return;
+  working = $("scan-go").disabled = true;
   $("scan-form").hidden = true;
   const address = URL.createObjectURL(file);
   try {
@@ -141,7 +141,7 @@ $("scan-film").onchange = async () => {
     setText($("scan-result"), error.message);
   }
   URL.revokeObjectURL(address);
-  busy = $("scan-go").disabled = false;
+  working = $("scan-go").disabled = false;
 };
 function scanRow(item) {
   const row = el("div", { className: "found row" }, el("input", { type: "number", min: 1, max: 999, value: item.count, "aria-label": "How many" }), el("input", { value: item.name, maxLength: 60, required: true, "aria-label": "What" }),
@@ -161,4 +161,4 @@ $("scan-form").onsubmit = async (event) => {
 $("scan-drop").onclick = () => { $("scan-form").hidden = true; setText($("scan-result"), "Thrown away."); };
 
 reload();
-setInterval(() => { if (!document.hidden && !busy) reload(); }, 15000);
+setInterval(() => { if (!document.hidden && !working) reload(); }, 15000);

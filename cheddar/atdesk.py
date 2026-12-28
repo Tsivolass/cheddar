@@ -4,7 +4,6 @@ Unity, tidying folders, and waiting until something is done."""
 import re
 import time
 from dataclasses import replace
-from datetime import datetime
 
 from . import CheddarError, desk, keys, messages, screens, text, when
 from .commands import ROUTES, YES, Reply
@@ -341,7 +340,7 @@ def _unity(self, voice):
 def _open_error(self, voice):
     path = self.unity and self.unity.path(self.unity.trouble)
     if not path:
-        return None
+        return "I see no error to open." if self.unity and re.search(r"\berror\b", self._said, re.I) else None
     from . import pc
     pc.Computer._hand_over(str(path))
     return f"Line {self.unity.trouble.line}."
@@ -386,6 +385,8 @@ def _tidy(self, voice, folder, wish=None):
 
 @early(r"(?:undo|reverse|revert) (?:it|that|this|everything|the (?:tidying|cleaning|clean ?up|sorting|job))|put (?:it all|everything|them|the files|my files)(?: back)?(?: (?:back|where (?:it was|they were)))?")
 def _undo(self, voice):
+    if self.jobs and not self.jobs.last and re.match(r"\W*put\b", self._said, re.I):
+        return "I haven't moved anything."
     if self.jobs is None or not self.jobs.last or re.search(r"\b(?:undo|revert|reverse) (?:it|that|this)\b", self._said, re.I) and time.time() - self.jobs.last > 7200:
         return None
     self._need_owner(voice, "move files")
@@ -394,11 +395,6 @@ def _undo(self, voice):
     return self.jobs.undo()
 
 
-def today(self):
-    """For the page: how today went, or None."""
-    d = self.desk
-    midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-    return d and d.on and desk.in_words(d.spent(midnight, time.time()), "today")
 
 
 ROUTES[:0] = EARLY

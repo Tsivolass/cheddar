@@ -2,6 +2,22 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.4
+- Types for you: "message Fame on Discord: dinner is ready", "ask my Claude how magnets work". It reads it back and sends it after your yes. 23 programs, and you can add others and choose their keys in Settings.
+- Dictation: hold the right Ctrl key and talk, in any window.
+- A new page, Records: papers, lending, notes, your week, exercise and Rewind.
+- "Show me when my wallet left the desk": Rewind, off until you switch it on in Settings.
+- "Remember this receipt", later "is my headset still under warranty?"
+- "I lent Fame my drill": both Cheddars remember.
+- Film a drawer with your phone, and it lists what's in it.
+- "What was that site I had open yesterday?", "how was my week?": off until you switch them on.
+- "Tell me when the render is done", and what a Unity error means.
+- "Clean up my downloads folder": the plan first, and "put everything back".
+- Counts your exercises, and tells you when you slouch.
+- On a video call, freeze the picture and both draw on it.
+- If a thing went missing, it says where it usually turns up.
+- The guard sends a short clip of what happened.
+
 ## 3.1.3
 - Call a friend: "hey Cheddar, call Fame", or "video call Fame". They say "answer" or "decline". You both need this version, and each of you allows it for the other: Settings, Friends, "Call you, and speak out loud here".
 - Spoken messages: "tell Fame dinner is ready".

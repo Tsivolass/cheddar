@@ -2,7 +2,9 @@
 
 import base64
 import json
+import re
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
@@ -41,6 +43,38 @@ def test_the_pages_open(web):
     for page in ("/records", "/rewind", "/records.js", "/rewind.js", "/typing.js"):
         status, body = web("GET", page)
         assert status == 200 and body
+
+
+def test_no_name_is_used_twice_on_a_page():
+    """Scripts of one page share their names, so the second `let busy` stops the whole script."""
+    folder = Path(server.__file__).parent / "web"
+    for page in folder.glob("*.html"):
+        seen = {}
+        for script in re.findall(r'<script src="/?([\w.]+)"', page.read_text(encoding="utf-8")):
+            for line in re.findall(r"^(?:let|const|(?:async )?function|class) ?\*? ?(.+)", (folder / script).read_text(encoding="utf-8"), re.M):
+                first = re.match(r"\w+", line)
+                names = [first[0]] if first else re.findall(r"\w+", line.split("}")[0])
+                names += re.findall(r", (\w+) =", line) if first and not re.match(r"\w+(?: = .*=>|\()", line) else []
+                for name in names:
+                    assert seen.setdefault(name, script) == script, f"{page.name}: {name} is in {seen[name]} and {script}"
+        assert seen, page.name
+
+
+def test_every_example_in_the_computer_guide_is_understood(web, monkeypatch):
+    """docs/computer.md promises these, so none of them may need Claude."""
+    a, reached = web.a, []
+    monkeypatch.setattr(a, "_ask_claude", lambda said, voice: pytest.fail(f"not understood: {said}"))
+    for name in ("put", "send", "take_back", "instead"):
+        monkeypatch.setattr(a.writer, name, lambda *given, name=name, **more: reached.append(name) or (("Typed. Send it?", True) if name == "put" else "Okay."))
+    guide = (Path(__file__).parent.parent / "docs" / "computer.md").read_text(encoding="utf-8")
+    said = re.findall(r'"([^"]+)"', guide.split("## What you can say")[1].split("## Typing into other programs")[0])
+    assert len(said) > 40
+    for words in said:
+        if words not in ("yes", "no", "no, say I'm on my way"):
+            a.pending = None
+            answer = a.handle(words)
+            assert answer.text and "went wrong" not in answer.text and "don't know that one" not in answer.text, f"{words}: {answer.text}"
+    assert reached.count("put") == 5 and "send" in reached
 
 
 def test_papers(web):
@@ -212,3 +246,4 @@ def test_an_older_cheddar_gets_no_board(talking):
 def test_the_longest_line_fits_in_one_message():
     points = [[0.1234, 0.5678]] * calls.Board.POINTS
     assert len(json.dumps({"event": "stroke", "id": "0" * 8, "points": points}, separators=(",", ":"))) < 2048
+

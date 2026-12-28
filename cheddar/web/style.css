@@ -250,6 +250,8 @@ input.wide { flex: 1; min-width: 200px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   dd { margin-bottom: 10px; }
+  header nav { gap: 0; }
+  header nav a { padding: 8px 9px; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { #level i { transition: none; } }
 

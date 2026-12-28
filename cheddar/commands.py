@@ -65,6 +65,12 @@ my city is Athens / will it rain today / give me the briefing / I'm leaving / I'
 when did I last use my camera / what's gathering dust / is anyone here
 teach blue mug (hold it up first) / what have I taught you / unlearn blue mug
 this is Maria, she's trusted / this is Maria, she's bypass (by voice) / Maria is bypass
+message Fame on Discord: dinner is ready / ask my Claude how magnets work / type hello / send it
+remember this receipt / is my headset still under warranty / I lent Fame my drill / what have I lent
+show me when my wallet left the desk / where could my keys be / scan my desk drawer
+what was that site I had open yesterday / how was my week / note: the menu needs a sound / what are my notes
+tell me when the render is done / what's wrong with the build / clean up my downloads folder / put everything back
+count my squats / next set / watch my posture
 ghost mode on / ghost mode off / status / are you up to date / update yourself / quit
 Anything else goes to Claude, if you have set up a login."""
 

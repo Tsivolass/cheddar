@@ -21,6 +21,7 @@ WAYS = {
     "volume": ("up", "down", "set", "mute", "unmute"),
     "power": ("on", "off", "restart", "sleep", "lock", "screen off", "cancel"),
     "light": ("on", "off", "set", "brighter", "dimmer"),
+    "loan": ("lent", "borrowed", "back"),
 }
 # name: the fields it can have
 KINDS = {

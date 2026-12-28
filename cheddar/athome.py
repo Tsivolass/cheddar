@@ -4,8 +4,8 @@ import re
 import time
 from datetime import date
 
-from . import CheddarError, body, rewind, text, when
-from .atdesk import ALLOWED, ask, as_said, turned_off
+from . import body, rewind, text, when
+from .atdesk import ALLOWED, as_said, turned_off
 from .commands import NO_CAMERA, ROUTES, Reply, your
 from .store import in_view
 from .text import STRONG
@@ -234,7 +234,7 @@ def usually(self, row):
 def _guess(self, voice, name):
     row, strength = self.store.find_object(self._proper(text.strip_article(name)))
     if strength != STRONG:
-        return None
+        return self._where(voice, name)         # maybe it's in a drawer, or a friend has it
     if in_view(row):
         return Reply(self._seen_sentence(row), row["snapshot"])
     lent = self.lending and self.lending.with_whom(row["name"])
@@ -271,7 +271,9 @@ def _count(self, voice, name):
 @early(r"(?:next|another|new|start(?: the)? next) set", r"(?:let's )?go again", r"again")
 def _next_set(self, voice):
     workout = self.coach and self.coach.workout
-    return workout.begin(workout.name) if workout and workout.sets else None
+    if workout and (workout.sets or workout.active):
+        return workout.begin(workout.name)
+    return "Which exercise? Say, for example: count my squats." if workout and re.search(r"\bset\b", self._said, re.I) else None
 
 
 @early(r"(?:i(?:'m| am) |that is |we(?:'re| are) )?(?:done|finished)(?: with (?:the|my) (?:workout|exercise|set|training))?", r"(?:stop|end|finish)(?: (?:counting|the workout|my workout|the set|training|exercising))?")
@@ -308,11 +310,4 @@ def _posture_off(self, voice):
     return "Okay, I won't look at how you sit any more."
 
 
-def need(service, what="I can't do that in this mode."):
-    if service is None:
-        raise CheddarError(what)
-    return service
-
-
 ROUTES[:0] = EARLY
-__all__ = ["ask", "need", "usually"]

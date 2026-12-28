@@ -156,7 +156,7 @@ class Waiting:
         else:
             program = pc.closest(words, list(names), lambda n: desk.shown(n + ".exe") if n else "", least=0.7)[0] or pc.closest(words, list(names), least=0.7)[0]
         if not program:
-            raise CheddarError(f"I don't see {words or 'a program'} running here.")
+            raise CheddarError(f"I don't see {'a program for that' if words in kinds or not words else words} running here.")
         with self.lock:
             self.jobs = [j for j in self.jobs if j.name != program][-4:] + [Job(program, now)]
         return f"I'll tell you when {self.jobs[-1].called} is done."
