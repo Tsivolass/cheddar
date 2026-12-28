@@ -822,9 +822,9 @@ def test_the_buttons_of_a_call(web, pair):  # noqa: F811
 
 
 def test_every_example_in_the_guide_is_understood(home, monkeypatch):
-    """docs/parts/talking.md promises these, so none of them may need Claude to be understood."""
+    """docs/talking.md promises these, so none of them may need Claude to be understood."""
     monkeypatch.setattr(home.a, "_ask_claude", lambda said, voice: pytest.fail(f"not understood: {said}"))
-    guide = (Path(__file__).parent.parent / "docs" / "parts" / "talking.md").read_text(encoding="utf-8")
+    guide = (Path(__file__).parent.parent / "docs" / "talking.md").read_text(encoding="utf-8")
     table = guide.split("## What you can say")[1].split("##")[0]
     on_a_call = [oncall.TRANSLATE, oncall.NOT_TRANSLATE, oncall.ALOUD, oncall.NOT_ALOUD, oncall.TAKE, oncall.STOP]
     said = [(row, words) for row in table.splitlines() if row.startswith("| ") for words in re.findall(r'"([^"]+)"', row)]

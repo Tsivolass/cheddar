@@ -71,6 +71,16 @@ show me when my wallet left the desk / where could my keys be / scan my desk dra
 what was that site I had open yesterday / how was my week / note: the menu needs a sound / what are my notes
 tell me when the render is done / what's wrong with the build / clean up my downloads folder / put everything back
 count my squats / next set / watch my posture
+tell me when the water boils / watch this and tell me if it moves / what are you watching / stop watching
+guide me through changing a bike tyre / next / repeat / what do I need / stop the guide
+watch me do this / that's it / export the video / what have you learned / where is the export button
+the desk is 120 by 60 cm / will the desk fit next to the fridge / how big is this
+what part is this / do I have another one of these / do I already have a hammer / make my insurance list
+tell me when the PS5 drops below 400 euros / track 1234567890 with ACS / where is my parcel
+interpret for us / translate the call / take notes of this call / what did I promise Fame
+only one of you should answer / follow me / continue on my other PC / send the newest download to Fame's PC / is my safe copy up to date
+I take vitamin D every morning at 9 / I took it / turn everything off when I fall asleep
+install the offline brain / which brain are you using
 ghost mode on / ghost mode off / status / are you up to date / update yourself / quit
 Anything else goes to Claude, if you have set up a login."""
 

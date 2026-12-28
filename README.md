@@ -174,6 +174,14 @@ Start with "hey Cheddar", or type without it.
 | Your day | "what do I have tomorrow", "add dentist to my calendar tomorrow at 5", "what's next" |
 | Kitchen | "add milk to the shopping list", "we're out of eggs", "what's in the fridge", "what can I cook" |
 | How it is | "gaming mode", "be more cheeky", "use another voice", "speak Greek" |
+| Watching | "tell me when the water boils", "watch this and tell me if it moves", "I take vitamin D every morning at 9". [More](docs/noticing.md) |
+| Step by step | "guide me through changing a bike tyre", "next", "is this right?" [More](docs/noticing.md) |
+| On your screen | "watch me do this", then "export the video"; "where is the export button?" [More](docs/showing.md) |
+| Your things | "will the desk fit next to the fridge", "what part is this", "make my insurance list". [More](docs/belongings.md) |
+| Prices, parcels | "tell me when the PS5 drops below 400 euros", "track 1234567890 with ACS". [More](docs/errands.md) |
+| Languages, notes | "interpret for us", "translate the call", "take notes of this call". [More](docs/talking.md) |
+| Two Cheddars | "only one of you should answer", "follow me", "continue on my other PC". [More](docs/nearby.md) |
+| Without Claude | "install the offline brain", "what's 17 percent of 240". [More](docs/offline.md) |
 | Doing | "open Unity", "play my chill playlist on Spotify", "turn off the lights", "wake me up at 7". [More](docs/control.md) |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
 | People | "this is Maria, she's trusted", "Maria is bypass" (by voice, see below) |
@@ -266,6 +274,14 @@ scan the code. The phone can then show the page, be a camera, listen, and get al
   deleted after 24 hours, screen memory after 14 days, the week after five weeks. None of it is ever sent to Claude, except the pictures of a guarded visit below.
 * With a key, Claude gets the photo of a paper you show, a few pictures of a drawer you scan, up to 10 times a day a few pictures of a visit while the guard is on, and
   the names of the files in a folder if you ask for a special way of tidying.
+* A picture of a spot you ask it to watch goes to Claude when something changes there, at most 90 a day, faces hidden. So does one of your work when a guide looks along,
+  after you agreed, and one of a part you ask about. A photo you measure with stays here.
+* Pointing at the screen sends Claude a picture of that one window, after you agreed. Private windows, banks and password managers never. What you showed it once stays here.
+* Interpreting and translating send the words to Claude, never the sound. Notes of a call need your friend's yes, and only the summary uses Claude.
+* A price is looked up at the shop's own page, and a parcel at the courier, who gets the number and nothing else.
+* A safe copy is locked before it leaves your computer. Whoever keeps it can't open it. Files, pages and calls that move to another computer are encrypted on the way.
+* What it notices when you fall asleep and your list of medicines stay on this computer, and are never sent to a friend. If you speak Greek with it, what you say about medicine is
+  translated by Claude.
 * What you dictate, and what you have typed into other programs, is not kept.
 * A call goes from one Cheddar to the other through Tailscale, which encrypts it. It is never recorded, and nobody sees or hears anything before
   somebody answers. Your camera is only shown in a video call, or when you say "camera on".
@@ -308,7 +324,7 @@ often, and relatives were not tested. The settings for hearing its name were cho
 * Small or half-covered things are missed, or called something similar. Teaching them helps a lot.
 * It doesn't listen while it talks, so wait for it to finish.
 * English and Greek only, and Greek less well. The hearing model knows 25 languages; pieces of words in other alphabets are switched off.
-* Two Cheddars in one room both hear "hey Cheddar", and both answer. They recognise each other's voice and don't answer that, except very short sentences
+* Two Cheddars in one room both hear "hey Cheddar", and both answer, unless you say "only one of you should answer" at both. They recognise each other's voice and don't answer that, except very short sentences
   such as "Yes?" and sometimes in a room with a lot of echo.
 * On a call it takes the friend's voice out of what your microphone hears. With loud speakers close to the microphone a little may be left; headphones
   solve that.
@@ -324,6 +340,11 @@ models are tried too. **Not** tested:
   pages, the others from guides, so some may need correcting in Settings
 * dictation with a real key and microphone, real receipts, a real Unity project, a real render
 * counting exercises on people in a real room. It was tried on a few published videos
+* watching, guides, part names and pointing with the real Claude: a pretend one stood in for it. Real boiling water and real people asleep neither
+* the real pages of shops and couriers, which may refuse programs or look different
+* two computers with real microphones in one room, music that moves between real speakers, and reading the address out of a real browser
+* the offline brain on a graphics card. Without one it was tried on Windows
+* interpreting between real people. Short Greek sentences are often misheard
 * a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
 * faces of people who move about in a real room: the face numbers come from published photos
 * Tailscale, or two real homes: the link, calls and the training were tested between two copies on one computer. For calls, a pretend sound card
@@ -381,6 +402,14 @@ passed there on Linux and Windows, GitHub builds the installer and publishes it,
 | `atdesk.py`, `desk.py`, `screens.py`, `unity.py`, `waiting.py`, `jobs.py` | What is said at the computer; the week and notes, screen memory, Unity, "it's done", tidying |
 | `athome.py`, `papers.py`, `reading.py`, `lending.py`, `scan.py`, `rewind.py`, `body.py` | What is said around the room; papers, reading text, lending, scanning, Rewind, exercise and posture |
 | `more.py`, `records.py` | Putting those together, and their part of the pages |
+| `tools.py`, `*_page.py` | The frame that the parts below plug into, and their sections of the Tools page |
+| `noticing.py`, `lookout.py`, `spot.py`, `guide.py`, `dozing.py`, `medicine.py` | Watching a spot, step by step, falling asleep, medicine |
+| `showing.py`, `learned.py`, `steps.py`, `repeating.py`, `finding.py`, `desktop.py`, `pointing.py` | Doing again what was shown once, and pointing at the screen |
+| `belongings.py`, `measure.py`, `fitting.py`, `owned.py`, `insurance.py`, `pdf.py` | Measuring, what fits where, parts, what is there already, the insurance list |
+| `errands.py`, `prices.py`, `parcels.py` | Prices and parcels |
+| `talking.py`, `interpret.py`, `oncall.py`, `minutes.py` | Interpreting, words on a call, notes of what was said |
+| `nearby.py`, `nearest.py`, `handover.py`, `clipboard.py`, `follow.py`, `safecopy.py`, `recoverywords.py` | Only the nearest answers, pages and files that move on, following, the safe copy |
+| `offline.py`, `ownbrain.py` | Sums, and the AI on this computer |
 | `gestures.py`, `gaming.py`, `greek.py` | Hand signs, gaming mode, Greek |
 | `phones.py`, `alerts.py` | The page's private address for phones, and messages to them |
 | `update.py`, `keeper.py` | New versions: finding, installing, going back. The keeper is the process that starts Cheddar again |
@@ -395,4 +424,5 @@ After changing the detector's words, run `tools/make_words.py`. `CHEDDAR_BUILD_S
 Cheddar is Apache-2.0. The models it downloads have their own: D-FINE is Apache-2.0 in its original repository (the converted copy
 doesn't state one), SigLIP 2 Apache-2.0, Parakeet Ultra by Moondream (hears English), made from NVIDIA's Parakeet TDT 0.6b v3, both CC BY 4.0, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0,
 YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0, MediaPipe's palm and hand models Apache-2.0,
-PP-OCRv5 (reads text) Apache-2.0, RTMPose (finds joints) Apache-2.0.
+PP-OCRv5 (reads text) Apache-2.0, RTMPose (finds joints) Apache-2.0. The offline brain is Gemma 4 (Apache-2.0), run by llama.cpp (MIT).
+The insurance list is set in DejaVu Sans, whose licence is in `cheddar/print-licence.txt`.

@@ -21,7 +21,7 @@ from cheddar.lending import Lending
 from cheddar.pdf import Pdf
 from cheddar.store import Store
 
-GUIDE = Path(__file__).parent.parent / "docs" / "parts" / "belongings.md"
+GUIDE = Path(__file__).parent.parent / "docs" / "belongings.md"
 FOCAL = 0.72
 
 

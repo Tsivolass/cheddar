@@ -2,6 +2,26 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.6
+- A new page, Tools, with most of what is below.
+- Only the Cheddar that hears you best answers. Switch it on at both.
+- "Tell me when the water boils": it watches one spot and tells you, on your phone too. Don't rely on it alone for the stove.
+- "Watch me do this", then "that's it": it repeats what you showed it on the computer.
+- "Where is the export button?" puts a ring around it on your screen, one step at a time.
+- "Guide me through changing a bike tyre": one step at a time, and it can look along.
+- "Will the desk fit next to the fridge?": measures with a photo that has a bank card in it.
+- Hold up a screw or a cable: "what part is this?" And in a shop: "do I already have a hammer?"
+- Price watch and parcels: "tell me when the PS5 drops below 400 euros", "track 1234567890 with ACS".
+- "Interpret for us", between Greek and English. On a call: "translate the call".
+- "Take notes of this call", if your friend says yes. Later: "what did I promise Fame?"
+- An offline brain that answers when the internet or your credit is gone.
+- "Continue on my other PC", "send the newest download to Fame's PC", and "follow me" for music, timers and calls.
+- Turns off the TV and the lights when you fall asleep, if you switch it on.
+- "I take vitamin D every morning at 9": reminds you, and remembers what you said.
+- "Make my insurance list": a PDF with pictures and prices.
+- A safe copy of its memory on a friend's computer that only your 24 words open.
+- What two computers do together needs this version on both.
+
 ## 3.1.5
 - Hears and speaks only English and Greek. A short word could come out in Russian.
 - Updates work on computers where it said "Is there internet?" although there was. If something else is in the way, it says what.

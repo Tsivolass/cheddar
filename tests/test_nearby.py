@@ -323,7 +323,7 @@ def test_every_sentence_of_the_guide_and_the_page_is_understood():
     from cheddar.commands import normalise
     root = Path(nearby.__file__).parent
     page = (root / "web/tools.html").read_text("utf-8").split("<!-- nearby -->")[1].split("<!-- end of nearby -->")[0]
-    guide = (root.parent / "docs/parts/nearby.md").read_text("utf-8")
+    guide = (root.parent / "docs/nearby.md").read_text("utf-8")
     sentences = [line[2:] for line in guide.splitlines() if line.startswith("- \"")]
     words = [w for line in sentences for w in said_in(line)] + ["take files from Tsiv", "let Tsiv send me files", "don't let Tsiv send me files", "keep a safe copy for Tsiv", "stop"]
     words += [w for p in re.findall(r"<p>(.*?)</p>", page) for w in said_in(p) if w != "hey Cheddar"]

@@ -1,4 +1,4 @@
-## Offline brain
+# Without Claude: the offline brain
 
 > install the offline brain
 > which brain are you using?

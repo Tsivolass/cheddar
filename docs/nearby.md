@@ -1,6 +1,6 @@
 # Two Cheddars that belong together
 
-Everything here needs a second Cheddar that is linked with yours: a friend's, or another computer of your own. How to link them is in [Two houses](../two-houses.md). For your own second computer, also switch on "This is another computer of mine" for it, on both sides (Settings, Friends).
+Everything here needs a second Cheddar that is linked with yours: a friend's, or another computer of your own. How to link them is in [Two houses](two-houses.md). For your own second computer, also switch on "This is another computer of mine" for it, on both sides (Settings, Friends).
 
 All of it starts switched off, and is switched on for each friend. The switches are on the Tools page. Both Cheddars need this version. An older one goes on working as before, and yours says that it has to be updated.
 

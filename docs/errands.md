@@ -1,3 +1,7 @@
+# Prices and parcels
+
+Both are also on the Tools page.
+
 ## Price watch
 
 > tell me when the PS5 Pro drops below 650 euros

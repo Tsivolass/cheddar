@@ -1,3 +1,5 @@
+# On your screen: show it once, and point at it
+
 ## Show it once
 
 Show Cheddar something on your Windows computer once, and it can do it again. This needs no Claude key.

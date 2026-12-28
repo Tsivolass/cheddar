@@ -16,7 +16,7 @@ from cheddar import CheddarError, noticing
 from cheddar.commands import GHOST_BLOCKED, Reply
 from cheddar.lookout import Watch
 
-GUIDE = Path(__file__).parent.parent / "docs" / "parts" / "noticing.md"
+GUIDE = Path(__file__).parent.parent / "docs" / "noticing.md"
 
 
 @pytest.fixture
@@ -316,7 +316,7 @@ def test_the_page(web):  # noqa: F811
 
 
 def test_every_example_in_the_guide_is_understood(a, monkeypatch):
-    """docs/parts/noticing.md promises these, so none of them may need Claude to be understood."""
+    """docs/noticing.md promises these, so none of them may need Claude to be understood."""
     monkeypatch.setattr(a.tools.guide, "look_now", lambda: "That looks right.")
     a.brain = a.tools.guide.brain = Claude(a.store)
     monkeypatch.setattr("cheddar.guide.write", lambda *given: dict(PLAN))

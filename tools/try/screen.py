@@ -197,7 +197,8 @@ def pointing_at_it(folder, store):
 def a_page(folder, store):
     """A page in Edge with a field for a name and one for a password"""
     page = folder / "page.html"
-    page.write_text("<title>Sign in here</title><body style='font:20px sans-serif;margin:40px'><p><input id=n autofocus size=30 aria-label=Name></p><p><input type=password size=30 aria-label=Secret></p><p><button onclick=\"document.title='Pressed '+n.value\">Continue</button></p>", encoding="utf-8")
+    page.write_text("<title>Sign in here</title><body style='font:20px sans-serif;margin:40px'><p><input id=n autofocus size=30 aria-label=Name></p><p><input type=password size=30 aria-label=Secret></p><p><button onclick=\"document.title='Pressed '+n.value\">Continue</button></p>"
+                    "<script>document.title += ' [' + [...document.querySelectorAll('input,button')].map(e => e.getBoundingClientRect()).map(r => [r.x, r.y, r.width, r.height].map(Math.round)).join(';') + ']'</script>", encoding="utf-8")
     edge = next((p for base in ("ProgramFiles(x86)", "ProgramFiles") for p in [Path(os.environ.get(base, "")) / "Microsoft/Edge/Application/msedge.exe"] if p.is_file()), None)
     if edge is None:
         print("   there is no Edge")
@@ -210,22 +211,21 @@ def a_page(folder, store):
         desktop.bring(window)
         time.sleep(3)
         print("  ", window)
-        controls, boxes = desktop.Controls(), {}
+        controls = desktop.Controls()
         print("   focused:", controls.focused(5))
-        for y in range(window.box[1] + 90, window.box[3] - 20, 12):
-            found = controls.at(window.box[0] + 90, y, 3)
-            if found and found.name in ("Name", "Secret", "Continue"):
-                boxes[found.name] = found
-        for found in boxes.values():
-            print("  ", found)
-        if len(boxes) < 3:
-            for y in range(window.box[1] + 90, window.box[3] - 20, 40):
-                print("   at", y, controls.at(window.box[0] + 90, y, 3))
-        hand.boxes = {n: (c.box[0], c.box[1], c.box[2] - c.box[0], c.box[3] - c.box[1]) for n, c in boxes.items()}
+        area = next(c for y in range(window.box[1] + 60, window.box[3], 40) for c in [controls.at(window.box[0] + 90, y, 3)] if c and c.kind == 50030)
+        places = [list(map(int, one.split(","))) for one in next(w for w in desktop.windows() if "Sign in here" in w.title).title.split("[")[1].split("]")[0].split(";")]
+        hand.boxes = {n: (area.box[0] + x, area.box[1] + y, w, h) for n, (x, y, w, h) in zip(("Name", "Secret", "Continue"), places)}
+        for n in hand.boxes:
+            for _ in range(3):
+                print("   at", n, hand.middle(n), controls.at(*hand.middle(n), 3))
+                time.sleep(0.4)
         part.watch("sign in")
         hand.click("Name")
+        print("   focused:", controls.focused(3))
         hand.types("maria")
         hand.click("Secret")
+        print("   focused:", controls.focused(3))
         hand.types("hunter")
         hand.click("Continue")
         row, more = part.finish()

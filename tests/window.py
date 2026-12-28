@@ -38,7 +38,7 @@ def where():
                 **{b.cget("text"): [b.winfo_rootx(), b.winfo_rooty(), b.winfo_width(), b.winfo_height()] for b in window.winfo_children() if isinstance(b, tkinter.Button)}})
 def moves():
     for line in sys.stdin:
-        x, y = line.split(maxsplit=1)
+        x, y = line.strip().split(maxsplit=1)
         if x == "drop":
             window.after(0, lambda: ([b.place_forget() for b in window.winfo_children() if b.winfo_class() == "Button" and b.cget("text") == y.strip()], window.after(300, where)))
         else:
