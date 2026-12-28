@@ -33,6 +33,8 @@ def add(a, kit):
 
 
 def forget(a):
+    if not a.tools.sizes:
+        return
     a.tools.sizes.last = a.tools.owned.last = None
     a.tools.insurance.forget()
 

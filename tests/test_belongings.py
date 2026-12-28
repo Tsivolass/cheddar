@@ -564,6 +564,14 @@ def test_every_example_in_the_guide_is_understood(home):
         assert any(p.fullmatch(normalise(words)) for p, _ in belongings.EARLY), words
 
 
+def test_forgetting_everything(home, store):
+    says(home, "the desk is 60 cm wide")
+    home.tools.sizes.last = home.tools.insurance.pdf = 1
+    belongings.forget(home)
+    assert home.tools.sizes.last is None and home.tools.insurance.pdf is None
+    belongings.forget(Assistant(store))         # where these parts were never added
+
+
 def test_problems_are_sentences(home):
     with pytest.raises(CheddarError):
         home.tools.sizes.keep("the", {"width": (5, 1)})

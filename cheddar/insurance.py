@@ -130,8 +130,6 @@ class Insurance:
 
     def _work(self, chosen, then):
         try:
-            if self.house and self.house.faces:
-                self.house.be_patient()
             self.pdf = (time.time(), self.make(chosen, self.store.get_state("language", "en")), len(chosen))
         except CheddarError as error:
             self.trouble = str(error)
@@ -153,6 +151,8 @@ class Insurance:
     def _clean(self, frame):
         """Without faces, or None if I can't make sure of that."""
         try:
+            if self.house:
+                self.house.be_patient()
             return faceless(self.house, frame)
         except CheddarError:
             return None
@@ -173,7 +173,8 @@ class Insurance:
 
     def make(self, chosen, language="en"):
         """The PDF, as bytes."""
-        say, pdf = WORDS[language if language in WORDS else "en"], Pdf(WORDS[language if language in WORDS else "en"]["title"], language)
+        say = WORDS[language if language in WORDS else "en"]
+        pdf = Pdf(say["title"], language)
         right, y, receipts, room = A4[0] - EDGE, EDGE + 26, {}, None
         pdf.page()
         pdf.text(EDGE, y, say["title"], 24, True)

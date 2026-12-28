@@ -104,8 +104,8 @@ class Owned:
 
     # -- looking ---------------------------------------------------------------------------------------------------------------------
 
-    def look(self, frame, box=None, words=""):
-        """What is in a picture. `box`: where in it the thing is, if that is known. `words`: what they call it."""
+    def look(self, frame, box=None):
+        """What is in a picture. `box`: where in it the thing is, if that is known."""
         house = self.a.house
         try:
             tool = house._tool() if house else None
@@ -113,10 +113,10 @@ class Owned:
             tool = None
         box = box or tool and tool.guess_object(frame) or (0.15, 0.15, 0.85, 0.85)
         brain = self.a.brain if self.a.brain and self.a.brain.available and self.a.brain.send_pictures else None
-        seen, trouble = Seen(name=words, kind=words, at=time.time()), None
+        seen, trouble = Seen(at=time.time()), None
         if tool:
             seen.vector = tool.look_like(frame, box)
-        if not words and brain:
+        if brain:
             try:
                 cards = measure.cards(frame)
                 seen.size = self._size(frame, cards)

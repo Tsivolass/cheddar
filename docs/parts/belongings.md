@@ -50,7 +50,8 @@ picture with the thing in it goes to Claude, with faces hidden and a card covere
 
 ## Do I have this already?
 
-For when you're in a shop. On your phone, open the Tools page and press **Take a photo** at the top. I compare the photo with everything that I know you have, by name and by look, and answer in one line,
+For when you're in a shop. On your phone, open the Tools page and press **Take a photo** under
+**Do I have this already?**. I compare the photo with everything that I know you have, by name and by look, and answer in one line,
 with the picture of yours if there is one. Or ask:
 
 - "Do I already have a hammer?"
