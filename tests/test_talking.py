@@ -913,9 +913,9 @@ def test_a_real_room_is_interpreted(home):
                 talk.hear(sentence)
     says("Where is the train station, please?", 3)          # this is the voice of a Cheddar, so it is not for me
     assert not home.room.interpreter.lines
-    for who in (3, 6):
+    for who, words in ((3, "I am somebody who lives in this house and talks a lot."), (6, "Μένω σε αυτό το σπίτι και μου αρέσει να μιλάω πολύ.")):
         mouth.voice = who
-        home.store.enroll(f"voice {who}", "trusted", ears.voiceprint(resample(*mouth.say("I am somebody who lives in this house and talks a lot."))))
+        home.store.enroll(f"voice {who}", "trusted", ears.voiceprint(resample(*mouth.say(words))))
     says("Where is the train station, please?", 3)
     says("Ο σταθμός είναι δίπλα στο σχολείο.", 6)
     says("Σταμάτα να διερμηνεύεις.", 6)

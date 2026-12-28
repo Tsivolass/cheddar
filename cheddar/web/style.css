@@ -296,6 +296,7 @@ th:first-child, td:first-child { text-align: left; }
 #tape-slider { width: 100%; padding: 0; accent-color: var(--cheddar); }
 form.under { margin: 0 0 14px !important; }
 @media (max-width: 520px) { .found { grid-template-columns: 58px minmax(0, 1fr) 40px; } .found .where { grid-column: 2; grid-row: 2; } }
+#call-notes-list { margin-top: 12px; }
 #call-words p { margin: 8px 0 0; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; }
 #call-words .hint { display: block; font-size: 14px; }
 .meeting { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
