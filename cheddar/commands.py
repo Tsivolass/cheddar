@@ -155,7 +155,8 @@ def your(name):
 class Assistant:
     def __init__(self, store, house=None, brain=None, room="bedroom"):
         from . import daily     # it adds to ROUTES, and needs this module for that
-        self.daily = daily
+        from . import atdesk, athome        # these go before it
+        self.daily, self.atdesk, self.athome = daily, atdesk, athome
         self.store, self.house, self.brain, self.room = store, house, brain, room
         self._said = ""
         self.friends = None  # set by the program: the link to other people's Cheddars
@@ -166,6 +167,9 @@ class Assistant:
         self.calls = None    # set by the program: calls with friends
         self.hands = None    # set by the program: what does things, such as opening programs
         self.agenda = self.outings = self.habits = self.scenes = self.gaming = None     # set by the program too
+        self.writer = self.dictation = self.desk = self.screens = self.waiting = self.unity = self.jobs = None      # what happens on this computer
+        self.papers = self.lending = self.rewind = self.coach = self.scans = None
+        self.show = lambda page: None       # opens one of my pages on this computer's screen
         self.announce = lambda words: None  # says something that nobody asked for just now
         self._talking = threading.local()  # .stranger: is the voice of this thread's sentence unknown?
 
@@ -177,6 +181,9 @@ class Assistant:
         self._talking.stranger = voice is not None and not voice.tier and bool(self.store.people())
         try:
             self._said = said
+            typed = self.atdesk.typing(self, said, voice)       # before translating, since a message stays in its language
+            if typed:
+                return typed
             meant = self._in_english(said)
             reply = self._dispatch(meant or said, voice)
             reply.text = self.daily.MANNERS.get(self.style, {}).get(reply.text, reply.text)
@@ -212,7 +219,7 @@ class Assistant:
 
     def in_my_language(self, words):
         """Something that I say by myself, in the language that was chosen."""
-        return greek.to_greek(words, self.brain, self._all_names()) if self.store.get_state("language", "en") == "el" and not greek.is_greek(words) else words
+        return greek.to_greek(words, self.brain, self._all_names()) if not words.isdigit() and self.store.get_state("language", "en") == "el" and not greek.is_greek(words) else words
 
     @property
     def style(self):
@@ -410,6 +417,9 @@ class Assistant:
                 self.pending = None
                 return Reply("Okay, I won't.")
             return None
+        if kind == "ask":
+            words = self.atdesk.answered(self, data, t)
+            return words if words is None or isinstance(words, Reply) else Reply(words)
         if kind in ("buy", "habit"):
             words = self.daily.answer(self, kind, data, t)
             return words and Reply(words)
@@ -693,7 +703,8 @@ class Assistant:
             near = "someone" if last[0]["who"] == "someone" else last[0]["who"].title()
             left = self.store.emptied(last[0]["room"], last[0]["at"] - 30, 150)
             took = f" {text.capitalize(near)} probably took {them}{' along' if left else ''}."
-        return f"I last saw {your(name)} {self._spot(row)}, {when}.{took}"
+        lent = "" if took or not self.lending else self.lending.with_whom(name) or ""
+        return f"I last saw {your(name)} {self._spot(row)}, {when}.{took}{' ' + lent if lent else '' if took else self.athome.usually(self, row)}"
 
     @staticmethod
     def _item(item):
@@ -1056,6 +1067,8 @@ class Assistant:
             return None  # "I'm looking for a new job"
         if answer:
             return answer
+        if owned and self.lending and self.lending.with_whom(name):
+            return self.lending.with_whom(name)
         if not mine and self.brain and self.brain.available:
             return None  # "where is Paris"
         return f"I haven't seen {your(name)}."
@@ -1901,7 +1914,9 @@ class Assistant:
         try:
             hands = {"places": self.hands.places(), "do": lambda action: self._claude_does(action, voice, said),
                      "later": (lambda sentence: self._claude_plans(sentence, voice)) if self.routines else None,
-                     "note": lambda fact: self._claude_notes(fact, voice)} if self.hands else None
+                     "note": lambda fact: self._claude_notes(fact, voice),
+                     "write": (lambda app, to, words: self._claude_writes(app, to, words, voice)) if self.writer else None,
+                     "say": (lambda sentence: self._claude_says(sentence, voice)) if self.desk else None} if self.hands else None
             if self.store.get_state("language", "en") == "el":
                 extra += " They speak Greek or English. Speech recognition may have written Greek in other letters. Answer in the language they used."
             about = " ".join(filter(None, ["" if self._stranger else self.daily.about(self.store), extra]))
@@ -1943,6 +1958,42 @@ class Assistant:
             return self._later(made, voice) if made else "I don't understand that. Use one of the forms in the description, or tell the user it isn't possible."
         except CheddarError as error:
             return str(error)
+
+    def _claude_writes(self, app, to, words, voice):
+        """Claude wrote a message for somebody. It is typed, and only sent after a yes."""
+        from .messages import MOST, Asked
+        try:
+            self._need_owner(voice, "type")
+            apps = self.writer.apps
+            key = next((k for k, a in apps.items() if str(app).lower() in (k, a.name.lower(), *a.heard)), None)
+            if not key or not str(words).strip() or not apps[key].ask and not str(to).strip():
+                return f"I can type in these: {text.join(a.name for a in apps.values())}. For a chat I also need the name of the person."
+            reply = self.atdesk.write(self, Asked(key, "" if apps[key].ask else str(to).strip()[:60], str(words).strip()[:MOST]))
+            return f"It's typed but not sent. Answer with exactly this: {reply.text}" if self.pending else reply.text
+        except CheddarError as error:
+            return str(error)
+
+    def _claude_says(self, sentence, voice):
+        """One of the sentences that Claude may use as well, such as asking for a warranty."""
+        t = normalise(str(sentence))
+        said, self._said = self._said, str(sentence)
+        try:
+            for pattern, function in ROUTES:
+                match = pattern.fullmatch(t) if function.__name__ in self.atdesk.ALLOWED else None
+                reply = function(self, voice, **match.groupdict()) if match else None
+                if reply:
+                    words = reply.text if isinstance(reply, Reply) else reply
+                    return words + (" (The user has to answer this question first.)" if words.endswith("?") else "")
+            return "I don't understand that. Use one of the forms in the description."
+        except (CheddarError, GhostModeError) as error:
+            return str(error) or "Not in ghost mode."
+        finally:
+            self._said = said
+
+    def _friendly(self, who):
+        """Is this the name of a friend with a Cheddar, or of somebody whose face or voice I know?"""
+        return bool(self.friends and self.friends.named(who) or any(text.same_exact(who, n) for n in (*self.store.faces(), *(p[0] for p in self.store.people())))
+                    or self.lending and any(text.same_exact(who, r["who"]) for r in self.lending.rows()))
 
     def _claude_notes(self, fact, voice):
         try:

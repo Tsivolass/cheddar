@@ -25,7 +25,7 @@ log = logging.getLogger("cheddar")
 # Only these are ever contacted, whatever a page says.
 SERVICES = ("fcm.googleapis.com", "web.push.apple.com", ".push.apple.com", "updates.push.services.mozilla.com",
             ".push.services.mozilla.com", ".notify.windows.com")
-KINDS = {"guard": 60, "left": 600, "rules": 5}  # seconds between two messages of a kind about the same thing
+KINDS = {"guard": 60, "left": 600, "rules": 5, "done": 60}  # seconds between two messages of a kind about the same thing
 OUT_FOR = 60.0                      # this long without anybody in view is "you left"
 MOST_PHONES = 10
 
@@ -138,7 +138,7 @@ class Alerts:
             if number is None and len(phones) >= MOST_PHONES:
                 raise CheddarError("That's enough phones. Remove one first.")
             number = number or secrets.token_hex(6)
-            phones[number] = {"guard": True, "left": True, "rules": True, "since": time.time(), **phones.get(number, {}),
+            phones[number] = {**dict.fromkeys(KINDS, True), "since": time.time(), **phones.get(number, {}),
                               "name": text.clean_name(name) or "phone", "endpoint": endpoint, "key": key, "secret": secret}
             self.store.set_state("phones", phones)
         return number
@@ -159,8 +159,8 @@ class Alerts:
 
     # -- sending -----------------------------------------------------------------------------------
 
-    def __call__(self, kind, message):
-        """Something happened that a phone may want to know. Returns at once."""
+    def __call__(self, kind, message, page=""):
+        """Something happened that a phone may want to know. `page`: what to open when it is pressed. Returns at once."""
         if kind == "left":
             with self._lock:
                 if self._timer:
@@ -169,7 +169,7 @@ class Alerts:
                 self._timer.daemon = True
                 self._timer.start()
         else:
-            threading.Thread(target=self.tell, args=(kind, message), name="alert", daemon=True).start()
+            threading.Thread(target=self.tell, args=(kind, message, page), name="alert", daemon=True).start()
 
     def _if_out(self):
         """Everybody left some room a while ago. If they are nowhere else either, say what stayed behind."""
@@ -184,7 +184,7 @@ class Alerts:
         except Exception:  # Cheddar is stopping
             log.exception("could not check what was left behind")
 
-    def tell(self, kind, message):
+    def tell(self, kind, message, page=""):
         """Send to every phone that wants this kind, but not the same thing again and again."""
         now = time.monotonic()
         with self._lock:
@@ -192,15 +192,15 @@ class Alerts:
                 return 0
             self._last = {k: t for k, t in self._last.items() if now - t < max(KINDS.values())}
             self._last[kind, message] = now
-        return sum(self.send(i, message) == "" for i, p in self._phones().items() if p.get(kind, True))
+        return sum(self.send(i, message, page) == "" for i, p in self._phones().items() if p.get(kind, True))
 
-    def send(self, number, message):
+    def send(self, number, message, page=""):
         """Returns "" if it was accepted, or a sentence."""
         phone = self._phones().get(number)
         if phone is None:
             return "I don't have that phone any more."
         try:
-            body = encrypt(json.dumps({"text": message[:300]}).encode(), _raw(phone["key"], 65), _raw(phone["secret"], 16))
+            body = encrypt(json.dumps({"text": message[:300], **({"page": page} if page else {})}).encode(), _raw(phone["key"], 65), _raw(phone["secret"], 16))
             status = self.post(phone["endpoint"], body, self._headers(phone["endpoint"]))
         except Exception as error:
             log.error("alert: %s: %s", type(error).__name__, error)

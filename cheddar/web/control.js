@@ -115,20 +115,13 @@ $("fridge-photo").onchange = async () => {
   if (!file) return;
   looking = $("fridge-go").disabled = true;
   setText($("fridge-result"), "Looking");
-  const address = URL.createObjectURL(file);
   try {
-    const picture = el("img", { src: address });
-    try { await picture.decode(); } catch { throw new Error("I can't read that picture."); }
-    const scale = Math.min(1, 1800 / Math.max(picture.naturalWidth, picture.naturalHeight));
-    const sheet = el("canvas", { width: Math.round(picture.naturalWidth * scale), height: Math.round(picture.naturalHeight * scale) });
-    sheet.getContext("2d").drawImage(picture, 0, 0, sheet.width, sheet.height);
-    const { text, ask } = await call("/api/fridge", { photo: sheet.toDataURL("image/jpeg", 0.85).split(",")[1] });
+    const { text, ask } = await call("/api/fridge", { photo: await photoFrom(file, 1800) });
     const reply = (words) => async () => { setText($("fridge-result"), (await call("/api/say", { text: words })).text); everyday(); };
     $("fridge-result").replaceChildren(text + " ", ...(ask ? [button("Yes", reply("yes"), { className: "small" }), " ", button("No", reply("no"), { className: "small" })] : []));
   } catch (error) {
     setText($("fridge-result"), error.message);
   }
-  URL.revokeObjectURL(address);
   looking = false;
   everyday();
 };

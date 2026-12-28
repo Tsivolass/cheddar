@@ -12,7 +12,7 @@
 <body>
 <header>
   <h1>Cheddar</h1>
-  <nav aria-label="Pages"><a href="/" aria-current="page">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/settings">Settings</a></nav>
+  <nav aria-label="Pages"><a href="/" aria-current="page">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/records">Records</a><a href="/settings">Settings</a></nav>
   <p id="status" role="status">Connecting</p>
   <a id="device" class="button" href="/camera">Use this device</a>
   <button id="ghost" type="button" aria-pressed="false">Ghost mode</button>
@@ -22,6 +22,8 @@
     <div id="call" hidden>
       <p id="call-now" role="status"></p>
       <img id="call-picture" alt="What your friend's camera sees" hidden>
+      <div id="board" hidden><img id="board-picture" alt="The picture that you both draw on" draggable="false"><canvas id="board-lines"></canvas></div>
+      <p id="board-hint" class="hint" hidden>Draw on the picture with your finger or the mouse. You both see it.</p>
       <div class="row" id="call-buttons"></div>
       <p class="hint">You talk through the computer where Cheddar runs.</p>
     </div>

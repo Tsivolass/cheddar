@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 import numpy as np
 
-from . import api, control, everyday  # noqa: F401  (each adds what the pages can ask for)
+from . import api, control, everyday, records  # noqa: F401  (each adds what the pages can ask for)
 from .camera import decode_jpeg, encode_jpeg
 from .alerts import Alerts
 from .detect import FURNITURE
@@ -35,11 +35,12 @@ from .watcher import draw_box
 MAX_FPS = 15
 TILE = 640       # width of the small pictures
 MOST_STILLS = 24
-LIMITS = {"/api/frame": 8 << 20, "/api/fridge": 8 << 20, "/api/audio": 1 << 20}
+LIMITS = {"/api/frame": 8 << 20, "/api/fridge": 8 << 20, "/api/paper": 12 << 20, "/api/scan/frame": 2 << 20, "/api/audio": 1 << 20}
 # Types are spelled out because Windows takes its guesses from the registry, which is often wrong about .js.
 PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html"), "/settings": ("settings.html", "text/html"),
          "/control": ("control.html", "text/html"), "/control.js": ("control.js", "text/javascript"),
-         "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
+         "/rewind": ("rewind.html", "text/html"), "/rewind.js": ("rewind.js", "text/javascript"), "/records": ("records.html", "text/html"), "/records.js": ("records.js", "text/javascript"),
+         "/typing.js": ("typing.js", "text/javascript"), "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
          "/shared.js": ("shared.js", "text/javascript"), "/memory.js": ("memory.js", "text/javascript"),
          "/settings.js": ("settings.js", "text/javascript"), "/app.js": ("app.js", "text/javascript"),
          "/recorder.js": ("recorder.js", "text/javascript"), "/sw.js": ("sw.js", "text/javascript"),
@@ -292,10 +293,11 @@ class App:
         return f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key and self.host not in LOOPBACK else "")
 
     def show(self, part=""):
-        """Open my page on this computer's screen."""
+        """Open my page on this computer's screen: "call" is a part of the first page, "rewind#..." another page."""
+        page, _, part = part.rpartition("#")
         from .pc import Computer
         host = "localhost" if self.host in ("127.0.0.1", "localhost", "0.0.0.0", "::") else self.host
-        Computer._hand_over(f"http://{host}:{self.port}/" + (f"?key={self.key}" if self.key and self.host not in LOOPBACK else "") + (f"#{part}" if part else ""))
+        Computer._hand_over(f"http://{host}:{self.port}/{page}" + (f"?key={self.key}" if self.key and self.host not in LOOPBACK else "") + (f"#{part}" if part else ""))
 
     @property
     def other_url(self):
@@ -484,6 +486,13 @@ class _Handler(BaseHTTPRequestHandler):
             return self._stream(self.app.feed(first.get("camera"), first.get("room")))
         if path == "/call.jpg":
             return self._call_pictures()
+        if path == "/board.jpg":
+            calls = self.app.assistant.calls
+            jpeg = calls.still(first.get("id")) if calls else None
+            return self._send(jpeg, "image/jpeg") if jpeg else self._error(404, "That picture isn't there any more.")
+        if path.startswith("/tape/"):
+            jpeg = self.app.assistant.rewind and self.app.assistant.rewind.picture(path[len("/tape/"):])
+            return self._send(jpeg, "image/jpeg") if jpeg else self._error(404, "I don't have that picture any more.")
         if path == "/view":
             feed = self.app.feed(first.get("camera"))
             jpeg = feed.tile() if feed.watcher else None

@@ -245,19 +245,94 @@ function showCall(now) {
   $("call-picture").hidden = !sees;
   if (sees && !$("call-picture").getAttribute("src")) $("call-picture").src = "/call.jpg?" + Date.now();
   if (!sees) $("call-picture").removeAttribute("src");
+  if (talking && now.board) $("call-picture").hidden = true;
+  showBoard(talking && now.board);
   if (!now) { line = ""; return; }
   const kind = now.video ? "video call" : "call", time = `${Math.floor(now.seconds / 60)}:${String(now.seconds % 60).padStart(2, "0")}`;
   setText($("call-now"), { ringing: `${now.name} is calling${now.video ? " with video" : ""}`, calling: `Calling ${now.name}`, answering: "Connecting" }[now.state] || `On a ${kind} with ${now.name}, ${time}`);
-  const wanted = [now.state, now.muted, now.camera, now.cameras, now.video].join();
+  const wanted = [now.state, now.muted, now.camera, now.cameras, now.video, now.board, now.draws, sees].join();
   if (line === wanted) return;
   line = wanted;
   const way = (text, does, props) => button(text, async () => { await attempt(() => call("/api/call/do", { way: does })); refresh(); }, props);
+  const onBoard = (text, does) => button(text, async () => { await attempt(() => call("/api/call/board", { way: does })); refresh(); });
   $("call-buttons").replaceChildren(...(now.state === "ringing"
     ? [way("Answer", "answer", { className: "go" }), now.video && way("Answer without camera", "answer without camera"), way("Decline", "decline", { className: "danger" })]
     : [talking && way(now.muted ? "Unmute" : "Mute", now.muted ? "unmute" : "mute", { "aria-pressed": now.muted }),
       talking && now.cameras > 0 && way(now.camera ? "Turn my camera off" : "Turn my camera on", now.camera ? "camera off" : "camera on"),
-      talking && now.camera && now.cameras > 1 && way("Other camera", "next camera"), way("Hang up", "hang up", { className: "danger" })]).filter(Boolean));
+      talking && now.camera && now.cameras > 1 && way("Other camera", "next camera"), ...(!talking || !now.draws ? [] : now.board ? [onBoard("Wipe the lines", "wipe"), onBoard("Back to live", "thaw")]
+        : [sees && onBoard("Freeze their picture", "freeze theirs"), now.camera && onBoard("Freeze my picture", "freeze mine")]),
+      way("Hang up", "hang up", { className: "danger" })]).filter(Boolean));
 }
+// A picture that stands still, for both to draw on. What the other one draws is fetched a few times a second.
+let board = null, boardTimer = 0, stroke = null;
+function showBoard(on) {
+  $("board").hidden = $("board-hint").hidden = !on;
+  if (on && !boardTimer) boardTimer = setInterval(lookAtBoard, 350);
+  if (on) lookAtBoard();
+  if (!on) { clearInterval(boardTimer); boardTimer = 0; board = stroke = null; $("board-picture").removeAttribute("src"); }
+}
+async function lookAtBoard() {
+  try {
+    const { board: now } = await call(`/api/call/board?after=${board ? board.lines.length : 0}&wiped=${board ? board.wiped : ""}`);
+    if (!now || !boardTimer) return;
+    if (!board || board.id !== now.id) {
+      board = { id: now.id, wiped: now.wiped, lines: [] };
+      $("board-picture").src = "/board.jpg?id=" + now.id;
+      if (now.from) return;      // the lines from the start come with the next look
+    }
+    if (now.from > board.lines.length) return;
+    board.wiped = now.wiped;
+    board.lines = [...board.lines.slice(0, now.from), ...now.strokes];
+    drawBoard();
+  } catch { /* the next look may work */ }
+}
+function drawBoard() {
+  const sheet = $("board-lines"), picture = $("board-picture"), scale = window.devicePixelRatio || 1;
+  sheet.width = picture.clientWidth * scale;
+  sheet.height = picture.clientHeight * scale;
+  const pen = sheet.getContext("2d");
+  pen.lineCap = pen.lineJoin = "round";
+  for (const { mine, points } of [...(board?.lines || []), ...(stroke ? [{ mine: true, points: stroke }] : [])]) {
+    for (const [width, colour] of [[7, "#000a"], [4, mine ? "#ffbe3c" : "#4fd1ff"]]) {     // a dark edge, to be seen on anything
+      pen.lineWidth = width * scale;
+      pen.strokeStyle = colour;
+      pen.beginPath();
+      points.forEach(([x, y], i) => pen[i ? "lineTo" : "moveTo"](x * sheet.width, y * sheet.height));
+      if (points.length === 1) pen.lineTo(points[0][0] * sheet.width + 0.1, points[0][1] * sheet.height);
+      pen.stroke();
+    }
+  }
+}
+$("board-picture").onload = window.onresize = drawBoard;
+const penAt = (event) => {
+  const box = $("board-lines").getBoundingClientRect(), part = (at, from, size) => Math.min(1, Math.max(0, (at - from) / size));
+  return [part(event.clientX, box.left, box.width), part(event.clientY, box.top, box.height)].map((v) => Math.round(v * 1e4) / 1e4);
+};
+$("board-lines").onpointerdown = (event) => {
+  if (!board) return;
+  event.preventDefault();
+  $("board-lines").setPointerCapture(event.pointerId);
+  stroke = [penAt(event)];
+  drawBoard();
+};
+$("board-lines").onpointermove = (event) => {
+  if (!stroke) return;
+  const point = penAt(event), last = stroke.at(-1);
+  if (Math.hypot(point[0] - last[0], point[1] - last[1]) < 0.006) return;
+  stroke.push(point);
+  if (stroke.length === 50) { sendStroke(stroke); stroke = [point]; }
+  drawBoard();
+};
+$("board-lines").onpointerup = $("board-lines").onpointercancel = () => { if (stroke) sendStroke(stroke); stroke = null; };
+async function sendStroke(points) {
+  try {
+    await call("/api/call/board", { way: "draw", id: board.id, points });
+  } catch (error) {
+    notice(error.message);
+  }
+  lookAtBoard();
+}
+
 $("call-picture").onerror = () => $("call-picture").removeAttribute("src");
 
 setInterval(refresh, 1500);

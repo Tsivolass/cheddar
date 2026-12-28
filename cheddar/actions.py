@@ -26,7 +26,7 @@ WAYS = {
 KINDS = {
     "open": ("what", "on"), "close": ("what", "on"), "switch": ("what", "on"), "visit": ("what", "on"), "search": ("what", "on"),
     "youtube": ("what", "on"), "music": ("what", "kind", "device", "on"), "media": ("way", "on"), "volume": ("way", "level", "on"), "power": ("way", "on"),
-    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "say": ("what", "on"), "minimise": ("on",), "screenshot": ("on",),
+    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "say": ("what", "on"), "loan": ("way", "what", "key"), "minimise": ("on",), "screenshot": ("on",),
     "playing": (), "health": ("on",), "everything off": (),
 }
 NEEDS_WHAT = {"open", "close", "switch", "visit", "search", "input", "show", "say"}

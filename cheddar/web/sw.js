@@ -3,13 +3,15 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("push", (event) => {
-  let text = "Something happened. Open me to see what.";
+  let said = {};
   try {
-    text = event.data.json().text || text;
-  } catch { /* the words above will do */ }
-  event.waitUntil(self.registration.showNotification("Cheddar", { body: text, icon: "/icon-192.png", badge: "/icon-192.png" }));
+    said = event.data.json();
+  } catch { /* the words below will do */ }
+  const page = typeof said.page === "string" && /^\/[a-z]/.test(said.page) ? said.page : "/";
+  event.waitUntil(self.registration.showNotification("Cheddar", { body: said.text || "Something happened. Open me to see what.", icon: "/icon-192.png", badge: "/icon-192.png", data: { page } }));
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.matchAll({ type: "window" }).then((pages) => (pages.length ? pages[0].focus() : self.clients.openWindow("/"))));
+  const page = event.notification.data?.page || "/";
+  event.waitUntil(self.clients.matchAll({ type: "window" }).then((pages) => (pages.length && page === "/" ? pages[0].focus() : self.clients.openWindow(page))));
 });

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Records - Cheddar</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/records" aria-current="page">Records</a><a href="/settings">Settings</a></nav>
+</header>
+<div class="page narrow-page">
+  <p id="loading" class="hint">Getting your records</p>
+  <div id="records" hidden>
+    <section id="papers" class="panel">
+      <h2>Papers</h2>
+      <p>Receipts, warranties, bills and letters. Take a photo here, or hold one up to a camera and say "remember this receipt". Later ask "is my headset still under warranty?". I remind you before something is due or runs out.</p>
+      <div class="row"><label for="paper-about">What is it for?</label><input id="paper-about" maxlength="80" autocomplete="off" placeholder="headset, if it doesn't say"><button type="button" id="paper-go">Take a photo</button><input id="paper-photo" type="file" accept="image/*" hidden></div>
+      <p id="paper-result" class="hint" role="status"></p>
+      <ul id="paper-list" class="lines"></ul>
+      <p id="paper-how" class="hint"></p>
+    </section>
+
+    <section id="scan" class="panel">
+      <h2>Scan a place</h2>
+      <p>Film a drawer, a shelf or a box slowly, for up to a minute. I list what's in it, you correct the list, and then you can ask where things are.</p>
+      <div class="row"><label for="scan-place">Which place?</label><input id="scan-place" maxlength="60" autocomplete="off" placeholder="desk drawer"><button type="button" id="scan-go">Film it</button><input id="scan-film" type="file" accept="video/*" capture="environment" hidden></div>
+      <p id="scan-result" class="hint" role="status"></p>
+      <form id="scan-form" hidden><div id="scan-items"></div><div class="row"><button type="submit">Remember this</button><button type="button" id="scan-drop">Throw it away</button></div></form>
+    </section>
+
+    <section id="lending" class="panel">
+      <h2>Lent and borrowed</h2>
+      <ul id="loan-list" class="lines"></ul>
+      <p id="no-loans" class="hint">Nothing. Say "I lent Fame my drill" or "I borrowed Fame's charger".</p>
+    </section>
+
+    <section id="notes" class="panel">
+      <h2>Notes</h2>
+      <p>A note belongs to the project you have open, and I read it to you the next time you open it.</p>
+      <form id="note-form" class="row"><label for="note-words" class="hidden">Note</label><input id="note-words" class="wide" maxlength="300" required autocomplete="off" placeholder="the menu needs a sound"><label for="note-project" class="hidden">Project</label><input id="note-project" maxlength="60" autocomplete="off" placeholder="project, or empty"><button type="submit">Add</button></form>
+      <ul id="note-list" class="lines"></ul>
+    </section>
+
+    <section id="week" class="panel">
+      <h2>Your week</h2>
+      <p id="week-off" class="hint">I'm not keeping track of your time. You can switch on Honest week in <a href="/settings#keeping">Settings</a>.</p>
+      <div id="week-on" hidden>
+        <div class="key"><span><i class="work"></i>Work</span><span><i class="game"></i>Games</span><span><i class="video"></i>Videos</span><span><i class="phone"></i>Phone</span><span><i class="rest"></i>Everything else</span></div>
+        <div id="week-chart" class="week"></div>
+        <p id="week-projects" class="hint"></p>
+        <details><summary>As a table</summary><div class="scroll"><table id="week-table"></table></div></details>
+      </div>
+    </section>
+
+    <section id="exercise" class="panel">
+      <h2>Exercise</h2>
+      <p>Say "count my push ups" where a camera sees all of you, best from the side. I count aloud and time your rest. I can count squats, push ups, curls, lunges, sit ups, jumping jacks, pull ups and shoulder presses.</p>
+      <ul id="exercise-list" class="lines"></ul>
+    </section>
+
+    <section id="tidying" class="panel">
+      <h2>Tidying up</h2>
+      <p>Say "clean up my downloads folder". I tell you the plan first, only move files inside that folder, and never delete anything.</p>
+      <ul id="plan" class="lines"></ul>
+      <div class="row" id="undo-row" hidden><button type="button" id="undo">Put everything back</button><span id="undo-when" class="hint"></span></div>
+    </section>
+
+    <section class="panel">
+      <h2>Rewind</h2>
+      <p>The last 24 hours of your cameras, and what happened while the guard was on. <a href="/rewind">Open Rewind</a></p>
+    </section>
+  </div>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/records.js"></script>
+</body>
+</html>

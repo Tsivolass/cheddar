@@ -308,6 +308,8 @@ class Agenda:
         """'dentist at 5:00 PM', 'Maria's birthday, all day'."""
         return event["title"] if event["all_day"] else f"{event['title']} at {text.clock(datetime.fromtimestamp(event['start']))}"
 
+    extra = staticmethod(lambda event: "")      # set by the program: what to take along, for example
+
     # -- speaking up in time
 
     @property
@@ -334,6 +336,7 @@ class Agenda:
                 continue
             else:
                 said = f"{text.capitalize(e['title'])} in {text.pluralize(left, 'minute')}."
+            said = f"{said} {self.extra(e)}".strip()
             self.tell(said, quiet=self.quiet())
             self.alert(said)
 

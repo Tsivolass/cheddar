@@ -82,7 +82,17 @@ MODELS["palms"] = ("opencv/opencv_zoo", _HANDS, {"models/palm_detection_mediapip
     "palms.onnx", "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c")})
 MODELS["hands"] = ("opencv/opencv_zoo", _HANDS, {"models/handpose_estimation_mediapipe/handpose_estimation_mediapipe_2023feb.onnx": (
     "hands.onnx", "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c")})
+# PaddleOCR's PP-OCRv5 (Apache 2.0): finds lines of text, and reads Latin and Greek letters.
+MODELS["reader"] = ("PaddlePaddle/PP-OCRv5_mobile_det_onnx", "e6f4fa85f00e168c862bc462aebca69eef9b3d3d", {
+    "inference.onnx": ("text-finder.onnx", "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d")})
+MODELS["letters"] = ("PaddlePaddle/el_PP-OCRv5_mobile_rec_onnx", "8152b89d2ee0e1d4c92decab75fe75e5e3d836b6", {
+    "inference.onnx": ("text-reader.onnx", "2acf17fcaea2bc81b878e311e6263b8885f48bb03796f75f9f30ed3242bbaa6d"),
+    "inference.yml": ("text-letters.yml", "17d85b2fe2d2f24cd4ab07bcbc33e0c126859b956ced36e281dc65e2d0c1f0bf")})
+# RTMPose-s (Apache 2.0): 17 points of a body.
+MODELS["body"] = ("bukuroo/RTMPose-ONNX", "17b0269964906abde92830696d3040d41fa4c67f", {
+    "rtmpose-s.onnx": ("body.onnx", "8069eb32a037dd57abc1cfc078521dde49797c955232d40dae54b677182c2f7f")})
 HANDS = ("palms", "hands")
+AT_FIRST_USE = ("palms", "hands", "reader", "letters", "body")
 VISION = ("detector", "embedder", "faces")
 VOICE = ("ears", "vad", "speaker-id", "mouth")
 

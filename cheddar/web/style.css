@@ -260,3 +260,37 @@ input.wide { flex: 1; min-width: 200px; }
 #call-now { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #call-picture { display: block; width: 100%; max-height: 62vh; object-fit: contain; background: #000; border-radius: 8px; margin-top: 10px; }
 button.go { background: var(--cheddar); border-color: var(--cheddar); color: #24262a; }
+
+/* The picture that both draw on */
+#board { position: relative; margin-top: 10px; width: fit-content; max-width: 100%; margin-inline: auto; line-height: 0; }
+#board-picture { display: block; max-width: 100%; max-height: 66vh; border-radius: 8px; }
+#board-lines { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; border-radius: 8px; }
+
+/* Records, Rewind, and what I keep */
+:root { --work: light-dark(#257de0, #338ced); --game: light-dark(#f47230, #e76624); --video: light-dark(#00b894, #00a888); --phone: light-dark(#f2a600, #d28e05); --rest: light-dark(#b9b8b3, #6b6e73); }
+.gap { margin-top: 22px; }
+.week { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 8px 12px; align-items: center; margin: 14px 0; font-variant-numeric: tabular-nums; }
+.week .bar { display: flex; gap: 2px; height: 22px; }
+.week .bar i { display: block; min-width: 3px; }
+.week .bar i:last-child { border-radius: 0 4px 4px 0; }
+.week .bar i:hover { filter: brightness(1.12); }
+.week .bar .work, .key .work { background: var(--work); }
+.week .bar .game, .key .game { background: var(--game); }
+.week .bar .video, .key .video { background: var(--video); }
+.week .bar .phone, .key .phone { background: var(--phone); }
+.week .bar .rest, .key .rest { background: var(--rest); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--quiet); }
+.key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tip { position: fixed; z-index: 6; pointer-events: none; background: var(--ink); color: var(--page); border-radius: 8px; padding: 5px 10px; font-size: 14px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; margin-top: 8px; }
+th, td { text-align: right; padding: 5px 8px; border-top: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+.scroll { overflow-x: auto; }
+.found { display: grid; grid-template-columns: 70px minmax(0, 1.4fr) minmax(0, 1fr) 40px; gap: 6px; align-items: center; }
+.found input { width: 100%; padding: 6px 8px; }
+#tape { background: #000; border-radius: 10px; overflow: hidden; display: grid; place-items: center; aspect-ratio: 16 / 9; }
+#tape img { width: 100%; height: 100%; object-fit: contain; display: block; }
+#tape-at { font-size: 18px; font-weight: 600; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+#tape-slider { width: 100%; padding: 0; accent-color: var(--cheddar); }
+form.under { margin: 0 0 14px !important; }
+@media (max-width: 520px) { .found { grid-template-columns: 58px minmax(0, 1fr) 40px; } .found .where { grid-column: 2; grid-row: 2; } }
