@@ -27,7 +27,7 @@ WAYS = {
 KINDS = {
     "open": ("what", "on"), "close": ("what", "on"), "switch": ("what", "on"), "visit": ("what", "on"), "search": ("what", "on"),
     "youtube": ("what", "on"), "music": ("what", "kind", "device", "on"), "media": ("way", "on"), "volume": ("way", "level", "on"), "power": ("way", "on"),
-    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "say": ("what", "on"), "loan": ("way", "what", "key"), "minimise": ("on",), "screenshot": ("on",),
+    "light": ("way", "what", "level", "colour"), "input": ("what",), "show": ("what", "on"), "say": ("what", "on"), "loan": ("way", "what", "key"), "notes": ("text",), "minimise": ("on",), "screenshot": ("on",),
     "playing": (), "health": ("on",), "everything off": (),
 }
 NEEDS_WHAT = {"open", "close", "switch", "visit", "search", "input", "show", "say"}
@@ -52,7 +52,7 @@ def clean(action):
             continue
         if not isinstance(value, str):
             return None
-        value = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f\ud800-\udfff]", " ", value)).strip()[:1500 if kind == "visit" else 200]
+        value = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f\ud800-\udfff]", " ", value)).strip()[:1500 if kind == "visit" else 3000 if kind == "notes" else 200]
         if field == "way" and value not in WAYS[kind] or field == "kind" and value not in MUSIC or field == "colour" and value not in COLOURS:
             return None
         out[field] = value

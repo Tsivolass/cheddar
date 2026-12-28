@@ -1060,7 +1060,7 @@ class Link:
         switch = self.needs(action)
         if switch is None or self.obey is None:
             return reply({"status": "error"})
-        status, answer, asked = "not_shared", {}, {"ask": "do", "what": clean(" ".join(str(v) for v in action.values()), 80)}
+        status, answer, asked = "not_shared", {}, {"ask": "do", "what": clean(" ".join(str(v) for k, v in action.items() if k != "text"), 80)}
         if allowed(switch):
             try:
                 status, answer = "answered", {"text": clean(self.obey(self._public(who, friend), action), 300)}

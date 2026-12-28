@@ -80,14 +80,14 @@ class Kit:
 
 def sentences():
     """(list, decorator) for the sentences of one module. The patterns are matched against `normalise(said)`: small letters, no full stop."""
-    from .atdesk import ALLOWED
+    from . import daily, atdesk, athome      # noqa: F401, I001  (first, in this order: what is imported later goes before it in ROUTES)
     found = []
 
     def early(*patterns, claude=False):
         def register(function):
             found.extend((re.compile(p), function) for p in patterns)
             if claude:
-                ALLOWED.add(function.__name__)
+                atdesk.ALLOWED.add(function.__name__)
             return function
         return register
     return found, early

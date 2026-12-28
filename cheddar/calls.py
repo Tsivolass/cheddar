@@ -133,6 +133,7 @@ class Calls:
         self.call, self.lock = None, threading.RLock()
         self.also = lambda t, voice: None       # also(t, voice): what else can be said during a call, set by `follow`
         self.awaited = "", 0.0, False           # (friend id, until when, with pictures): the friend goes on from another computer of theirs
+        self.words = None       # translates calls and takes notes of them (oncall.py)
         link.ring = self.ring
 
     @staticmethod
@@ -188,7 +189,7 @@ class Calls:
             call.wire, events = wire, call.unsent
         try:
             for event in events:
-                wire.send(b"E", json.dumps({"event": event}).encode())
+                wire.send(b"E", event)
         except OSError:
             pass        # `_listen` will notice
         call.linked.set()
@@ -281,7 +282,7 @@ class Calls:
     def expects(self, sentence):
         """Would this be an answer to the ringing, without my name in front? Then `handle` will take it."""
         call = self.call
-        return bool(call and call.state == "ringing" and self._understood(sentence))
+        return bool(call and (call.state == "ringing" and self._understood(sentence) or self.words and self.words.expects(call, sentence)))
 
     @staticmethod
     def _understood(sentence):
@@ -331,6 +332,8 @@ class Calls:
         call.speaker = self.make_speaker()
         call.answered, call.state = time.time(), "talking"
         self._event(call, "board")
+        if self.words:
+            self.words.begins(call)
         from .voice import Resampler
         call.to_speaker, call.from_speaker = Resampler(RATE, call.speaker.rate), Resampler(call.speaker.rate)
         voice.on_call(self.heard, lambda samples, rate: call.speaker.playing.mix(Resampler(rate, call.speaker.rate)(samples)))
@@ -381,12 +384,13 @@ class Calls:
 
     def _event(self, call, event, **more):
         call.leaving = call.leaving or event in ("end", "decline")
+        message = json.dumps({"event": event, **more}, separators=(",", ":")).encode()
         with call.some:
             if call.wire is None:
-                call.unsent.append(event)
+                call.unsent.append(message)
                 return
         try:
-            call.wire.send(b"E", json.dumps({"event": event, **more}, separators=(",", ":")).encode())
+            call.wire.send(b"E", message)
         except OSError:
             pass
 
@@ -398,6 +402,8 @@ class Calls:
                 if kind == b"A" and call.state == "talking" and len(data) % 2 == 0:
                     sound = np.frombuffer(data, "<i2").astype(np.float32) / 32768
                     call.speaker.playing.add(call.to_speaker(sound))
+                    if self.words:
+                        self.words.sound(call, sound)
                 elif kind == b"E":
                     self._happened(call, data)
                 elif kind == b"B" and call.state == "talking":
@@ -420,6 +426,8 @@ class Calls:
             self._freeze_mine(call)
         elif event in ("still", "stroke", "wipe", "thaw") and call.state == "talking":
             self._board_event(call, event, given)
+        elif self.words:
+            self.words.event(call, event, given)
         if event == "end":
             words = "" if call.state == "talking" else f"{call.name} isn't answering." if call.outgoing else ""
             self._over(call, words)
@@ -620,6 +628,8 @@ class Calls:
         voice = self.voice()
         if voice:
             voice.on_call(None)
+        if self.words:
+            self.words.ends(call)
         for thing in (call.speaker, call.pictures, call.wire):
             if thing:
                 try:
@@ -674,7 +684,7 @@ class Calls:
             up = (found["way"] or found["word"]) in ("up", "louder")
             call.speaker.playing.volume = min(3.0, max(0.1, call.speaker.playing.volume * (1.5 if up else 0.65)))
             return "Louder." if up else "Quieter."
-        said = self.also(t, voice)
+        said = self.also(t, voice) or self.words and self.words.handle(call, t, voice)
         if said:
             return said
         # The friend's voice comes out of the speaker here, so on a call nothing that is said does anything else.
@@ -698,7 +708,7 @@ class Calls:
             return None
         return {"name": call.name, "state": call.state, "video": call.asked_for_video, "camera": call.camera, "muted": call.muted,
                 "board": bool(call.board and call.board.jpeg), "draws": call.can_draw, "sees": bool(call.picture) and time.time() - call.picture_at < 5, "cameras": len(self.house.watchers) if self.house else 0,
-                "seconds": int(time.time() - call.answered) if call.answered else 0}
+                "seconds": int(time.time() - call.answered) if call.answered else 0, **(self.words.status(call) if self.words else {})}
 
     def next_picture(self, after):
         """(number, jpeg) once there is one newer than `after`, or (after, None) when there is no call any more."""

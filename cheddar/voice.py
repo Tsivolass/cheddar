@@ -9,6 +9,7 @@ wake-word model, is deliberate. "Cheddar" is not a word those models know, and i
 testing they missed most attempts while this heard nearly all of them.
 """
 
+import copy
 import logging
 import queue
 import re
@@ -26,6 +27,7 @@ log = logging.getLogger("cheddar")
 
 RATE = 16000
 FOLLOW_UP = 8.0         # after "Yes?", how long the next sentence counts as a command
+PATIENCE = 10.0         # how long I wait for a pause. With a television on there may never be one
 OWN_VOICE = 0.5         # the same for the voices that Cheddars speak with; the most of 64 real people was 0.46
 SAME_VOICE = 0.55       # cosine similarity; see README for how this was chosen
 HINT = 2.5              # how strongly to expect "Hey Cheddar" in unclear speech; from 3 on, "hey Chad" can become it
@@ -90,14 +92,8 @@ class Ears:
             tokens=files["ears-tokens.txt"], num_threads=2, model_type="nemo_transducer",
             decoding_method="modified_beam_search", max_active_paths=4,     # the kind of search that takes hints
             modeling_unit="bpe", bpe_vocab=files["ears-pieces.txt"], hotwords_score=HINT)
-        config = sherpa_onnx.VadModelConfig()
-        config.silero_vad.model = models.fetch("vad")["vad.onnx"]
-        config.silero_vad.threshold = 0.3
-        config.silero_vad.min_silence_duration = 0.6
-        config.silero_vad.min_speech_duration = 0.25
-        config.silero_vad.max_speech_duration = 20
-        config.sample_rate = RATE
-        self.vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=60)
+        self.decoding = threading.Lock()        # one sentence at a time, whoever wants it
+        self.vad = self._detector()
         self.speaker = sherpa_onnx.SpeakerEmbeddingExtractor(sherpa_onnx.SpeakerEmbeddingExtractorConfig(
             model=models.fetch("speaker-id")["speaker.onnx"], num_threads=1))
         self.lock = threading.Lock()            # announcements reset us from another thread
@@ -105,6 +101,26 @@ class Ears:
 
     at = None               # when the sound that is fed next was heard, if not just now
     background = None       # how loud the room is without speech
+
+    @staticmethod
+    def _detector(pause=0.6, longest=20):
+        """`pause`: seconds of silence that end a sentence. `longest`: seconds after which it is cut anyway."""
+        import sherpa_onnx
+        config = sherpa_onnx.VadModelConfig()
+        config.silero_vad.model = models.fetch("vad")["vad.onnx"]
+        config.silero_vad.threshold = 0.3
+        config.silero_vad.min_silence_duration = pause
+        config.silero_vad.min_speech_duration = 0.25
+        config.silero_vad.max_speech_duration = longest
+        config.sample_rate = RATE
+        return sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=60)
+
+    def another(self, pause, longest):
+        """Ears for a second sound at the same time, such as a friend's on a call. The big models are shared."""
+        twin = copy.copy(self)
+        twin.vad, twin.lock = self._detector(pause, longest), threading.Lock()
+        twin._forget()
+        return twin
 
     def _forget(self):
         self.level = 0.0                        # how loud it is just now, 0 to 1, for a meter
@@ -179,7 +195,8 @@ class Ears:
         samples = samples * (0.5 / max(0.001, float(np.abs(samples).max(initial=0))))
         stream = self.asr.create_stream(hotwords=hint) if hint else self.asr.create_stream()
         stream.accept_waveform(RATE, np.concatenate([pad, samples, pad]))
-        self.asr.decode_stream(stream)
+        with self.decoding:
+            self.asr.decode_stream(stream)
         return stream.result
 
     def _greek(self, samples, heard):
@@ -266,6 +283,8 @@ class Conversation:
     """
 
     debug = False   # print every sentence heard, including the ones ignored
+    prepare = None  # prepare(text) makes the sound of it and returns what plays that, if making and playing can be done one after the other
+    behind = staticmethod(lambda: False)    # is there sound that I haven't listened to yet?
 
     def __init__(self, assistant, ears, speak, log=lambda line: None):
         self.assistant, self.ears, self.speak, self.log = assistant, ears, speak, log
@@ -308,9 +327,10 @@ class Conversation:
             command = re.split(r"\bhey ched+[ae]r\b\W*", sentence, flags=re.I)[-1]
         if command is None:
             if started > self.listening_until:
-                self.last_heard = "" if self.assistant.store.ghost else sentence
-                together = self.assistant.tools.together
-                if together and together.wonders():
+                room, together = self.assistant.tools.room, self.assistant.tools.together
+                taken = room and room.hears(self, sentence, samples)     # it interprets or takes notes just now
+                self.last_heard = "" if taken or self.assistant.store.ghost else sentence
+                if not taken and together and together.wonders():
                     vector = self.ears.voiceprint(samples)
                     if is_a_cheddar(vector) and not identify(vector, self.assistant.store.people())[0]:
                         together.noticed(self)
@@ -333,13 +353,21 @@ class Conversation:
             self.log("(heard: hey Cheddar)")
             self._say_and_listen(self.assistant.in_my_language("Yes?"), True)
             return None
-        voice = Voice(vector, name, tier, pressed=pressed)
+        voice = Voice(vector, name, tier, pressed=pressed, talk=self)
         self.log(f"you{f' ({voice.name})' if voice.name else ''}: {command}")
         reply = self.assistant.handle(command, voice)
         self.log(f"cheddar: {reply.text}")
         self._say_and_listen(reply.spoken, self.assistant.pending or reply.spoken.endswith("?"))
         self.quit = self.quit or reply.quit
         return reply
+
+    def interject(self, text, wanted=lambda: True):
+        """Say something that isn't an answer, in the next pause: while I talk I don't hear, so I'd miss what somebody is saying just now.
+        `wanted()`: should I still? Returns the seconds left to play."""
+        play, until = self.prepare(text) if self.prepare else lambda: self.speak(text), time.time() + PATIENCE
+        while wanted() and time.time() < until and (self.ears.hearing_speech or self.behind()):
+            time.sleep(0.03)
+        return wanted() and play() or 0.0
 
     def _say_and_listen(self, text, expect_answer):
         left = text and self.speak(text) or 0.0
@@ -534,6 +562,7 @@ class LocalVoice(threading.Thread):
         self.mic = Microphone(microphone)
         self.output = threading.Lock()
         self.talk = Conversation(assistant, ears, self.speak, log)
+        self.talk.prepare, self.talk.behind = self.prepare, lambda: not self.heard.empty()
         self.stopping = threading.Event()
         self.call = self.aside = None       # while on a call: what takes the friend's voice out of the sound and sends it on, and what plays mine
         self.heard = queue.Queue(maxsize=750)
@@ -552,9 +581,14 @@ class LocalVoice(threading.Thread):
 
     def speak(self, text):
         """Say something and wait for it to finish, with the microphone closed meanwhile."""
+        self.prepare(text)()
+
+    def prepare(self, text):
+        """The same in two steps: this makes the sound and returns what plays it."""
         if self.quiet or self.mouth is None:
-            return
-        self.play(*self.mouth.say(text))
+            return lambda: None
+        sound = self.mouth.say(text)
+        return lambda: self.play(*sound)
 
     def on_call(self, passes, aside=None):
         """`passes(sound)` gets everything from the microphone at once and returns what I should listen to. `aside(samples, rate)`

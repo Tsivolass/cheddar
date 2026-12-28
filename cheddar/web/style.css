@@ -304,3 +304,12 @@ form.under { margin: 0 0 14px !important; }
 .words { columns: 3; margin: 12px 0; padding-left: 34px; font-size: 18px; line-height: 1.8; }
 @media (max-width: 520px) { .words { columns: 2; } }
 .needs-link h3 { margin: 24px 0 8px; }
+
+/* Interpreter and notes of calls */
+#call-notes-list { margin-top: 12px; }
+#call-words p { margin: 8px 0 0; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; }
+#call-words .hint { display: block; font-size: 14px; }
+.meeting { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
+.meeting h3, .meeting p { margin: 0 0 6px; }
+.meeting ul { margin: 0 0 8px; padding-left: 20px; }
+.meeting ul.todos { list-style: none; padding: 0; }
