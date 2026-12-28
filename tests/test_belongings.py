@@ -135,7 +135,7 @@ def test_the_outline_of_the_thing_next_to_the_card():
     ("60 by 30 by 80 centimetres", (600, 800, 300)), ("sixty by thirty by eighty centimeters", (600, 800, 300)), ("a hundred and twenty by sixty cm", (1200, None, 600)),
     ("62 cm wide", (620, None, None)), ("2 metres wide and 60 cm deep", (2000, None, 600)), ("one and a half metres long", (1500, None, None)), ("1,5 m tall", (None, 1500, None)),
     ("12 by 8 inches", (304.8, None, 203.2)), ("1.5 m long and 80 cm wide", (800, None, 1500)), ("60 wide 30 deep and 80 high cm", None), ("half a metre", (500, None, None)),
-    ("3 by 4", None), ("5 metres away", None), ("60 minutes", None), ("5", None), ("60cm wide and 70cm wide", None), ("900 metres long", None), ("0 cm wide", None)])
+    ("60 by 30 by 80", (600, 800, 300)), ("6 by 3 by 8", (60, 80, 30)), ("3 by 4", None), ("5 metres away", None), ("60 minutes", None), ("5", None), ("60cm wide and 70cm wide", None), ("900 metres long", None), ("0 cm wide", None)])
 def test_told_sizes(words, sides):
     found = fitting.told("shelf", words)
     if sides is None:
@@ -188,7 +188,8 @@ LOOK_ALIKES = ["my dad is 1.80 m tall", "my height is 1.8 m", "my tv is 55 inche
                "the game is 3 by 4", "the answer is 5", "will the bus go through the city", "will it fit in the budget", "does this go in the fridge", "do you fit in the car",
                "how long is the movie", "how big is greece", "how tall are you", "how deep is the sea", "do i already have a meeting tomorrow", "do i already have plans",
                "remember that as my favourite song", "where can i buy tickets for the concert", "do i have everything", "make a list for shopping", "what is this", "what key is this",
-               "will the match go on after midnight", "is the pizza big enough for everyone", "my flight is 3 hours long", "do i have a hammer", "do i have a receipt for the desk"]
+               "will the match go on after midnight", "is the pizza big enough for everyone", "my flight is 3 hours long", "my lucky numbers are 3, 4 and 5", "how big is it", "how tall is that", "do i have one", "where can i buy it", "do i have it",
+               "which store has the best prices", "do i have a hammer", "do i have a receipt for the desk"]
 
 
 @pytest.mark.parametrize("words", LOOK_ALIKES)

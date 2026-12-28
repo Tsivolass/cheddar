@@ -86,7 +86,7 @@ def _how_big(self, voice, name, side=None, noun=None):
     if not sizes:
         return None
     if re.fullmatch(r"(?:this|that|it|these|those)(?: thing| one)?", name):
-        return _measure_this(self)
+        return _measure_this(self, name.startswith("th") and not name.startswith("that"))
     row = sizes.find(name)
     if not row:
         return None
@@ -103,7 +103,8 @@ def _how_big(self, voice, name, side=None, noun=None):
     return f"{text.capitalize(its)} {text.be(row['name'])} {size} {side or TOO[listed[0]]}{',' + margin if margin else ''}."
 
 
-def _measure_this(self):
+def _measure_this(self, certain):
+    """`certain`: they surely mean what they hold up. "How big is that?" may also be about what we were talking of, unless there is a card."""
     if self.store.ghost:
         raise GhostModeError
     watcher = self.house.in_front_of() if self._can_look() else None
@@ -115,6 +116,8 @@ def _measure_this(self):
         card = next(iter(measure.cards(frame)), None) if frame is not None else None
         if card and card.sure and (best is None or card.score > best[0].score):
             best = card, frame
+    if not best and not certain:
+        return None
     if not watcher:
         return NO_CAMERA
     if not best:
@@ -210,8 +213,9 @@ def _which_part(self, voice):
     return Reply(names_it(seen, match), match and match.picture)
 
 
-@early(r"(?:do i have|have i got|do we have|have we got) (?:another one|one|more|others?|any more|any)(?: (?:of|like) (?:this|these|that|those|it|them))?(?: (?:already|at home|somewhere))*",
-       r"(?:do i|do we|have i|have we) (?:already )?(?:have|got) (?:this|that|it|these|those|one of (?:these|those))(?: one)?(?: (?:already|at home|somewhere))*")
+@early(r"(?:do i have|have i got|do we have|have we got) (?:another one|(?:another one|one|more|others?|any more|any) (?:of|like) (?:this|these|that|those|it|them))(?: (?:already|at home|somewhere))*",
+       r"(?:do i|do we|have i|have we) (?:already )?(?:have|got) (?:this|these|one of (?:these|those))(?: one)?(?: (?:already|at home|somewhere))*",
+       r"(?:do i|do we|have i|have we) already (?:have|got) (?:that|it|those)(?: one)?")
 def _have_this(self, voice):
     owned = _part(self, "owned")
     seen, itself = _shown(self)
@@ -229,13 +233,15 @@ def _already(self, voice, name):
 
 
 @early(r"where (?:can|could|do|should) (?:i|we) (?:buy|order) (?P<name>.+?)(?: (?:online|in greece|near here|nearby|from))?",
-       r"(?:which|what) (?:shop|store)s? (?:sells?|has|have) (?P<name>.+)", r"find (?:me )?a (?:shop|store) (?:for|that (?:sells|has)) (?P<name>.+)")
+       r"(?:which|what) (?:shop|store)s? sells? (?P<name>.+)", r"find (?:me )?a (?:shop|store) (?:for|that sells) (?P<name>.+)")
 def _where_to_buy(self, voice, name):
     owned = self.tools.owned
     if not owned or TALK.search(name):
         return None
     if re.fullmatch(r"(?:this|that|it|them|these|those|one|another|more)(?: one)?|(?:one|another one|more|some|some more) (?:of|like) (?:this|that|these|those|it)", name):
         recent = owned.last and owned.last.name and time.time() - owned.last.at < RECENT
+        if not recent and re.match(r"(?:it|them|one|another|more)$", name):
+            return None         # what we were talking of
         name = (owned.last if recent else _shown(self)[0]).name
         if not name:
             return "I can't tell what that is."

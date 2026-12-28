@@ -56,7 +56,7 @@ def told(name, words):
             return None
         at = between.end() if between else len(t)
     units = [f["unit"] for f in found if f["unit"]]
-    if not units and len(found) < 3 and not any(f["side"] for f in found) or not 1 <= len(found) <= 3:
+    if not units and not any(f["side"] for f in found) and len(re.findall(r"\d (?:by|x|×|times) (?=\d)", t)) < 2 or not 1 <= len(found) <= 3:
         return None
     if len(found) == 1 and not found[0]["side"] and _DIAGONAL.search(name):
         return None         # a 55 inch TV isn't 55 inches wide
