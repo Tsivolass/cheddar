@@ -19,6 +19,7 @@ OPEN_FOR = 4 * 86400    # a list that nobody touched for so long is an old one
 MOST = 80               # things on a list
 LISTS = 20              # old lists that are kept
 OBJECT = 90             # seconds in which "that's not packed" means the last tick
+BEGUN = 8.0             # seconds that somebody has to be at the bag to be packing
 REST = 3.0              # seconds without hands at the bag before Claude gets a picture of it...
 LOOKS_A_DAY, EVERY = 20, 40     # ...so often at most, and seconds between two of them
 BAGS = {"suitcase": 0, "backpack": 1, "briefcase": 1, "handbag": 2}     # what the detector calls them, the likely ones for a trip first
@@ -301,6 +302,8 @@ class Packing:
         if went_in:
             self.seen_by.update({n: (self.clock(), watcher.name) for n in went_in})
             self._saw([(n, None) for n in went_in])
+        elif bag and not row["began"] and watch.at_bag is not None and now - watch.at_bag >= BEGUN:
+            self.start(self._say_weather)
         self._took_out(row, bag, {n: things[n] for n in taught if n in things}, careful)
         if bag and self._time_to_ask(watch, now, bag, people):
             self.start(self._ask, watcher, bag)

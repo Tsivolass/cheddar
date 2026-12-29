@@ -246,6 +246,17 @@ def test_a_thing_that_goes_into_the_bag_is_ticked_and_can_be_taken_back(a, scene
     assert items(a)["headphones"] == (0, 1), "not again, it was told that this is wrong"
 
 
+def test_the_weather_when_it_sees_somebody_start(a, scene):
+    a.tools.packing._save(a.tools.packing.row(), began=False)
+    scene.see(4, item=ITEM_AT, person=AT_BAG)       # somebody walks past the bag
+    scene.see(5, item=ITEM_AT)
+    assert not a.heard
+    scene.see(15, item=ITEM_AT, person=AT_BAG)
+    for thread in a.tools.packing.threads:
+        thread.join(5)
+    assert a.heard == ["It will be 24 degrees and dry in Athens."]
+
+
 @pytest.mark.parametrize("what", ["covered", "out of sight", "carried past", "stays beside"])
 def test_what_is_not_packed_is_not_ticked(a, scene, what):
     if what == "covered":
