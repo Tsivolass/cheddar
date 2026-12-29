@@ -88,11 +88,7 @@ def offer(a, kit, question, yes, no="Okay.", seconds=60, raw=None):
     kit.announce(question)
     voice = kit.voice()
     if voice and not voice.quiet:
-<<<<<<< HEAD
-        voice.talk.expect(len(question) / 12)
-=======
         voice.talk.expect(a.in_my_language(question))
->>>>>>> claude/cheddar-core-build-8wty31
     return True
 
 

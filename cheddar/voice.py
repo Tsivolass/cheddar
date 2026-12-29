@@ -301,11 +301,6 @@ class Conversation:
         self.pressed = True
         self.listening_until = time.time() + seconds
 
-<<<<<<< HEAD
-    def expect(self, speaking=0.0):
-        """I'm asking something by myself, which takes so many seconds to say. The answer needs no "hey Cheddar", but gets no other rights by that."""
-        self.listening_until = max(self.listening_until, time.time() + speaking + FOLLOW_UP)
-=======
     def expect(self, question):
         """I'm asking this by myself. The answer needs no "hey Cheddar", but gets no other rights by that."""
         self.question = question
@@ -316,7 +311,6 @@ class Conversation:
         if sentence == self.question:
             self.question = None
             self.listening_until = max(self.listening_until, time.time() + FOLLOW_UP)
->>>>>>> claude/cheddar-core-build-8wty31
 
     def hear(self, samples):
         """Handle one finished sentence. Returns the Reply, or None if it was not for us."""
