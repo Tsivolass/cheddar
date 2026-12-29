@@ -320,7 +320,7 @@ def _unpacked(self, voice, what=None):
     what = None if what in ("it", "that", "this") else what
     self._may_change(voice)
     done = [self.tools.packing.out(n, k) for n, k in items_in(what)] if what else [self.tools.packing.out()]
-    return Reply("Okay.") if any(done) else None
+    return Reply("Okay.") if any(done) or what and any(find(row["items"], n) for n, _ in items_in(what)) else None
 
 
 @sooner(r"(?:what is|what do i have|what have i got) (?:still )?(?:left|missing)(?: to pack| on (?:the|my) packing list| in (?:the|my) bag)?", r"what (?:do i|must i|should i) (?:still )?(?:have|need)?(?: ?to)? ?(?:still )?pack(?: still)?",

@@ -794,7 +794,7 @@ def test_every_example_in_the_guide_is_understood(a, watcher, shown):
         a.pending = None
         a.tools.packing.close()
         start(a, "my charger, the passport and two t-shirts")
-        say(a, "I put a wash on", "the chicken expires tomorrow", "the milk goes off on Friday")
+        say(a, "I put a wash on", "the chicken expires tomorrow", "the milk goes off on Friday", "the salad is good until Friday")
         a.pending = None
         taken.clear()
         answer = say(a, said)
