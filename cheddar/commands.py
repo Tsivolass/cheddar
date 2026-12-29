@@ -279,6 +279,9 @@ class Assistant:
         shown = self.tools.showing and self.tools.showing.first(t, voice)      # what was shown once has the name that the user gave it
         if shown:
             return shown if isinstance(shown, Reply) else Reply(shown)
+        at_home = self.tools.household and self.tools.household.first(t, voice)       # "the passport is in my bag" while packing isn't a drawer
+        if at_home:
+            return at_home
         if self.routines:
             rules = self.routines.phrase(t)
             if rules:
@@ -633,8 +636,10 @@ class Assistant:
             return None
         self._may_change(voice)
         forgotten = self.outings.forgotten() if self.outings else []
+        said = [self.outings.words(forgotten)] if forgotten else []
+        more = self.tools.household and self.tools.household.leaving()
         self.routines.goodbye()
-        return self.outings.words(forgotten) if forgotten else "See you later."
+        return " ".join([*said, *([more] if more else [])]) or "See you later."
 
     @route(r"(?:honey )?(?:i(?:'m| am)|we(?:'re| are)) (?:home|back)(?: home)?")
     def _back(self, voice):
