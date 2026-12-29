@@ -35,18 +35,23 @@ def _keep_paper(self, voice, kind, about=None):
     if self.store.ghost:
         from .commands import GHOST_BLOCKED
         return GHOST_BLOCKED
+    frames = held_up(self)
+    if not frames:
+        return "I have no camera for that. Take a photo with your phone on my Records page."
+    kind = {"guarantee": "warranty", "invoice": "bill"}.get(kind, kind)
+    return self.papers.keep(frames, as_said(self, about) if about else "", kind)
+
+
+def held_up(self):
+    """The two sharpest pictures of what somebody holds up to the camera, or []."""
+    from .scan import sharpness
     frames = []
     for _ in range(3):      # the hand moves, so one of them is sharp
         frame = self._best_view()
         if frame is not None:
             frames.append(frame)
         time.sleep(0.35)
-    if not frames:
-        return "I have no camera for that. Take a photo with your phone on my Records page."
-    from .scan import sharpness
-    frames.sort(key=sharpness, reverse=True)
-    kind = {"guarantee": "warranty", "invoice": "bill"}.get(kind, kind)
-    return self.papers.keep(frames[:2], as_said(self, about) if about else "", kind)
+    return sorted(frames, key=sharpness, reverse=True)[:2]
 
 
 @early(r"(?:is|are) (?:my |the |our )?(?P<name>.+?) (?:still )?(?:under|in|covered by|within) (?:the )?(?:warranty|guarantee)(?: still)?", r"(?:do i|do we) (?:still )?have (?:a )?(?:warranty|guarantee) (?:for|on) (?:my |the |our )?(?P<name>.+)",

@@ -166,7 +166,8 @@ ADDED = [("taught", "picture", "TEXT"), ("taught", "box", "TEXT"), ("taught", "b
          ("doubts", "asked", "INTEGER NOT NULL DEFAULT 0"),
          ("events", "room", "TEXT NOT NULL DEFAULT ''"), ("events", "who", "TEXT NOT NULL DEFAULT ''"),
          ("presence", "room", "TEXT NOT NULL DEFAULT ''"),
-         ("events", "camera", "TEXT NOT NULL DEFAULT ''"), ("events", "box", "TEXT"), ("events", "since", "REAL")]
+         ("events", "camera", "TEXT NOT NULL DEFAULT ''"), ("events", "box", "TEXT"), ("events", "since", "REAL"),
+         ("papers", "done", "TEXT NOT NULL DEFAULT ''")]        # the deadline of what was paid or answered
 
 NOT_A_THING = ""      # the name under which crops the user said are nothing are filed
 NO_IDEA = "?"     # in doubts: no second guess
