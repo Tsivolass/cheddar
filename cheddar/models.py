@@ -91,6 +91,16 @@ MODELS["letters"] = ("PaddlePaddle/el_PP-OCRv5_mobile_rec_onnx", "8152b89d2ee0e1
 # RTMPose-s (Apache 2.0): 17 points of a body.
 MODELS["body"] = ("bukuroo/RTMPose-ONNX", "17b0269964906abde92830696d3040d41fa4c67f", {
     "rtmpose-s.onnx": ("body.onnx", "8069eb32a037dd57abc1cfc078521dde49797c955232d40dae54b677182c2f7f")})
+# For searching.py. EmbeddingGemma 2 (Google, Apache 2.0), only its words: of 92 questions about 40 documents it put the right one
+# first for 9 in 10 in English and 8 in 10 in Greek; multilingual-e5-small managed 7 and 6, granite's small one 7 and 4.
+MODELS["meaning"] = ("onnx-community/embeddinggemma-2-ONNX", "daa72c51243991dfcaf9f9137d2c573d8f7790c0", {
+    "onnx/model_q4.onnx": ("meaning.onnx", "f9eeba97acddf139b8ee2ddf04bc30dceafa88de93fadf74d7644e0d61a477a9"),
+    "onnx/model_q4.onnx_data": ("model_q4.onnx_data", "c3975f2d1ab7a1878ae31a7d7a9b7804a827aff3800b60dfceafce21cac3df49"),     # meaning.onnx names it so
+    "tokenizer.json": ("meaning-words.json", "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4")})
+# The other half of "embedder" above (Apache 2.0): turns words into numbers that are close to those of a picture of them.
+MODELS["picture-words"] = ("onnx-community/siglip2-base-patch32-256-ONNX", "7efccb86b5b6601bfe9e14326e1c11b40b68d44c", {
+    "onnx/text_model_int8.onnx": ("picture-words.onnx", "a65f51ba64196b88b58566de1ac8dcc09437701c02094606da70fad27723fbb7"),
+    "tokenizer.json": ("picture-words.json", "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322")})
 HANDS = ("palms", "hands")
 AT_FIRST_USE = ("palms", "hands", "reader", "letters", "body")
 VISION = ("detector", "embedder", "faces")

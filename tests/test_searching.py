@@ -1,15 +1,26 @@
 """Copy history, finding files by what is in them, and finding game assets."""
 
 import contextlib
+import os
+import re
+import struct
 import time
+import zipfile
+from datetime import datetime
+from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 from test_api import ok
 from test_records import web  # noqa: F401
 
-from cheddar import CheddarError, clipboard, pc, searching
+from cheddar import CheddarError, clipboard, gather, meaning, models, pc, searching
 from cheddar.commands import Assistant, Voice, normalise
 from cheddar.copied import Copied, kind_of, secret
+from cheddar.files import Files
+from cheddar.index import split_name
+from cheddar.indexer import Reading
 
 NOW = time.time()
 
@@ -229,3 +240,349 @@ def test_windows_listener_hears_a_copy(store, monkeypatch):
         finally:
             c.switch(False)
     assert not c.thread
+
+
+# -- finding files ------------------------------------------------------------------------------------------------------
+
+CONCEPTS = ["rent|μίσθωση|ενοικ", "tax|φορολογ", "flight|πτήση", "moussaka|μουσακά", "insurance|ασφαλ", "car|αυτοκίνητ", "beach|παραλία", "cheese|τυρί",
+            "footstep|βήμα", "printer|εκτυπωτ", "stone|πέτρα", "moss|βρύα", "wood|ξύλο", "red", "blue"]
+
+
+class Stand:
+    """A small stand-in for the models: one number for each matter that it knows, in both languages."""
+
+    needed = ()
+
+    def _rows(self, texts):
+        out = np.zeros((len(texts), meaning.WIDE), np.float32)
+        for row, said in zip(out, texts):
+            said = said.split("query: ")[-1].lower()
+            for n, concept in enumerate(CONCEPTS):
+                row[n] = len(re.findall(rf"\b(?:{concept})", said)) > 0
+            row[len(CONCEPTS)] = 0.3          # every text is a little like every other
+        return meaning.unit(out)
+
+    text = words = _rows
+
+    def pictures(self, pictures):
+        out = np.zeros((len(pictures), meaning.WIDE), np.float32)
+        for row, p in zip(out, pictures):
+            blue, green, red = p.reshape(-1, 3).mean(0)
+            row[CONCEPTS.index("red" if red > 150 > blue else "blue" if blue > 150 > red else "moss|βρύα")] = 1
+        return out
+
+    def release(self):
+        pass
+
+
+class Computer:
+    def __init__(self, home, projects=()):
+        self.home, self.projects, self.opened = home, projects, []
+
+    def folder(self, name):
+        return self.home / name.title()
+
+    def unity_projects(self):
+        return list(self.projects)
+
+    def idle(self):
+        return None
+
+    def show(self, path):
+        self.opened.append(str(path))
+
+
+def colour(path, blue, green, red):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(path), np.full((60, 80, 3), (blue, green, red), np.uint8))
+
+
+def write(path, words):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(words, encoding="utf-8")
+
+
+@pytest.fixture
+def home(tmp_path):
+    docs, pictures = tmp_path / "home/Documents", tmp_path / "home/Pictures"
+    write(docs / "rental_agreement.txt", "Contract to rent a flat.\nThe rent is 450 euros.")
+    write(docs / "scan0012.txt", "ΑΣΦΑΛΙΣΤΗΡΙΟ αυτοκινήτου.\nΑσφάλεια για ένα έτος.")
+    write(docs / "letter.html", "<html><body><p>Your tax return is ready.</p></body></html>")
+    write(docs / "broken.docx", "this is no zip file")
+    write(docs / ".hidden.txt", "rent rent rent")
+    write(docs / "my passwords.txt", "rent")
+    write(docs / "wallet.kdbx", "rent")
+    write(docs / "node_modules/readme.md", "rent")
+    write(docs / "notes.md", "rent\npassword: hunter2")
+    colour(pictures / "IMG_20250714_101500.jpg", 20, 30, 230)     # red
+    colour(pictures / "sea.png", 230, 40, 20)                      # blue
+    game = tmp_path / "home/Documents/Cheese Game"
+    colour(game / "Assets/Textures/stone_moss_01.png", 30, 200, 30)
+    write(game / "Assets/Audio/FootstepsWood_02.wav", "RIFF")
+    write(game / "Assets/Models/Cheese.fbx", "x")
+    write(game / "ProjectSettings/x.asset", "x")
+    return tmp_path / "home"
+
+
+def searcher(store, home, **more):
+    computer = Computer(home, [("Cheese Game", home / "Documents/Cheese Game", "6000")])
+    f = Files(store, computer, models=Stand(), **more)
+    store.set_state("file search", True)
+    return f
+
+
+@pytest.fixture(scope="module")
+def reading():
+    r = Reading()
+    yield r
+    r.stop()
+
+
+@pytest.fixture
+def indexed(store, home, reading):
+    f = searcher(store, home, reader=reading)
+    assert f.indexer.pass_()
+    yield f
+    f.index.close()
+
+
+def names(found):
+    return [Path(f.path).name for f in found]
+
+
+def test_what_is_read_and_what_never(indexed, home):
+    known = sorted(Path(p).name for p in indexed.index.known())
+    assert known == sorted(["rental_agreement.txt", "scan0012.txt", "letter.html", "broken.docx", "notes.md", "IMG_20250714_101500.jpg", "sea.png",
+                            "stone_moss_01.png", "FootstepsWood_02.wav", "Cheese.fbx"])
+    words = [w for w, in indexed.index._open().execute("SELECT words FROM files")]
+    assert not any("hunter2" in w for w in words)
+
+
+def test_finding_documents_in_both_languages(indexed):
+    assert names(indexed.search("the rent contract"))[0] == "rental_agreement.txt"
+    assert "rental_agreement.txt" in names(indexed.search("το συμβόλαιο ενοικίου"))[:2]
+    assert names(indexed.search("car insurance"))[0] == "scan0012.txt"
+    assert indexed.search("car insurance")[0].line.startswith("ΑΣΦΑΛΙΣΤΗΡΙΟ")
+    assert indexed.search("the boat licence") == []
+    assert names(indexed.search("tax", types=("html",))) == ["letter.html"] and indexed.search("tax", types=("pdf",)) == []
+
+
+def test_finding_photos_and_when(indexed):
+    assert names(indexed.search("a red thing", "photo")) == ["IMG_20250714_101500.jpg"]
+    assert names(indexed.search("blue", "photo")) == ["sea.png"]
+    since, until = searching.stretch("last summer", datetime(2026, 3, 1))
+    assert names(indexed.search("", "photo", since=since, until=until)) == ["IMG_20250714_101500.jpg"]
+    assert indexed.search("cheese", "photo") == []
+
+
+@pytest.mark.parametrize("words,first,last", [("2024", (2024, 1), (2025, 1)), ("last year", (2025, 1), (2026, 1)), ("june", (2025, 6), (2025, 7)),
+                                              ("june 2024", (2024, 6), (2024, 7)), ("last summer", (2025, 6), (2025, 9)), ("this winter", (2025, 12), (2026, 3)),
+                                              ("last winter", (2025, 12), (2026, 3)), ("last month", (2026, 2), (2026, 3))])
+def test_stretches_of_time(words, first, last):
+    now = datetime(2026, 3, 15)
+    since, until = searching.stretch(words, now)
+    if words == "last winter":
+        now = datetime(2026, 8, 1)
+        since, until = searching.stretch(words, now)
+    assert (datetime.fromtimestamp(since), datetime.fromtimestamp(until)) == (datetime(*first, 1), datetime(*last, 1))
+
+
+def test_assets(indexed):
+    assert split_name("FootstepsWood_02") == "Footsteps Wood 02"
+    stone = indexed.search("mossy stone", "asset", ("texture",))
+    assert names(stone)[0] == "stone_moss_01.png" and stone[0].project == "Cheese Game"
+    assert names(indexed.search("footsteps", "asset", ("sound",))) == ["FootstepsWood_02.wav"]
+    assert names(indexed.search("cheese", "asset", ("model",))) == ["Cheese.fbx"]
+    assert names(indexed.search("τυρί", "asset", ("model",))) == ["Cheese.fbx"], "what it means, when no name has the word"
+    assert indexed.search("a dragon", "asset", ("model",)) == []
+
+
+def test_only_what_changed_is_read_again(indexed, home):
+    reads = []
+    real = indexed.indexer.read
+    indexed.indexer.read = lambda path, picture=True: reads.append(Path(path).name) or real(path, picture)
+    assert indexed.indexer.pass_() and reads == []
+    write(home / "Documents/new.txt", "my flight")
+    os.utime(home / "Documents/letter.html", (1, 1))
+    (home / "Documents/rental_agreement.txt").rename(home / "Documents/flat.txt")
+    assert indexed.indexer.pass_() and sorted(reads) == ["flat.txt", "letter.html", "new.txt"]
+    assert names(indexed.search("rent")) and "rental_agreement.txt" not in names(indexed.search("rent"))
+    (home / "Documents/new.txt").unlink()
+    indexed.indexer.pass_()
+    assert indexed.search("flight") == []
+    indexed.indexer.read = real
+
+
+def test_a_folder_that_is_away_is_not_forgotten(indexed, home):
+    (home / "Pictures").rename(home / "Elsewhere")
+    indexed.store.set_state("file folders", [str(home / "Documents"), str(home / "Pictures")])
+    indexed.indexer.pass_()
+    assert names(indexed.search("blue", "photo")) == ["sea.png"]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or pc.WINDOWS, reason="links need rights on Windows")
+def test_links_are_not_followed(home, tmp_path):
+    write(tmp_path / "outside/secret plan.txt", "x")
+    os.symlink(tmp_path / "outside", home / "Documents/link")
+    os.symlink(tmp_path / "outside/secret plan.txt", home / "Documents/plan.txt")
+    assert not any("plan" in path for path, *_ in gather.walk(home / "Documents"))
+
+
+def test_it_stops_for_a_game_and_keeps_what_it_read(store, home, reading):
+    playing = [False]
+    f = searcher(store, home, reader=reading, playing=lambda: playing[0])
+    read = []
+
+    def one(path, picture=True):
+        read.append(path)
+        playing[0] = len(read) >= 2
+        return reading(path, picture)
+    f.indexer.read = one
+    assert not f.indexer.pass_()
+    some = f.index.count()
+    assert 0 < some < 10 and len(read) == 2
+    f.indexer.step()
+    assert f.indexer.state == "resting" and f.index.count() == some
+    playing[0], f.indexer.read = False, reading
+    store.ghost = True
+    f.indexer.step()
+    assert f.indexer.state == "off" and f.index.count() == some
+    store.ghost = False
+    f.indexer.step()
+    assert f.indexer.state == "ready" and f.index.count() == 10 and not f.busy()
+    f.index.close()
+
+
+def test_a_file_that_takes_too_long_or_is_broken(tmp_path):
+    slow = Reading(patience=0)
+    write(tmp_path / "a.txt", "words")
+    with pytest.raises(ValueError):
+        slow(str(tmp_path / "a.txt"))
+    assert slow.process is None
+    slow.patience = 60
+    assert slow(str(tmp_path / "a.txt"))[0] == "words"
+    with zipfile.ZipFile(tmp_path / "bomb.docx", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", '<!DOCTYPE x [<!ENTITY a "aaaaaaaaaa">]><x><t>&a;</t></x>')
+    (tmp_path / "huge.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 8 + struct.pack(">II", 100_000, 100_000))
+    (tmp_path / "bad.pdf").write_bytes(b"%PDF-1.7\nnonsense")
+    for name in ("bomb.docx", "huge.png", "bad.pdf", "gone.txt"):
+        with pytest.raises(ValueError):
+            slow(str(tmp_path / name))
+        assert slow(str(tmp_path / "a.txt"))[0] == "words"
+    slow.stop()
+
+
+def test_saying_and_opening(cheddar, indexed):
+    cheddar.tools.files = indexed
+    say = lambda words: cheddar.handle(words).text
+    assert say("find the document about my rent") in ("Rental agreement, in Documents.", "I see two. They're on my Tools page.")
+    assert say("find the PDF about the boat licence") == "I can't find it."
+    assert say("where's that document about car insurance?") == "Scan0012, in Documents."
+    assert say("open it") == "Okay." and indexed.computer.opened[-1].endswith("scan0012.txt")
+    assert say("show it in the folder") == "Okay." and indexed.computer.opened[-1].endswith("Documents")
+    assert say("find photos from 2025") == "A photo from 14 July 2025, in Pictures."
+    assert say("which project has the cheese model") == "Cheese, in Cheese Game."
+    assert say("where's that mossy stone texture?") == "stone_moss_01, in Cheese Game."
+    assert say("open the third one") == "There aren't that many."
+    indexed.at -= 1000
+    assert indexed.recent() == []
+
+
+def test_open_it_means_nothing_without_a_search(cheddar, store, home):
+    cheddar.tools.files = searcher(store, home)
+    for words in ("open it", "the second one", "show it in the folder"):
+        for pattern, function in searching.EARLY:
+            found = pattern.fullmatch(normalise(words))
+            if found:
+                assert function(cheddar, None, **{k: v for k, v in found.groupdict().items() if v}) is None, words
+
+
+def test_it_asks_before_it_reads_files(cheddar, store, home):
+    f = cheddar.tools.files = searcher(store, home)
+    store.set_state("file search", False)
+    f.start = f.stop = lambda: None
+    assert cheddar.handle("find the PDF about my rent").text == "I'm not looking into your files yet. Shall I start?"
+    assert not f.on and cheddar.handle("yes").text.startswith("Okay. I'm downloading") and f.on
+    assert cheddar.handle("find the PDF about my rent").text == "I can't find it yet, I'm still reading your files."
+    assert cheddar.handle("switch off file search").text == "Okay, and I deleted what I had read." and not f.on
+    store.set_state("owner", "Ana")
+    assert cheddar.handle("switch on file search", voice=Voice(None)).text.startswith("I only")
+    assert cheddar.handle("find the PDF about my rent", voice=Voice(None)).text.startswith("I only")
+    assert cheddar.handle("switch on file search").text.startswith("Okay")
+
+
+def test_switching_off_and_forgetting_delete_it(indexed, store, cheddar):
+    assert indexed.index.file.exists()
+    cheddar.tools.files = indexed
+    searching.forget(cheddar)
+    assert not indexed.on and not indexed.index.file.exists() and indexed.search("rent") == []
+
+
+def test_the_folders(store, home, tmp_path):
+    f = searcher(store, home)
+    assert f.chosen_folders() == [str(home / "Documents"), str(home / "Pictures")]
+    f.add_folder(str(tmp_path))
+    f.remove_folder(str(home / "Pictures"))
+    assert f.chosen_folders() == [str(home / "Documents"), str(tmp_path)]
+    for bad in ("relative/path", str(tmp_path / "nothing"), Path(tmp_path.anchor).as_posix()):
+        with pytest.raises(CheddarError):
+            f.add_folder(bad)
+    f.add_folder(str(home / "Pictures"), assets=True)
+    assert (str(home / "Pictures"), True, "Pictures") in f.folders() and (str(home / "Documents/Cheese Game/Assets"), True, "Cheese Game") in f.folders()
+
+
+def test_the_thread_starts_and_stops(store, home, reading):
+    from nearby_homes import soon
+    f = searcher(store, home, reader=Reading())
+    f.switch(True)
+    f.indexer.wake.set()
+    try:
+        soon(lambda: f.indexer.state == "ready", 60)
+        assert f.index.count() == 10
+    finally:
+        f.stop()
+    assert not f.indexer.thread.is_alive()
+    f.index.close()
+
+
+LOOK_ALIKES = """find my keys|where is the red mug|where's my phone|find the drill|find Fame's number|find a video about cats|find my glasses|where did I put the remote
+find a recipe for moussaka|show me the kitchen|take a picture of me|take a photo|what's in this picture|where is the picture|show me a picture of a cat
+show me my documents|open my documents folder|open the rental agreement file|send the report file to Fame|where's my nail file|find the model number
+find a sound|make a sound|play the sound of rain|find me a model train|what material is this|where is the material for the dress
+what's the texture of this|find the camera picture|read me this document|what does this paper say|scan this document|find my wallet
+search for cheap flights|look for a new job|where is the nearest pharmacy|find my car|copy that|paste that|type paste the link
+did you copy that|what did I say before that|send the link to Fame|copy this file to Fame|forget that|delete the last one|turn off the light|open Blender""".replace("\n", "|").split("|")
+
+
+@pytest.mark.parametrize("words", LOOK_ALIKES)
+def test_look_alikes(words):
+    said = normalise(words)
+    assert not [f.__name__ for p, f in searching.EARLY if p.fullmatch(said)], words
+
+
+MEANT = """find the PDF about my rent|where's that document about the tax return|find the photo with the red car|photos of the beach from last summer
+find my rent pdf|where did I put the PDF about the car insurance|find the file that says KX7Q2M|find the excel file about the budget from 2024
+where's that mossy stone texture|find a sound of footsteps in my projects|which project has the cheese model|find the cheese 3d model|do I have a wood texture
+open it|show it in the folder|the second one|open the second one|paste the link I copied this morning|what did I copy before that
+paste the address I copied yesterday|find what I copied about the printer|keep what I copy|switch on file search|switch off file search""".replace("\n", "|").split("|")
+
+
+@pytest.mark.parametrize("words", MEANT)
+def test_said_in_several_ways(words):
+    said = normalise(words)
+    assert [f.__name__ for p, f in searching.EARLY if p.fullmatch(said)], words
+
+
+@pytest.mark.skipif(bool(models.missing(("meaning", "picture-words", "embedder"))), reason="the models aren't here")
+def test_the_real_models(store, home, reading, tmp_path):
+    write(home / "Documents/misthotirio.txt", "ΙΔΙΩΤΙΚΟ ΣΥΜΦΩΝΗΤΙΚΟ ΜΙΣΘΩΣΗΣ ΚΑΤΟΙΚΙΑΣ. Το μηνιαίο μίσθωμα ορίζεται σε 420 ευρώ.")
+    write(home / "Documents/washing.txt", "Installation and user manual. Front loading washing machine, 9 kg. Remove the transport bolts before first use.")
+    write(home / "Documents/moussaka.txt", "Grandma's moussaka. Aubergines, potatoes, minced beef, tomatoes, bechamel.")
+    f = searcher(store, home, reader=reading)
+    f.models = f.indexer.models = meaning.Models()
+    assert f.indexer.pass_()
+    assert set(names(f.search("my rental agreement"))[:2]) == {"misthotirio.txt", "rental_agreement.txt"}, "the Greek one and the English one"
+    assert names(f.search("οδηγίες για το πλυντήριο"))[0] == "washing.txt"
+    assert f.search("my boat licence") == []
+    assert names(f.search("a plain red picture", "photo"))[:1] == ["IMG_20250714_101500.jpg"]
+    f.index.close()
