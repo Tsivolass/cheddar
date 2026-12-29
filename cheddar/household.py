@@ -59,12 +59,12 @@ class Household:
 
     def tell(self, words, late=False):
         """Say something that nobody asked for just now. False if this is a bad moment. `late`: also at night."""
-        if self.a.store.ghost or self.a.calls and self.a.calls.call:
+        if self.a.store.ghost or self.a.calls and self.a.calls.call or self.kit.quiet() and not late:
             return False
         if self.away:
             self.kit.alert(words, "/tools")
             return True
-        if self.kit.playing() or self.kit.quiet() and not late:
+        if self.kit.playing():
             return False
         self.kit.announce(words)
         return True
@@ -110,6 +110,8 @@ class Household:
         self.stopping.set()
         if self.thread:
             self.thread.join(10)
+        for thread in self.a.tools.packing.threads:
+            thread.join(2)
 
     def _run(self):
         while not self.stopping.wait(EVERY):
@@ -145,6 +147,9 @@ _VERB = re.compile(r"^(?:do|does|did|can|could|will|would|turn|play|open|close|s
                    r"no|yes|okay|nothing|never|nevermind|cancel|forget|wait|hello|hi|thanks|good|there|that|this)\b|\b(?:i|we|you|he|she|it|they|is|are|was|were|has|isn't|aren't|what|where|when|who|how|why)\b")
 
 
+_NOT_LUGGAGE = re.compile(r"\b(?:lunch(?: ?box)?|breakfast|dinner|sandwich(?:es)?|shopping|groceries|dishwasher)\b", re.I)
+
+
 def _open_list(self):
     packing = self.tools.packing
     return packing.row() if packing else None
@@ -163,7 +168,7 @@ def _with_weather(self, words, first=False):
             ready.set()
         if said and late:
             self.tools.household.kit.announce(said)
-    threading.Thread(target=ask, name="packing", daemon=True).start()
+    packing.start(ask)
     ready.wait(PATIENCE)
     with lock:
         state["late"] = not ready.is_set()
@@ -182,11 +187,18 @@ def _trip(self, words):
     if self.agenda and place and not day:
         event = self.agenda.find(place) or next((e for e in self.agenda.between(now, now + 14 * 86400) if text.coverage(place, e["place"] or "") == 1), None)
         day = event and date.fromtimestamp(event["start"])
-    if self.agenda and not words:       # just "I'm packing", and the trip is in the calendar with its place
-        trip = next((e for e in self.agenda.between(now, now + 3 * 86400) if e["place"] and re.search(r"\b(?:trip|flight|holidays?|vacation|travel|ferry)\b", e["title"], re.I)), None)
+    if not words:       # just "I'm packing", and the trip may be in the calendar with its place
+        trip = _coming_trip(self, now)
         if trip:
-            return trip["place"].split(",")[0].strip()[:40], date.fromtimestamp(trip["start"])
+            return trip
     return atdesk.as_said(self, place)[:40] if place else "", day
+
+
+def _coming_trip(a, now):
+    """(place, day) of a trip in the calendar in the next three days, or None."""
+    events = a.agenda.between(now, now + 3 * 86400) if a.agenda else ()
+    trip = next((e for e in events if e["place"] and re.search(r"\b(?:trip|flight|holidays?|vacation|travel|ferry)\b", e["title"], re.I)), None)
+    return trip and (trip["place"].split(",")[0].strip()[:40], date.fromtimestamp(trip["start"]))
 
 
 @sooner(rf"{_I} (?:packing|starting to pack|gonna pack|going to pack|about to pack)(?: (?:up|my (?:things|stuff|{BAG})|the {BAG}|a {BAG}))?(?: for (?P<trip>.+))?",
@@ -235,7 +247,7 @@ def _must_pack(self, voice, what):
     return _write_down(self, voice, what)
 
 
-@sooner(rf"(?:take|remove|delete|cross|strike|scratch)(?: off)? (?P<what>.+?) (?:off|from|out of)(?: of)? (?:the |my |our )?(?:{PLIST}|list)", rf"{_I} (?:don't|do not|won't) (?:need|want|take|have) (?:to pack )?(?P<what>.+?)(?: on (?:the|this) trip| after all| any ?more)?")
+@sooner(rf"(?:take|remove|delete|cross|strike|scratch)(?: off)? (?P<what>.+?) (?:off|from|out of)(?: of)? (?:the |my |our )?(?:{PLIST}|list)", rf"{_I} (?:don't|do not|won't) (?:need|want|take|have to (?:pack|take|bring)) (?:to (?:pack|take|bring) )?(?P<what>.+?)(?: on (?:the|this) trip| after all| any ?more)?")
 def _cross_out(self, voice, what):
     row = _open_list(self)
     said_which = re.search(r"\bpack", normalise(self._said))
@@ -279,8 +291,11 @@ def _packed(self, voice, what, bag=None):
         return None
     if what in ("it", "that", "this", "them", "these"):
         return None
+    items = items_in(atdesk.as_said(self, what))
+    if not bag and not any(find(row["items"], n) for n, _ in items) and any(_NOT_LUGGAGE.search(n) for n, _ in items):
+        return None         # "I packed my lunch"
     self._may_change(voice)
-    packing, items = self.tools.packing, items_in(atdesk.as_said(self, what))
+    packing = self.tools.packing
     ticked = []
     for name, n in items:
         item = packing.tick(name, n)
@@ -314,6 +329,7 @@ def _left(self, voice):
     row = _open_list(self)
     if row is None or not row["items"]:
         return Reply("There is no packing list.") if "pack" in normalise(self._said) else None
+    self._known_voice(voice, "read out your list")
     left = left_in(row)
     return Reply(f"{text.capitalize(in_words(left, 12))}." if left else "Nothing, everything is packed.")
 
@@ -323,6 +339,7 @@ def _the_list(self, voice):
     row = _open_list(self)
     if row is None or not row["items"]:
         return Reply("There is no packing list." if row is None else "The packing list is empty.")
+    self._known_voice(voice, "read out your list")
     self.tools.household.kit.show("/tools#packing") if re.match(r"show", normalise(self._said)) else None
     return Reply(f"{text.capitalize(in_words([i for i in row['items'] if not i.get('extra')], 12, 'n'))}.")
 
@@ -332,6 +349,7 @@ def _in_bag(self, voice):
     row = _open_list(self)
     if row is None or not row["items"]:
         return None
+    self._known_voice(voice, "read out your list")
     packed = [i for i in row["items"] if i["packed"]]
     return Reply(f"{text.capitalize(in_words(packed, 12, 'packed'))}." if packed else "Nothing yet.")
 
@@ -343,6 +361,7 @@ def _is_packed(self, voice, what=None, where=None):
     item = row and find(row["items"], items_in(what or where)[0][0] if items_in(what or where) else "")
     if not item:
         return None
+    self._known_voice(voice, "tell what you packed")
     if where:       # what a camera sees says more
         seen = next((r for r in self.store.objects(visible=True) if text.match_strength(item["name"], r["name"]) == text.STRONG), None)
         return Reply("In your bag.") if item["packed"] == item["n"] and not seen else None
@@ -400,7 +419,7 @@ def _laundry(self):
 
 @sooner(rf"{_I} (?:put|threw|thrown|stuck|loaded) (?P<what>.+?) (?:in|into|inside|in to) (?:the )?(?P<where>{WASHER}|(?:tumble )?dryer)", rf"(?P<what>.+?) (?:is|are|went) (?:in|into) (?:the )?(?P<where>{WASHER}|(?:tumble )?dryer)(?: now)?", claude=True)
 def _in_the_wash(self, voice, what, where):
-    if _laundry(self) is None or re.match(r"(?:what|who|when|where|if|how|is|are)\b", what):
+    if _laundry(self) is None or re.match(r"(?:what|who|when|where|if|how|is|are)\b", what) or re.search(r"\b(?:dishes|plates|cups|car|dog|cat)\b", what):
         return None
     self._may_change(voice)
     general = re.fullmatch(rf"(?:a |an |another |some |more )?{LOAD}|{HERS}|(?:my |the |some )?(?:clothes|things|stuff)", what)
@@ -440,6 +459,8 @@ def _wash_out(self, voice):
     part, t = _laundry(self), normalise(self._said)
     if part is None or not part.loads() or not re.search(r"\b(?:up|out|away|down|dry|drying|on the|folded|emptied|unloaded|hung|hanging|ironed)\b", t):
         return None
+    if not re.search(r"\b(?:hung|hanged|folded|unloaded|ironed|emptied|dry|laundry|washing|wash|clothes|load|machine|dryer)\b", t) and not any(part.clock() >= part.ready(r) for r in part.loads()):
+        return None         # "I put it away" is about something else while the machine still runs
     self._may_change(voice)
     part.out()
     return Reply("Okay.")
@@ -477,7 +498,7 @@ EAT = r"(?:go(?:es|ing)?|will go|expires?|expiring|spoils?|turns?) ?(?:off|bad|o
 @sooner(rf"(?P<what>(?:the|my|our|this|that|some)? ?.+?) (?:(?:go(?:es)?|will go|is going|are going) (?:off|bad|out of date)|expires?|will expire|(?:is|are) (?:only )?(?:good|best(?: before)?|to be eaten|use by)(?: until| till| by| before)?|(?:has|have) to (?:go|be eaten)|"
         rf"should be eaten|must be eaten|(?:has|have) (?:a |an )?(?:use by|best before|expiry) date(?: of)?) (?:by |until |on |before )?(?P<day>{DAY})", claude=True)
 def _goes_off(self, voice, what, day):
-    if self.tools.fresh is None or NOT_FOOD.search(what) or re.match(r"(?:what|which|when|who|does|do|is|are|if|i|we|you|he|she|they)\b", what):
+    if self.tools.fresh is None or NOT_FOOD.search(re.sub(r"^(?:(?:this|that) )+", "", what)) or re.match(r"(?:what|which|when|who|does|do|is|are|if|i|we|you|he|she|they)\b", what):
         return None
     fresh, name = self.tools.fresh, name_of(atdesk.as_said(self, what))
     found = day_in(day, fresh.today)
@@ -683,6 +704,7 @@ def _is_open(self, voice, name, state=None, shut=None):
     place = _opened(self, name)
     if place is None:
         return None
+    self._known_voice(voice, "tell what is open")
     if self.store.ghost:
         return Reply("Ghost mode is on, so I'm not looking.")
     return Reply(self.tools.openings.answer(place, "closed" if shut else "open" if state == "open" else "closed"))
@@ -693,6 +715,7 @@ def _whats_open(self, voice):
     part = self.tools.openings
     if part is None or not part.rows():
         return None
+    self._known_voice(voice, "tell what is open")
     looks = [(p, part.look(p).state) for p in part.rows()]
     opened, unsure = [p for p, s in looks if s == "open"], [p for p, s in looks if s not in ("open", "closed")]
     said = [part.words(opened)] if opened else [] if unsure else ["Nothing."] if normalise(self._said).startswith(("what", "which")) else ["Everything is closed."]
@@ -727,7 +750,7 @@ def _room(self, words):
     return next((r for r in self._rooms() if words and text.same_exact(r, words)), None) or tidy.here()
 
 
-@sooner(r"(?:this|that|it) is (?:how|what) (?:tidy|clean|it) looks?(?: like)?(?: when (?:it is |it's )?(?:tidy|clean))?", r"(?:this|that|it) is tidy", r"it is (?:all )?tidy (?:now|again)", r"(?P<room>(?:the|my) .+?) is (?:tidy|clean) (?:now|again)?",
+@sooner(r"(?:this|that|it) is (?:how|what) (?:(?:tidy|clean)(?: it)? looks?(?: like)?|it looks?(?: like)? when (?:it is |it's )?(?:tidy|clean))", r"(?:this|that|it) is tidy", r"it is (?:all )?tidy (?:now|again)", r"(?P<room>(?:the|my) .+?) is (?:tidy|clean) (?:now|again)?",
         r"remember (?:this|how it looks) (?:as )?(?:tidy|when it is tidy)", claude=True)
 def _this_is_tidy(self, voice, room=None):
     tidy = self.tools.tidy
@@ -767,7 +790,10 @@ def _weekly(self, voice, way=None):
 def add(a, kit):
     shelf = lambda kind: tools.Shelf(a.store, kind)
     home = a.tools.household = Household(a, kit)
-    a.tools.packing = Packing(shelf("packing"), a.store, a.house, home.packed, lambda place, day: there(place, day, a.store.get_state("city", {})), a.brain)
+    def weather(place, day):
+        trip = None if place else _coming_trip(a, a.tools.packing.clock())
+        return there(*(trip or (place, day)), a.store.get_state("city", {}))
+    a.tools.packing = Packing(shelf("packing"), a.store, a.house, home.packed, weather, a.brain)
     a.tools.laundry = Laundry(shelf("laundry"), a.store, home.tell)
     a.tools.fresh = EatFirst(shelf("fresh"), a.store, home.tell)
     a.tools.openings = Openings(shelf("opening"), shelf("opening look"), a.store, a.house, home.tell, lambda words: kit.alert(words, "/tools#openings"), kit.note)
@@ -789,8 +815,9 @@ def _machine_stopped(laundry):
 def forget(a):
     """The shelves are emptied with everything else. What is left are the things that were worked out from them."""
     if a.tools.packing:
-        a.tools.packing.close()
+        a.tools.packing._forget_ticks()
         a.tools.openings.known, a.tools.openings.last = {}, None
+        a.tools.household.said = {}
     for key in ("packing looks", "eat first said", "tidy said"):
         a.store.drop("DELETE FROM state WHERE key = ?", key)
 

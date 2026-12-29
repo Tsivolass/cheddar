@@ -92,6 +92,13 @@ class Packing:
         self.no = set()         # names that I was wrong about: not again on this list
         self.asked = 0.0        # when Claude last got a picture
         self.bag_seen = None    # when a camera last saw the bag
+        self.seen_by = {}       # name: (when, camera) of the last tick
+        self.threads = []       # those that run for me now, so that they can be waited for
+
+    def start(self, target, *given):
+        thread = threading.Thread(target=target, args=given, name="packing", daemon=True)
+        self.threads = [*(t for t in self.threads if t.is_alive()), thread]
+        thread.start()
 
     # -- the list ------------------------------------------------------------------------------------------------------------------
 
@@ -121,7 +128,7 @@ class Packing:
             return self.row()
 
     def _forget_ticks(self):
-        self.watching, self.last, self.no, self.bag_seen = {}, None, set(), None
+        self.watching, self.last, self.no, self.bag_seen, self.seen_by = {}, None, set(), None, {}
 
     def _save(self, row, **changes):
         self.shelf.change(row["id"], **{"touched": self.clock(), **changes})
@@ -271,7 +278,7 @@ class Packing:
 
     def looked(self, watcher, now, careful, people):
         """After every look of every camera, on that camera's thread."""
-        if self.house is None or watcher not in self.house.watchers or watcher.dark:
+        if self.store.ghost or self.house is None or watcher not in self.house.watchers or watcher.dark:
             return
         row = self.row()
         if not left_in(row) and not (row and any(i["seen"] for i in row["items"])):
@@ -290,11 +297,14 @@ class Packing:
         wanted = {i["name"] for i in left_in(row)} - self.no
         watch = self.watching.setdefault(watcher.name, BagWatch())
         went_in = [n for n in watch.look(now, careful, bag, people, {n: b for n, b in things.items() if n in wanted}) if n in wanted]
+        # Two cameras that see the same bag see the same thing go in.
+        went_in = [n for n in went_in if not (n in self.seen_by and self.seen_by[n][1] != watcher.name and self.clock() - self.seen_by[n][0] < 30)]
         if went_in:
+            self.seen_by.update({n: (self.clock(), watcher.name) for n in went_in})
             self._saw([(n, None) for n in went_in])
         self._took_out(row, bag, {n: things[n] for n in taught if n in things}, careful)
         if bag and self._time_to_ask(watch, now, bag, people):
-            threading.Thread(target=self._ask, args=(watcher, bag), name="packing", daemon=True).start()
+            self.start(self._ask, watcher, bag)
 
     def _saw(self, found):
         items = [i for i in (self.tick(n, k, seen=True) for n, k in found) if i]
@@ -304,7 +314,7 @@ class Packing:
         self.tell(f"{text.capitalize(text.join(names))}, packed.")
         row = self.row()
         if row and not row["began"]:
-            threading.Thread(target=self._say_weather, name="packing", daemon=True).start()
+            self.start(self._say_weather)
 
     def _say_weather(self):
         words = self.began()
