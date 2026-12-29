@@ -631,6 +631,10 @@ class Routines:
             said = self.assistant.outings.at_the_door(now)
             if said:
                 self.tell(said)
+        if self.home and seen and self.assistant.tools.household:
+            said = self.assistant.tools.household.on_the_way(at_the_door=True)
+            if said:
+                self.tell(said)
         if self._going:             # they said so, but are still tying their shoes
             if now - self._going < 300 and (seen or used or now - self._going < 30):
                 return
@@ -667,6 +671,10 @@ class Routines:
             outings.left(now)
             if left_behind and before.get("here", True):
                 self.alert(outings.words(left_behind))
+        if not here and before.get("here", True) and self.assistant.tools.household:
+            said = self.assistant.tools.household.on_the_way()
+            if said:
+                self.alert(said)
         self.home = here
         self.store.set_state("home", {"here": here, "at": now, "was": before.get("at", 0.0)})
         self._arrival = (now, set()) if here else None

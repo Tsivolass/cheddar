@@ -351,3 +351,9 @@ form.under { margin: 0 0 14px !important; }
 #scam-how, #letter-open { margin-top: 14px; }
 .finding-picture { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
 #finding-list li > div:not(.row) { flex: 1 1 170px; }
+.ticks label { flex: 1; display: flex; align-items: center; gap: 14px; min-height: 44px; min-width: 0; overflow-wrap: anywhere; font-size: 1.1em; cursor: pointer; }
+.ticks input { width: 26px; height: 26px; flex: none; }
+.ticks .done strong { text-decoration: line-through; opacity: .6; }
+.lines .due .hint { font-weight: 600; color: inherit; }
+.history { display: block; width: 100%; max-width: 300px; height: 60px; margin: 8px 0; }
+.history polyline { fill: none; stroke: var(--cheddar); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }

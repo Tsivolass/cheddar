@@ -61,6 +61,56 @@
     <!-- end of noticing -->
 
     <!-- household -->
+    <section id="packing" class="panel" hidden>
+      <h2>Packing</h2>
+      <p>You say what goes along, and I keep the list. Say "I'm packing for Crete", "put on my packing list: two t-shirts, my charger" and "I packed the charger". If you leave and something is missing, I tell you.</p>
+      <form id="packing-start" class="row"><label for="packing-place">Where to?</label><input id="packing-place" maxlength="40" autocomplete="off" placeholder="Crete"><button type="submit">New list</button></form>
+      <div id="packing-open" hidden>
+        <h3 id="packing-title"></h3>
+        <ul id="packing-items" class="lines ticks"></ul>
+        <form id="packing-form" class="row"><label for="packing-words">Add</label><input id="packing-words" class="wide" maxlength="400" required autocomplete="off" placeholder="two t-shirts, my charger"><button type="submit">Add</button></form>
+        <div class="row" id="packing-bag"><span id="packing-which" class="hint"></span><button type="button" id="packing-draw">Show me the bag</button></div>
+        <div class="row"><button type="button" id="packing-close">Close the list</button></div>
+      </div>
+      <details id="packing-before" hidden><summary>Old lists</summary><ul id="packing-old" class="lines"></ul></details>
+      <label class="switch" id="packing-ask-row"><input type="checkbox" id="packing-ask"><span>Look into the open bag with Claude, for clothes and small things. When your hands come to rest I send one small picture of the bag with faces hidden, at most 20 a day.</span></label>
+      <p class="hint" id="packing-how">When a camera sees something from the list go into the bag, I tick it and say so. Say "no, that's not packed" if I'm wrong.</p>
+    </section>
+
+    <section id="laundry" class="panel" hidden>
+      <h2>Laundry</h2>
+      <p>I remember what is in the wash, and tell you when it should be done. Say "I put my jeans in the wash", "is my hoodie clean?" or "I hung it up".</p>
+      <p id="laundry-now" class="answer" hidden></p>
+      <form id="laundry-form" class="row"><label for="laundry-things">In the wash</label><input id="laundry-things" class="wide" maxlength="400" autocomplete="off" placeholder="jeans, black hoodie"><button type="submit">It's on</button><button type="button" id="laundry-out">It's out</button></form>
+      <div class="row"><label for="laundry-minutes">It takes</label><input id="laundry-minutes" type="number" min="10" max="480" step="5" inputmode="numeric"><span class="hint">minutes</span></div>
+      <details id="laundry-before" hidden><summary>Washed before</summary><ul id="laundry-old" class="lines"></ul></details>
+    </section>
+
+    <section id="fresh" class="panel" hidden>
+      <h2>Eat this first</h2>
+      <p>Say "the milk goes off on Friday", or hold a packet up and say "read the date". For fresh food that you bought I know about how long it keeps. Ask "what should I eat first?".</p>
+      <ul id="fresh-list" class="lines"></ul>
+      <form id="fresh-form" class="row"><label for="fresh-name">Food</label><input id="fresh-name" maxlength="40" required autocomplete="off" placeholder="milk"><label for="fresh-day">Good until</label><input id="fresh-day" type="date" required><button type="button" id="fresh-go">Read it from a photo</button><input id="fresh-photo" type="file" accept="image/*" hidden><button type="submit">Add</button></form>
+      <label class="switch"><input type="checkbox" id="fresh-say"><span>Tell me before dinner what should go today</span></label>
+      <p class="hint">The photo is read on this computer. Look at the food too: a date doesn't know how it was kept.</p>
+    </section>
+
+    <section id="openings" class="panel" hidden>
+      <h2>Something's open</h2>
+      <p>Show me a window or a door once, and how it looks closed and open. Then ask "is the window open?", or say "tell me at night if the window is open".</p>
+      <ul id="opening-list" class="lines"></ul>
+      <div class="row"><button type="button" id="opening-new">Show me a place</button></div>
+      <p class="hint">I compare the pictures on this computer. Three of each in different light work best. This is no alarm system: I can be wrong, and in the dark I can't see.</p>
+    </section>
+
+    <section id="tidy" class="panel" hidden>
+      <h2>How tidy is it?</h2>
+      <p>Say "this is tidy" when it is. Later ask "how tidy is my room?" or "what should I put away?".</p>
+      <div id="tidy-rooms"></div>
+      <div class="row"><label for="tidy-room">Room</label><select id="tidy-room"></select><button type="button" id="tidy-keep">This is tidy</button></div>
+      <label class="switch"><input type="checkbox" id="tidy-weekly"><span>Tell me every Sunday evening</span></label>
+      <p class="hint">I keep one picture of each camera, on this computer, with faces hidden.</p>
+    </section>
     <!-- end of household -->
     </div>
     <div id="this-computer" class="group" data-name="This computer" hidden>
