@@ -61,3 +61,24 @@ def test_every_section_has_a_group():
     groups = re.split(r'<div id="[\w-]+" class="group" data-name="[A-Z][^"]+" hidden>', html)
     assert len(groups) == 7 and "<section" not in groups[0]
     assert sorted(re.findall(r"<!-- (\w+) -->", html)) == sorted(re.findall(r"<!-- end of (\w+) -->", html)) == sorted(tools.MODULES)
+
+
+def test_asking_something_by_myself(store):
+    from types import SimpleNamespace
+
+    from cheddar.commands import Assistant
+    a, said, heard = Assistant(store), [], []
+    bad = {"quiet": False, "playing": False}
+    voice = SimpleNamespace(quiet=False, talk=SimpleNamespace(expect=heard.append))
+    kit = tools.Kit(lambda words, quiet=False: said.append(words), None, lambda: voice, None, None, lambda: bad["quiet"], lambda: bad["playing"])
+    for name in bad:
+        bad[name] = True
+        assert not tools.offer(a, kit, "Shall I?", lambda: "Done.")
+        bad[name] = False
+    assert not said and a.pending is None
+    assert tools.offer(a, kit, "Shall I?", lambda: "Done.") and said == ["Shall I?"] and heard
+    assert not tools.offer(a, kit, "And this?", lambda: "No."), "one question at a time"
+    assert a.handle("yes").text == "Done." and a.pending is None
+    a.pending = ("ask", 0, {})
+    assert tools.offer(a, kit, "And this?", lambda: "No.", "Fine."), "the old question is long over"
+    assert a.handle("no").text == "Fine."
