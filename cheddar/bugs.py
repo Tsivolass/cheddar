@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import CheddarError, desk, pc, text, tools, unitylog
+from . import CheddarError, desk, pc, text, tools
 from .store import GhostModeError
 
 log = logging.getLogger("cheddar")

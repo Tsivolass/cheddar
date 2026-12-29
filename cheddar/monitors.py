@@ -1,7 +1,9 @@
 """Which game or Unity window is in front, and where on which screen it is, in the way that the recording needs it. Windows only."""
 
 import ctypes
+import functools
 import re
+import time
 from ctypes import wintypes
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -9,6 +11,8 @@ from pathlib import Path
 from . import desk, desktop, pc
 
 LEAST = 320, 200            # pixels: anything smaller is a little window of something that is starting
+AGAIN = 10                  # seconds until I ask Windows again about a screen on which nothing moved: that costs a few milliseconds
+_known = {}                 # the last answer of place_of
 
 
 @dataclass(frozen=True)
@@ -43,7 +47,7 @@ def built_with_unity(path):
     """The folder with the data of a program that was made with Unity, or None."""
     path = Path(path)
     data = path.with_name(path.stem + "_Data")
-    return data if path.suffix.lower() == ".exe" and data.is_dir() and (data / "globalgamemanagers").exists() or (data / "app.info").is_file() else None
+    return data if path.suffix and any((data / name).is_file() for name in ("app.info", "globalgamemanagers", "data.unity3d")) else None
 
 
 def maker(data):
@@ -70,7 +74,9 @@ def called(path, title):
 
 def what_is(path, title, whole_screen):
     """A Sight without its place, or None for everything that isn't a game or Unity."""
-    program = re.split(r"[\\/]", path or "")[-1].lower()
+    program = re.split(r"[\\/]", path)[-1].lower()
+    if not program:
+        return None
     if program == "unity.exe":
         return Sight(desk.project_of(path, title), path, title, editor=True)
     kind = desk.kind_of(path, title, whole_screen)
@@ -99,20 +105,28 @@ def inside(box, screen):
 
 def place_of(box, window, fast=True):
     """The Place of a window, or None while it isn't on a screen."""
-    api = desktop._windows_functions()
-    monitor = _monitor()(window, 2)
+    api, monitor = desktop._windows_functions(), _monitor()(window, 2)
+    asked = box, window, monitor, fast
+    if asked not in _known or time.monotonic() - _known[asked][0] > AGAIN:
+        place = _place(api, box, window, monitor, fast)
+        _known.clear()
+        _known[asked] = time.monotonic(), place
+    return _known[asked][1]
+
+
+def _place(api, box, window, monitor, fast):
     for adapter, output, handle, screen, turned, bright in screens():
         if handle == monitor:
             part = inside(box, screen)
             if not part or api.GetWindowLongW(window, -16) & 0x20000000:       # put away
                 return None
             left, top, width, height = part
-            whole = (width, height) == ((screen[2] - screen[0]) // 2 * 2, (screen[3] - screen[1]) // 2 * 2)
-            return Place(adapter, output, left, top, (width, height), (screen[0] + left, screen[1] + top), whole and not (screen[2] - screen[0]) % 2 and not (screen[3] - screen[1]) % 2,
-                         turned, bright, fast)
+            whole = (width, height) == (screen[2] - screen[0], screen[3] - screen[1])
+            return Place(adapter, output, left, top, (width, height), (screen[0] + left, screen[1] + top), whole, turned, bright, fast)
     return None
 
 
+@functools.lru_cache(None)
 def _monitor():
     function = ctypes.WinDLL("user32").MonitorFromWindow
     function.restype, function.argtypes = ctypes.c_void_p, [ctypes.c_void_p, wintypes.DWORD]
@@ -167,13 +181,19 @@ def _about(screen):
     return about if desktop._method(screen, 7, ctypes.POINTER(About))(screen, ctypes.byref(about)) == 0 else None
 
 
+@functools.lru_cache(None)
+def _kernel():
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype, kernel32.OpenProcess.argtypes = ctypes.c_void_p, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.CloseHandle.argtypes, kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p], [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+    return kernel32
+
+
 def running(process):
     """Is this program still there? True if that can't be told."""
     if not pc.WINDOWS or not process:
         return True
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.OpenProcess.restype, kernel32.OpenProcess.argtypes = ctypes.c_void_p, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel32.CloseHandle.argtypes, kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p], [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+    kernel32 = _kernel()
     handle, code = kernel32.OpenProcess(0x1000, False, process), wintypes.DWORD()
     if not handle:
         return ctypes.get_last_error() == 5     # it is there, but I may not ask

@@ -28,11 +28,11 @@ def player_log(path):
 
 
 class Log:
-    """Follows one log file. It begins with what is new: what was there before belongs to another time."""
+    """Follows one log file. It begins with what is new, and up to `back` bytes before that."""
 
-    def __init__(self, file, clock=time.time, whole=False):
+    def __init__(self, file, clock=time.time, back=0):
         self.file, self.clock = Path(file), clock
-        self.place, self.rest = 0 if whole else self._size(), ""
+        self.place, self.rest = max(0, self._size() - back), ""
         self.lines, self.block = deque(maxlen=2000), []
 
     def _size(self):
@@ -108,11 +108,3 @@ class Log:
 
 def _where(file, line):
     return f"{Path(file.replace(chr(92), '/')).stem}, line {line}"
-
-
-def before(file, most=200_000):
-    """The errors at the end of a log that nobody followed."""
-    log = Log(file, whole=True)
-    log.place = max(0, log._size() - most)
-    log.read()
-    return log.troubles()

@@ -31,7 +31,7 @@ public sealed class CheddarPlaytest : MonoBehaviour
     static void Begin()
     {
         var holder = new GameObject("CheddarPlaytest");
-        holder.hideFlags = HideFlags.HideAndDontSave;
+        holder.hideFlags = HideFlags.HideInHierarchy;
         DontDestroyOnLoad(holder);
         holder.AddComponent<CheddarPlaytest>();
         Write("scene " + SceneManager.GetActiveScene().name);
@@ -47,7 +47,7 @@ public sealed class CheddarPlaytest : MonoBehaviour
         if (Time.unscaledTime < next) return;
         next = Time.unscaledTime + Every;
         if (player == null || !player.gameObject.activeInHierarchy) player = Find();
-        if (player == null) return;
+        if (player == null || Time.timeScale == 0f) return;
         Vector3 p = player.position;
         Write(string.Format(CultureInfo.InvariantCulture, "at {0:0.0} {1:0.0} {2:0.0}", p.x, p.y, p.z));
     }

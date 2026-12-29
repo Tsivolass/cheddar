@@ -163,8 +163,8 @@ class Recorder:
 
     `ways(place)` are the ways to record that can be tried, `listen(sound)` begins to take in what the speakers play, or is None."""
 
-    def __init__(self, store, tool, private=lambda program, title: False, ways=ffmpeg.ways, listen=None, clock=time.perf_counter):
-        self.store, self.tool, self.private, self.ways, self.listen, self.clock = store, tool, private, ways, listen, clock
+    def __init__(self, store, tool, ways=ffmpeg.ways, listen=None, clock=time.perf_counter):
+        self.store, self.tool, self.ways, self.listen, self.clock = store, tool, ways, listen, clock
         self.lock = threading.Lock()            # around what is kept
         self.changing = threading.RLock()       # around starting and stopping
         self.pictures, self.size = deque(), 0
@@ -198,7 +198,7 @@ class Recorder:
         if self.store.ghost or not self.on:
             self.forget()
             return
-        if not self.wanted or sight and (not sight.place or self.private(sight.path, sight.title)):
+        if not self.wanted or sight and not sight.place:
             sight = None
         if self.running and not self._still(sight):
             self._end()
