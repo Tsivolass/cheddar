@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 SCENE_DAYS = 3
-LEARNED = ("outings", "always take", "never take", "done", "habits said", "fridge", "shopping", "entries", "sitting", "message names", "papers said", "loans said", "workout goal")    # state that is a memory and not a setting
+LEARNED = ("outings", "always take", "never take", "done", "habits said", "fridge", "shopping", "entries", "sitting", "message names", "papers said", "loans said", "workout goal", "owner", "bypass")    # state that is a memory and not a setting
 
 # Columns added after the first release. (table, column, definition)
 ADDED = [("taught", "picture", "TEXT"), ("taught", "box", "TEXT"), ("taught", "by", "TEXT NOT NULL DEFAULT ''"),

@@ -190,9 +190,10 @@ Start with "hey Cheddar", or type without it.
 | Without Claude | "install the offline brain", "what's 17 percent of 240". [More](docs/offline.md) |
 | Doing | "open Unity", "play my chill playlist on Spotify", "turn off the lights", "wake me up at 7". [More](docs/control.md) |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
-| People | "this is Maria, she's trusted", "Maria is bypass" (by voice, see below) |
+| People | "this is Maria, she's trusted", "Tsiv is bypass" (see below) |
+| Everything else | "which features are currently available", "is there a feature for parcels", "save the features as a file" |
 
-"Help" lists the rest.
+**[Every feature on one page](docs/features.md).** On your own computer, "which features are currently available" shows the same list with what is ready, what is switched off, and what still needs something.
 
 ### Who may do what
 
@@ -200,6 +201,14 @@ Typing is always trusted. By voice, until you introduce somebody, anyone can use
 Say "this is Alex, Alex is bypass" to become the first person who can. After that, strangers can still ask questions but cannot change
 anything. To add someone else, say "this is Maria, she's trusted"; Maria then says "hey Cheddar, this is my voice, please remember me".
 Very short sentences don't carry enough voice to tell who is talking, so say a few more words when it asks. Recognising voices is a convenience, not a lock: a recording of you would pass.
+
+Turning off a computer, closing programs and opening files is only for the **owner**, whose face Cheddar has to see. You can give somebody
+the same right: once Cheddar knows their face, say "Tsiv is bypass". From then on their face counts as yours.
+
+* "Tsiv is bypass for 3 hours", or "until Sunday": ends by itself.
+* "Tsiv is not bypass any more" takes it back, and so does "forget Tsiv's face". "Who is bypass?" tells you who has it.
+* Only the owner can give it or take it away: seen by the camera, typed, or in Settings under **People I know**. Somebody with bypass can't pass it on.
+* It counts on that one Cheddar. For your face to count at a friend's, your friend says it to theirs.
 
 ### Faces
 
@@ -214,7 +223,7 @@ angles, including a little from the left and the right. For someone else, say "r
 * Once you have introduced somebody by voice, voices it doesn't know can't ask who is or was here.
 * Somebody whose face it can't see at the moment is "probably" there, not simply there.
 * If something disappears while somebody was right next to it, it says they *probably* took it. That is a guess, and it says so.
-* Like voices, this is a convenience and not a lock: a photo of you could pass. A face never gives anyone permissions.
+* Like voices, this is a convenience and not a lock: a photo of you could pass. Only the owner's face gives permissions, and the faces the owner gave bypass.
 
 ### Hand signs
 

@@ -2,6 +2,13 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.8
+- "Which features are currently available": everything I can do, and what is ready, off, or needs something first. Also on the Tools page, with a search.
+- "Save the features as a file", and "is there a feature for parcels".
+- "Tsiv is bypass": Tsiv's face counts as my owner's. Also "for 3 hours", "tonight" or "until Sunday". Only my owner can say it.
+- "Who is bypass", and "Tsiv is not bypass any more".
+- Messages on your phone about medicine, watches and game nights open the right page.
+
 ## 3.1.7
 - "Clip that": the last half minute of your game as a video. Off until you say "start recording my games".
 - "Log that bug: the door doesn't open", with a video, a picture and Unity's errors.

@@ -58,12 +58,15 @@ function show() {
   $("face-go").disabled = !settings.faces_ready;
   $("no-faces").hidden = faces.length > 0;
   keyed($("face-list"), faces, (f) => f.name, (f) => el("li", {}, el("div", {}, el("strong"), el("span", { className: "hint" })),
+    el("label", { className: "switch" }, el("input", { type: "checkbox", onchange: (e) => giveBypass(f.name, e.target) }), el("span", {}, "Counts as my owner")),
     button("Forget", async () => {
       if (await confirmFirst(`Forget ${sentence(f.name)}'s face?`, "I'll call them someone I don't know again, also in what I remember of past visits.", "Forget it",
         () => call("/api/face/forget", { name: f.name }))) reload();
     }, { className: "danger", "aria-label": `Forget the face of ${f.name}` })), (node, f) => {
     setText(node.firstChild.firstChild, sentence(f.name));
-    setText(node.firstChild.lastChild, count(f.looks, "look") + (f.looks < 3 ? ". One or two more help." : ""));
+    setText(node.firstChild.lastChild, count(f.looks, "look") + (f.looks < 3 ? ". One or two more help." : "") + (f.name === settings.owner ? ". My owner" : f.until ? `. Counts as my owner until ${f.until}` : ""));
+    node.children[1].hidden = f.name === settings.owner;
+    node.children[1].firstChild.checked = f.bypass;
   });
   const names = rooms.map((r) => (typeof r === "string" ? r : r.name)), room = $("face-room").value;
   keyed($("face-room"), names, (r) => r, (r) => el("option", { value: r }, sentence(r)));
@@ -387,6 +390,17 @@ $("face-form").onsubmit = async (event) => {
 };
 
 // ---- switches ----------------------------------------------------------------------------
+
+/** Somebody whose face counts as the owner's too: for good, or for a while. */
+async function giveBypass(name, box) {
+  if (!box.checked) return change("/api/face/bypass", { name, on: false });
+  const long = el("select", { id: "bypass-long" }, ...[["0", "Until I take it away"], ["3", "For 3 hours"], ["24", "For a day"], ["168", "For a week"]].map(([value, words]) => el("option", { value }, words)));
+  box.checked = await openDialog({ title: `Let ${sentence(name)} count as my owner?`, submit: "Allow", cancel: "Cancel",
+    body: [el("p", {}, `When I see ${sentence(name)}'s face, they may do what only you may: turn off your computers, close programs and open your files.`),
+      el("div", { className: "fields" }, el("label", { htmlFor: "bypass-long" }, "How long"), long)],
+    run: () => call("/api/face/bypass", { name, on: true, hours: Number(long.value) }) }) === true;
+  reload();
+}
 
 $("owner").onchange = () => change("/api/owner", { name: $("owner").value });
 $("voice-enough").onchange = () => change("/api/owner/voice", { on: $("voice-enough").checked });

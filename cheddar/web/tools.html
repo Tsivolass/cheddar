@@ -560,6 +560,20 @@
     </section>
     <!-- end of nearby -->
     </div>
+
+    <div id="everything" class="group" data-name="All features" hidden>
+    <!-- features -->
+    <section id="features" class="panel" hidden>
+      <h2>Everything I can do</h2>
+      <p>Ask "which features are currently available" to open this list. <span id="features-count"></span></p>
+      <div class="row"><label for="features-find">Find</label><input id="features-find" class="wide" type="search" maxlength="60" autocomplete="off" placeholder="parcel">
+        <span id="features-which" class="switcher" role="group" aria-label="Which ones"><button type="button" value="" aria-pressed="true">All</button><button type="button" value="ready" aria-pressed="false">Ready</button><button type="button" value="later" aria-pressed="false">Not yet</button></span>
+        <a class="button" href="/features.txt" download="Cheddar features.txt">Save as a file</a></div>
+      <div id="features-list"></div>
+      <p id="features-none" class="hint" hidden>I have nothing like that.</p>
+    </section>
+    <!-- end of features -->
+    </div>
   </div>
 </div>
 <p id="notice" role="status" hidden></p>
@@ -579,5 +593,6 @@
 <script src="/tools-household.js"></script>
 <script src="/tools-costs.js"></script>
 <script src="/tools-sharing.js"></script>
+<script src="/tools-features.js"></script>
 </body>
 </html>

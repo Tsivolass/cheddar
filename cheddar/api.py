@@ -7,6 +7,7 @@ can open the page is trusted, like whoever is at the keyboard.
 import errno
 import logging
 import re
+import time
 from collections import Counter
 
 import cv2
@@ -651,7 +652,7 @@ def alerts_test(app, data):
 @read("/api/settings")
 def settings(app, query):
     from .everyday import manner
-    faces, friends, brain = app.store.faces(), app.assistant.friends, app.assistant.brain
+    faces, friends, brain, bypassed = app.store.faces(), app.assistant.friends, app.assistant.brain, app.assistant.bypassed()
     link = {"on": False, "text": "", "listening": False, "friends": [], "asked": []}
     if friends:
         status = friends.link.status()
@@ -663,7 +664,7 @@ def settings(app, query):
             "asked": [{"friend": a["friend"], "what": a["what"], "when": text.humanize(a["at"]), "answered": a["answered"]}
                       for a in friends.link.asked()]}
     return {
-        "faces": [{"name": text.capitalize(n), "looks": len(v)} for n, v in faces.items()],
+        "faces": [{"name": text.capitalize(n), "looks": len(v), "bypass": n in bypassed, "until": app.assistant._until(bypassed[n]) if bypassed.get(n) else ""} for n, v in faces.items()],
         "faces_ready": bool(app.house and app.house.faces), "guard": bool(app.store.get_state("guard", False)),
         "friends": link, "voice": app.local_voice is not None, "version": __version__, "folder": str(app.store.folder.resolve()),
         "rooms": [r.name for r in app.house.rooms] if app.house else [],
@@ -750,10 +751,21 @@ def learn_face(app, data):
 
 @write("/api/face/forget")
 def forget_face(app, data):
-    said = app.assistant.forget_face(_text(data, "name"))
-    if app.store.get_state("owner", "") not in app.store.faces():
-        app.store.set_state("owner", "")
-    return {"text": said}
+    return {"text": app.assistant.forget_face(_text(data, "name"))}
+
+
+@write("/api/face/bypass")
+def face_bypass(app, data):
+    """Whose face counts as the owner's too. For so many hours, or until it is taken away."""
+    name, hours = _text(data, "name").lower(), data.get("hours") or 0
+    if name not in app.store.faces():
+        raise Refused(404, "I don't know that face.")
+    if _switch(data, "on") is None:
+        raise Refused(400, "on should be on or off.")
+    if isinstance(hours, bool) or not isinstance(hours, int) or not 0 <= hours <= 24 * 30:
+        raise Refused(400, "That isn't a number of hours.")
+    app.assistant.set_bypass(name, data["on"], time.time() + hours * 3600 if hours else 0)
+    return {}
 
 
 @write("/api/owner")

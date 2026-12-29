@@ -325,7 +325,8 @@ class Brain:
                     "where could my THING be", "tell me when THING drops below N euros", "what is the price of THING", "track NUMBER with COURIER",
                     "where is my parcel", "the THING is 60 by 30 by 80 cm", "how big is my THING", "will the THING fit in PLACE",
                     "do i already have a THING", "tell me when THING boils" (the cameras watch it), "what are you watching",
-                    "guide me through DOING SOMETHING" (steps for something done by hand), "is my safe copy up to date".
+                    "guide me through DOING SOMETHING" (steps for something done by hand), "is my safe copy up to date",
+                    "is there a feature for WORDS" (whether I can do something at all, and how to say it: ask this before telling the user that I can't).
             """
             return act("say", sentence)
 

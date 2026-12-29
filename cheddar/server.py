@@ -298,7 +298,7 @@ class App:
 
     def show(self, part=""):
         """Open my page on this computer's screen: "call" is a part of the first page, "rewind#..." another page."""
-        page, _, part = part.rpartition("#")
+        page, _, part = part.lstrip("/").rpartition("#")
         from .pc import Computer
         host = "localhost" if self.host in ("127.0.0.1", "localhost", "0.0.0.0", "::") else self.host
         Computer._hand_over(f"http://{host}:{self.port}/{page}" + (f"?key={self.key}" if self.key and self.host not in LOOPBACK else "") + (f"#{part}" if part else ""))
