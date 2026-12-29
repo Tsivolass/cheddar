@@ -276,8 +276,8 @@ class Openings:
         places = self._surely_open()
         if places and self.rain(city["at"]):
             words = self.words(places, "It's going to rain soon, and ")
-            if self.tell(words):
-                self.rained = now, now
-            if not home:
-                self.rained = now, now
+            if not home:        # to the phone, at any hour: the window is open and nobody is there to shut it
                 self.alert(words)
+                self.rained = now, now
+            elif self.tell(words):
+                self.rained = now, now

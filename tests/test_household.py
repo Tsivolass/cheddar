@@ -2,7 +2,6 @@
 part with made-up pictures, and the page."""
 
 import re
-import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -575,6 +574,31 @@ def test_rain_and_an_open_window(a, shown):
     assert a.heard == ["It's going to rain soon, and the window is open."]
 
 
+@pytest.mark.parametrize("night", [False, True])
+def test_rain_while_nobody_is_home_goes_to_the_phone_once(a, shown, night):
+    say(a, "tell me at night if the window is open")
+    a.store.set_state("city", {"name": "Athens", "at": [38, 23.7], "country": "Greece"})
+    a.tools.openings.rain = lambda at: True
+    shown.camera.frame = window(True, seed=35)
+    a.night[0] = night
+    a.routines.home = False
+    a.tools.openings.tick(home=False)
+    assert a.phone == ["It's going to rain soon, and the window is open."] and not a.heard
+
+
+def test_two_cameras_tick_a_thing_once(a, watcher, monkeypatch):
+    say(a, "put on my packing list: two chargers")
+    packing = a.tools.packing
+    monkeypatch.setattr(BagWatch, "look", lambda *given: ["chargers"])
+    for name in ("desk", "door", "desk"):
+        fake = type("W", (), {"name": name, "dark": False, "lock": watcher.lock, "world": watcher.world})()
+        monkeypatch.setattr(a.house, "watchers", [fake])
+        packing.looked(fake, a.now[0], True, [])
+        a.now[0] += 1
+        if name == "door":
+            assert items(a)["chargers"] == (1, 2), "the second camera saw the same one go in"
+
+
 def test_a_place_needs_to_be_shown_first(a, watcher):
     a.tools.openings.add("window", watcher.name, BOX)
     assert say(a, "is the window open").startswith("Show me first")
@@ -739,33 +763,32 @@ def test_stop_ends_the_threads(a):
 
 
 def test_the_page(a, shown):
-    web, post = a.web, a.web.post
-    for path in ("/tools-household.js",):
-        assert web("GET", path)[0] == 200
+    server, post = a.web, a.web.post
+    assert server("GET", "/tools-household.js")[0] == 200
     ok(post("/api/packing/begin", {"place": "Crete"}))
     ok(post("/api/packing/add", {"words": "two t-shirts, my charger"}))
     ok(post("/api/packing/tick", {"name": "t-shirts"}))
-    got = ok(web("GET", "/api/packing"))["open"]
+    got = ok(server("GET", "/api/packing"))["open"]
     assert got["place"] == "Crete" and [(i["name"], i["packed"]) for i in got["items"]] == [("t-shirts", 1), ("charger", 0)]
     ok(post("/api/packing/remove", {"name": "charger"}))
     ok(post("/api/packing/close", {}))
-    old = ok(web("GET", "/api/packing"))["old"]
+    old = ok(server("GET", "/api/packing"))["old"]
     ok(post("/api/packing/reuse", {"id": old[0]["id"]}))
     ok(post("/api/laundry/on", {"things": "jeans"}))
     ok(post("/api/laundry/minutes", {"minutes": 90}))
-    assert "jeans" in ok(web("GET", "/api/laundry"))["words"].lower()
+    assert "jeans" in ok(server("GET", "/api/laundry"))["words"].lower()
     ok(post("/api/laundry/out", {}))
     ok(post("/api/fresh/add", {"name": "milk", "day": "2027-01-03"}))
-    assert ok(web("GET", "/api/fresh"))["food"][0]["name"] == "Milk"
+    assert ok(server("GET", "/api/fresh"))["food"][0]["name"] == "Milk"
     ok(post("/api/fresh/say", {"on": False}))
-    places = ok(web("GET", "/api/openings"))["places"]
+    places = ok(server("GET", "/api/openings"))["places"]
     assert places[0]["closed"] == 3 and places[0]["state"] == "Closed"
     ok(post("/api/opening/watch", {"id": places[0]["id"], "on": True, "at": "22:30"}))
     assert a.tools.openings.rows()[0]["clock"] == "22:30"
     ok(post("/api/opening/teach", {"id": places[0]["id"], "open": False}))
     ok(post("/api/tidy/keep", {"room": shown.room}))
     assert ok(post("/api/tidy/rate", {"room": shown.room}))["text"] == "Ten out of ten."
-    assert ok(web("GET", "/api/tidy"))["rooms"][0]["points"][-1]["points"] == 10
+    assert ok(server("GET", "/api/tidy"))["rooms"][0]["points"][-1]["points"] == 10
     ok(post("/api/tidy/weekly", {"on": True}))
     ok(post("/api/tidy/forget", {"room": shown.room}))
     ok(post("/api/opening/remove", {"id": places[0]["id"]}))

@@ -10,7 +10,6 @@ from datetime import date, timedelta
 from . import CheddarError, inventory, text
 from .bagwatch import BagWatch
 from .brain import speakable
-from .camera import encode_jpeg
 from .lookout import close_up, without_faces
 from .world import within_reach
 
@@ -367,17 +366,6 @@ class Packing:
             return
         # Of two t-shirts that lie on each other it sees one, so the count only ever goes up.
         self._saw([(n, k - wanted[n]["packed"]) for n, k in seen.items() if n in wanted and k > wanted[n]["packed"]])
-
-    def picture(self):
-        """(camera name, JPEG with the faces hidden, box) of where the bag is, for the page. None if no camera sees one."""
-        row = self.row()
-        for w in self.house.working if self.house and row else ():
-            with w.lock:
-                box = self.bag_of(w, row, w.last_look)
-            frame = w.current()
-            if box and frame is not None:
-                return w.name, encode_jpeg(close_up(without_faces(self.house, frame), box), 82), box
-        return None
 
 
 def is_bag(track):
