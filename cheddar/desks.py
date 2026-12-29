@@ -21,10 +21,16 @@ PATIENCE = 90           # seconds for a program to open its window
 UNITY = 300             # the same for Unity
 SETTLE = 1.0            # seconds a new window has to be there before it's put in its place: some show a small one first
 LOOK_AGAIN = 3.0        # seconds after which I look whether a new window stayed there: some remember their own place
+STAYS = 25              # seconds until a new window counts as the real one, and not as one that says "updating" and goes away
 AT_HAND = 20            # seconds within which the window that was in front is brought there again
 SMALL = 90              # pixels: what is smaller isn't a window somebody arranges
 
 FRAME = "applicationframehost"      # the program that shows the windows of apps from the Store. Which app it is stands in the title
+
+
+_SETUP = r"(?:setup|set[ -]up|layout)"
+_FOR = re.compile(rf"(?:set up|setup|get|prepare) (?:my |the )?(?:desk(?:top)?|windows|screens?)(?: ready)? for (?:my |the )?(?P<name>.+?)(?: {_SETUP})?")
+_CALLED = re.compile(rf"(?:(?:start|open|load|use|restore|bring back|switch to|change to|go to|put back|show me|give me|do|activate|launch|run) )?(?:my |the )?(?P<name>.+?) (?:desk )?{_SETUP}")
 
 
 def key(name):
@@ -127,11 +133,11 @@ def called(row):
 
 
 class Desks:
-    """`private(program, title)`: is that window nobody's business? `tell(words)`: says what didn't work, since that is only known later."""
+    """`private(program, title)`: is that window nobody's business? `tell(words)`: says what didn't work, since that is only known later. `playing()`: is somebody in a game?"""
 
-    def __init__(self, store, computer, private, tell=lambda words: None, windows=places, clock=time.monotonic, wait=0.3):
+    def __init__(self, store, computer, private, tell=lambda words: None, playing=lambda: False, windows=places, clock=time.monotonic, wait=0.3):
         self.shelf, self.store, self.computer, self.private, self.tell = Shelf(store, "desk"), store, computer, private, tell
-        self.windows, self.clock, self.wait = windows, clock, wait
+        self.playing, self.windows, self.clock, self.wait = playing, windows, clock, wait
         self.lock = threading.Lock()
         self.stopping, self.thread = threading.Event(), None
 
@@ -144,6 +150,11 @@ class Desks:
         """The setup that is called this, or None."""
         wanted = key(name)
         return next((r for r in self.rows() if wanted and key(r["name"]) == wanted), None)
+
+    def meant(self, t):
+        """The setup that a sentence asks for, or None: "unity setup", "set up my desk for streaming". Only names that I know, so that nothing else sounds like one."""
+        found = _FOR.fullmatch(t) or _CALLED.fullmatch(t)
+        return self.named(found["name"]) if found else None
 
     def need(self, name):
         row = self.named(name)
@@ -213,6 +224,13 @@ class Desks:
                 rows.pop(window)
         self.shelf.change(number, windows=rows, **({} if rest is None else {"rest": bool(rest)}))
 
+    def by_rule(self, name, trusted):
+        if not trusted:
+            raise CheddarError("I only set up the desk for my owner.")
+        if self.playing():
+            raise CheddarError(f"You were in a game, so I left your windows alone and didn't bring back your {name} setup.")
+        self.begin(self.need(name))
+
     # -- bringing it back ----------------------------------------------------------------------------------------------------------------------------------
 
     def begin(self, row):
@@ -247,11 +265,11 @@ class Desks:
         if row.get("rest"):
             mine = {w.handle for w in already.values()}
             for w in first:
-                if w.handle not in mine and not steps.own(w) and self.windows.where(w.handle)[0] != MINIMISED:
+                if w.handle not in mine and not steps.own(w) and (self.windows.where(w.handle) or (MINIMISED,))[0] != MINIMISED:
                     self.windows.put(w.handle, MINIMISED, None)
         for n, window in already.items():
             self._put(window, place(waiting[n], before, now), refused)
-            placed[n] = window.handle, None
+            placed[n] = window.handle
             del waiting[n]
         opened = set()
         for n, wanted in list(waiting.items()):
@@ -264,34 +282,36 @@ class Desks:
             except CheddarError as error:
                 problems.append(str(error))
                 del waiting[n]
-        seen = {}
-        while (waiting or any(at for _, at in placed.values())) and not stopping.wait(self.wait):
+        seen, new, again, brought = {}, {}, set(), False      # new: {number: when it got its place}, for windows that opened just now
+        while True:
+            if not waiting and not brought:
+                brought = True
+                if 0 in placed and self.clock() - begun < AT_HAND and row["windows"][0]["state"] != MINIMISED:
+                    self._bring(placed[0])
+            if not waiting and not new or stopping.wait(self.wait):
+                break
             passed = self.clock() - begun
-            there = [w for w in self._all() if w.handle not in old]
-            handles = {w.handle for w in there}
-            for n, (handle, at) in list(placed.items()):
-                if at is None:
-                    continue
-                if handle not in handles:       # that was the small one that some programs show while they start
+            there = {w.handle: w for w in self._all() if w.handle not in old}
+            for n, at in list(new.items()):
+                if placed[n] not in there:      # that was the small one that some programs show while they start
                     waiting[n] = row["windows"][n]
-                    del placed[n]
-                elif self.clock() - at > LOOK_AGAIN:
-                    self._put(next(w for w in there if w.handle == handle), place(row["windows"][n], before, now), refused)
-                    placed[n] = handle, None
+                    del placed[n], new[n]
+                elif self.clock() - at > LOOK_AGAIN and n not in again:
+                    again.add(n)
+                    self._put(there[placed[n]], place(row["windows"][n], before, now), refused)
+                elif self.clock() - at > STAYS:
+                    del new[n]
             waiting = {n: r for n, r in waiting.items() if passed < (UNITY if r["project"] else PATIENCE)}
-            for w in there:
-                seen.setdefault(w.handle, self.clock())
-            mine = {handle for handle, _ in placed.values()}
-            free = [w for w in there if w.handle not in mine and self.clock() - seen[w.handle] >= SETTLE]
+            for handle in there:
+                seen.setdefault(handle, self.clock())
+            free = [w for w in there.values() if w.handle not in placed.values() and self.clock() - seen[w.handle] >= SETTLE]
             for n, window in pair({n: {**r, "address": ""} for n, r in waiting.items()}, free).items():
                 self._put(window, place(waiting[n], before, now), refused)
-                placed[n] = window.handle, self.clock()
+                placed[n], new[n] = window.handle, self.clock()
+                again.discard(n)
                 del waiting[n]
         if stopping.is_set():
             return ""
-        front = placed.get(0)
-        if front and self.clock() - begun < AT_HAND and row["windows"][0]["state"] != MINIMISED:
-            self._bring(front[0])
         came = {called(row["windows"][n]) for n in placed}
         missing = list(dict.fromkeys(called(r) for n, r in enumerate(row["windows"]) if n not in placed and not any(called(r) in p for p in problems)))
         none, some = [m for m in missing if m not in came], [m for m in missing if m in came]
