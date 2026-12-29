@@ -303,7 +303,7 @@ def test_windows_fills_in_a_real_form(edge, store):
     f.begin()
     f.thread.join(60)
     assert said == ["I filled in 4 fields. Check them before you send it."], (said, f.last)
-    until(lambda: edge.values()[2] == "maria@example.gr")
+    until(lambda: edge.values()[4])      # the title of the window, where this comes from, is a little behind the page
     # name, surname, e-mail, postcode, address, password, card, box, and the field that only a program finds
     assert edge.values() == ["Maria", "Already", "maria@example.gr", "10563", "Ermou 12", "", "", False, ""], f.last
     assert dict(f.last.left).keys() >= {"Password", "Card number", "Phone"}

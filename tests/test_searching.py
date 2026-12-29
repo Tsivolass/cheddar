@@ -473,14 +473,19 @@ def test_a_file_that_takes_too_long_or_is_broken(tmp_path):
     slow.stop()
 
 
-def test_saying_and_opening(cheddar, indexed):
-    cheddar.tools.files = indexed
+def test_saying_and_opening(cheddar, indexed, monkeypatch):
+    cheddar.tools.files, explorer = indexed, []
+    monkeypatch.setattr("cheddar.files.subprocess.Popen", explorer.append)
     say = lambda words: cheddar.handle(words).text
     assert say("find the document about my rent") in ("Rental agreement, in Documents.", "I see two. They're on my Tools page.")
     assert say("find the PDF about the boat licence") == "I can't find it."
     assert say("where's that document about car insurance?") == "Scan0012, in Documents."
     assert say("open it") == "Okay." and indexed.computer.opened[-1].endswith("scan0012.txt")
-    assert say("show it in the folder") == "Okay." and indexed.computer.opened[-1].endswith("Documents")
+    assert say("show it in the folder") == "Okay."
+    if pc.WINDOWS:      # there the file is also selected
+        assert len(explorer) == 1 and re.fullmatch(r'explorer /select,"[A-Z]:\\.+\\Documents\\scan0012\.txt"', explorer[0])
+    else:
+        assert indexed.computer.opened[-1].endswith("Documents") and not explorer
     assert say("find photos from 2025") == "A photo from 14 July 2025, in Pictures."
     assert say("which project has the cheese model") == "Cheese, in Cheese Game."
     assert say("where's that mossy stone texture?") == "stone_moss_01, in Cheese Game."

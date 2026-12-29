@@ -87,7 +87,7 @@ def from_words(words, today):
 
 def spoken_day(day, today):
     left = (day - today).days
-    return "today" if left == 0 else "tomorrow" if left == 1 else f"on {day:%A}" if 1 < left < 7 else f"on {papers.spoken(day.isoformat())}"
+    return "today" if left == 0 else "tomorrow" if left == 1 else f"on {day:%A}" if 1 < left < 7 else f"on {papers.spoken(day.isoformat(), today)}"
 
 
 class Paying:

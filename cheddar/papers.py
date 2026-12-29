@@ -82,10 +82,10 @@ def by_rules(words):
     return out
 
 
-def spoken(day):
+def spoken(day, today=None):
     """"3 May", with the year if it isn't this one."""
     d = date.fromisoformat(day)
-    return f"{d.day} {d:%B}" + (f" {d.year}" if d.year != date.today().year else "")
+    return f"{d.day} {d:%B}" + (f" {d.year}" if d.year != (today or date.today()).year else "")
 
 
 def _iso(value):
