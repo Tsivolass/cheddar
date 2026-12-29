@@ -197,6 +197,10 @@ dialog .drawing img { width: auto; max-width: 100%; max-height: 44vh; }
 .stash-form input { width: 100%; }
 .stash li, .lines li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 .stash li > div, .lines li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lines li { flex-wrap: wrap; }      /* buttons go under the words where there is no room next to them */
+.lines li > div:first-child { flex-basis: 170px; }
+.lines li > .row { flex: 0 1 auto; margin: 0; }
+.lines + h3, .row + h3, div[hidden] + h3 { margin-top: 18px; }
 .stash .hint, .lines .hint { display: block; }
 
 /* Settings */
@@ -232,7 +236,6 @@ input.wide { flex: 1; min-width: 200px; }
 .row + .lines, .hint + .lines { margin-top: 10px; }
 .lines .lamp { flex-wrap: wrap; }
 .lines .lamp > div:first-child { min-width: 150px; }
-.lines .lamp > .row { flex: 0 1 auto; }
 .examples-said li { padding: 4px 0; color: var(--quiet); }
 #empty { width: 90px; }
 

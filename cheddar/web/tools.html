@@ -112,7 +112,7 @@
     <!-- playing -->
     <!-- end of playing -->
     </div>
-    <div id="things" class="group" data-name="Things and shopping" hidden>
+    <div id="my-things" class="group" data-name="Things and shopping" hidden>
     <!-- belongings -->
     <section id="owned" class="panel" hidden>
       <h2>Do I have this already?</h2>
@@ -187,6 +187,27 @@
     <!-- end of errands -->
 
     <!-- costs -->
+    <section id="paying" class="panel" hidden>
+      <h2>What you pay for</h2>
+      <p>Subscriptions, bills and free trials. I tell you two days before a trial ends, and a week before something is paid for another year. Ask "what am I paying for?".</p>
+      <p id="paying-total" class="big-answer"></p>
+      <ul id="paying-list" class="lines"></ul>
+      <div id="paying-hints" hidden><h3>From receipts that you showed me</h3><ul class="lines"></ul></div>
+      <h3>Find them in a file from your bank</h3>
+      <p>At your bank's website, save the last few months of payments as CSV or Excel, and choose the file here. I read it on this computer, keep only what comes back, and send nothing anywhere.</p>
+      <div class="row"><button type="button" id="paying-go">Choose the file</button><input id="paying-file" type="file" accept=".csv,.xlsx,.xls,.txt,.tsv,.html,text/csv" hidden><span id="paying-result" class="hint" role="status"></span></div>
+      <h3 id="paying-edit">Add one</h3>
+      <form id="paying-form">
+        <div class="row"><label for="paying-name">What</label><input id="paying-name" class="wide" maxlength="60" required autocomplete="off" placeholder="Netflix"></div>
+        <div class="row"><label for="paying-price">Price</label><input id="paying-price" maxlength="20" autocomplete="off" inputmode="decimal" placeholder="13.99"><label for="paying-every">every</label><select id="paying-every"></select></div>
+        <div class="row"><label for="paying-kind">Kind</label><select id="paying-kind"><option value="subscription">subscription</option><option value="bill">bill</option></select></div>
+        <div class="row"><label for="paying-trial">Free trial until</label><input id="paying-trial" type="date"><button type="submit">Save</button><button type="button" id="paying-drop" hidden>Cancel</button></div>
+      </form>
+      <details><summary>Or paste the mail about it</summary>
+        <div class="fields"><label for="paying-mail">The mail or receipt</label><textarea id="paying-mail" rows="4" maxlength="20000"></textarea></div>
+        <div class="row"><button type="button" id="paying-read">Fill it in from this</button></div>
+      </details>
+    </section>
     <!-- end of costs -->
     </div>
     <div id="reading-talking" class="group" data-name="Reading and talking" hidden>

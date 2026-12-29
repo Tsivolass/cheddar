@@ -60,4 +60,7 @@ def test_every_section_has_a_group():
     html = (WEB / "tools.html").read_text(encoding="utf-8")
     groups = re.split(r'<div id="[\w-]+" class="group" data-name="[A-Z][^"]+" hidden>', html)
     assert len(groups) == 7 and "<section" not in groups[0]
+    style = (WEB / "style.css").read_text(encoding="utf-8")
+    for name in re.findall(r'<div id="([\w-]+)" class="group"', html):
+        assert f"#{name} " not in style, "a group must not get the looks of something else with its name"
     assert sorted(re.findall(r"<!-- (\w+) -->", html)) == sorted(re.findall(r"<!-- end of (\w+) -->", html)) == sorted(tools.MODULES)
