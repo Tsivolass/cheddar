@@ -254,8 +254,11 @@ def _film_on(self):
 
 @early(r"(?:pause|stop|hold on|wait)(?: (?:it|the (?:film|movie|video|show)))?")
 def _pause(self, voice):
+    """Something that rings or is being said comes first: "stop" means that."""
     film = _film_on(self)
-    return film and film.order(playing=False)
+    if not film or self.routines and self.routines.ringing:
+        return None
+    return film.order(playing=False)
 
 
 @early(r"(?:play|continue|resume|go on|carry on|unpause|keep playing)(?: (?:it|the (?:film|movie|video|show)|watching))?")

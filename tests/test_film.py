@@ -143,6 +143,16 @@ def test_by_voice(two):
     assert b.said[-1] == "Tsiv stopped watching together." and b.player.playing
 
 
+def test_stop_means_what_rings(two):
+    a, _ = two
+    begin(two)
+    a.assistant.routines.ringing = {"kind": "timer"}
+    a.assistant._said = "stop"
+    assert sharing._pause(a.assistant, None) is None and a.player.playing
+    a.assistant.routines.ringing = None
+    assert sharing._pause(a.assistant, None) == "Okay."
+
+
 def test_somebody_jumps_with_the_mouse(two):
     a, b = two
     begin(two)
