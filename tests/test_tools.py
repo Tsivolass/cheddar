@@ -85,3 +85,23 @@ def test_asking_something_by_myself(store):
     a.pending = ("ask", 0, {})
     assert tools.offer(a, kit, "And this?", lambda: "No.", "Fine."), "the old question is long over"
     assert a.handle("no").text == "Fine."
+
+
+def test_the_time_for_an_answer_begins_when_the_question_was_spoken(store, monkeypatch):
+    from types import SimpleNamespace
+
+    from cheddar import voice
+    from cheddar.commands import Assistant
+    now = [1000.0]
+    monkeypatch.setattr(voice, "time", SimpleNamespace(time=lambda: now[0]))
+    talk = voice.Conversation(Assistant(store), SimpleNamespace(), lambda text: None)
+    talk.expect("Shall I?")
+    now[0] += 30                    # something else was being said, and it took long
+    assert talk.listening_until < now[0]
+    talk.said("Something else.")
+    assert talk.listening_until < now[0]
+    talk.said("Shall I?")
+    assert talk.listening_until == now[0] + voice.FOLLOW_UP
+    now[0] += 60
+    talk.said("Shall I?")
+    assert talk.listening_until < now[0], "only once"

@@ -288,7 +288,7 @@ class Conversation:
 
     def __init__(self, assistant, ears, speak, log=lambda line: None):
         self.assistant, self.ears, self.speak, self.log = assistant, ears, speak, log
-        self.listening_until, self.pressed = 0.0, False
+        self.listening_until, self.pressed, self.question = 0.0, False, None
         self.last_heard = ""    # the last sentence ignored for not having my name in it; never written down
         self.quit = False
         assistant.on_forget.append(self._forget)
@@ -301,9 +301,16 @@ class Conversation:
         self.pressed = True
         self.listening_until = time.time() + seconds
 
-    def expect(self, speaking=0.0):
-        """I'm asking something by myself, which takes so many seconds to say. The answer needs no "hey Cheddar", but gets no other rights by that."""
-        self.listening_until = max(self.listening_until, time.time() + speaking + FOLLOW_UP)
+    def expect(self, question):
+        """I'm asking this by myself. The answer needs no "hey Cheddar", but gets no other rights by that."""
+        self.question = question
+        self.listening_until = max(self.listening_until, time.time() + len(question) / 12 + FOLLOW_UP)
+
+    def said(self, sentence):
+        """This was just spoken, maybe later than I thought. From now on somebody can answer it."""
+        if sentence == self.question:
+            self.question = None
+            self.listening_until = max(self.listening_until, time.time() + FOLLOW_UP)
 
     def hear(self, samples):
         """Handle one finished sentence. Returns the Reply, or None if it was not for us."""
@@ -586,6 +593,7 @@ class LocalVoice(threading.Thread):
     def speak(self, text):
         """Say something and wait for it to finish, with the microphone closed meanwhile."""
         self.prepare(text)()
+        self.talk.said(text)
 
     def prepare(self, text):
         """The same in two steps: this makes the sound and returns what plays it."""
