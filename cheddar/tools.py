@@ -79,6 +79,19 @@ class Kit:
     playing: Callable       # playing(): is somebody in a game?
 
 
+def offer(a, kit, question, yes, no="Okay.", seconds=60, raw=None):
+    """Ask something that nobody asked me to, and listen for the answer without my name. As `atdesk.ask`, but False if this is a bad moment for it."""
+    from . import atdesk
+    if kit.quiet() or kit.playing() or a.calls and a.calls.call or a.pending and time.time() < a.pending[1]:
+        return False
+    atdesk.ask(a, question, yes, no, seconds, raw)
+    kit.announce(question)
+    voice = kit.voice()
+    if voice and not voice.quiet:
+        voice.talk.expect(len(question) / 12)
+    return True
+
+
 def sentences():
     """(list, decorator) for the sentences of one module. The patterns are matched against `normalise(said)`: small letters, no full stop."""
     from . import daily, atdesk, athome      # noqa: F401, I001  (first, in this order: what is imported later goes before it in ROUTES)
