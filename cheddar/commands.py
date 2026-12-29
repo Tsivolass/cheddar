@@ -305,7 +305,7 @@ class Assistant:
 
     def _call(self, rules, t, voice):
         """Somebody said the words that a rule waits for."""
-        if any("repeat" in s or "act" in s and actions.risky(s["act"]) for r in rules for s in r["steps"]):
+        if any("repeat" in s or "desk" in s or "act" in s and actions.risky(s["act"]) for r in rules for s in r["steps"]):
             self._need_owner(voice, "do that")
         steps = [s for r in rules for s in r["steps"]]
         threading.Thread(target=self.routines.perform, args=(steps, False, all(r.get("trusted") for r in rules)), name="routine", daemon=True).start()
@@ -315,7 +315,7 @@ class Assistant:
         """Keep a rule, a timer or a reminder."""
         if made["sort"] not in ("timer", "alarm", "reminder"):
             self._may_change(voice)
-            if any("repeat" in s or "act" in s and actions.risky(s["act"]) for s in made["steps"]):
+            if any("repeat" in s or "desk" in s or "act" in s and actions.risky(s["act"]) for s in made["steps"]):
                 self._need_owner(voice, "plan that")
         return self.routines.confirm(self.routines.add(**{"trigger" if k == "when" else k: v for k, v in made.items()}, trusted=self.is_owner(voice)))
 

@@ -326,8 +326,8 @@ class Computer:
                     out.append((when if isinstance(when, (int, float)) else 0, str(row.get("title") or where.name), where, str(row.get("version") or "")))
         return [(title, where, version) for _, title, where, version in sorted(out, key=lambda r: -r[0])]
 
-    def open_unity(self, path, version):
-        """Open a project in the editor it was made with."""
+    def unity_editor(self, version):
+        """The program file of this version of Unity, from where Unity Hub puts them, or None."""
         tools = Path(os.environ.get("APPDATA", "")) / "UnityHub" if WINDOWS else None
         places = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Unity/Hub/Editor" if WINDOWS else
                   Path("/Applications/Unity/Hub/Editor") if MAC else Path.home() / "Unity/Hub/Editor"]
@@ -335,13 +335,17 @@ class Computer:
         if isinstance(other, str) and other:
             places.append(Path(other))
         file = "Editor/Unity.exe" if WINDOWS else "Unity.app/Contents/MacOS/Unity" if MAC else "Editor/Unity"
-        for place in places:
-            if re.fullmatch(r"[\w.]+", version) and (place / version / file).is_file():
-                try:
-                    return _start([str(place / version / file), "-projectPath", str(path)])
-                except OSError as error:
-                    raise CheddarError(f"I couldn't start Unity ({error.strerror}).") from None
-        raise CheddarError(f"That project needs Unity {version or 'in a version I can not tell'}, and I can't find it on this computer.")
+        return next((place / version / file for place in places if re.fullmatch(r"[\w.]+", version) and (place / version / file).is_file()), None)
+
+    def open_unity(self, path, version):
+        """Open a project in the editor it was made with."""
+        editor = self.unity_editor(version)
+        if not editor:
+            raise CheddarError(f"That project needs Unity {version or 'in a version I can not tell'}, and I can't find it on this computer.")
+        try:
+            _start([str(editor), "-projectPath", str(path)])
+        except OSError as error:
+            raise CheddarError(f"I couldn't start Unity ({error.strerror}).") from None
 
     # -- sound -------------------------------------------------------------------------------------------------
 
@@ -583,24 +587,29 @@ def _steam_folder():
     return Path.home() / ("Library/Application Support/Steam" if MAC else ".steam/steam")
 
 
-def steam_games(folder=None):
+def steam_manifests(folder=None):
+    """What Steam writes down about each game that it has here, in all its folders."""
     folder = folder or _steam_folder()
     if not folder:
-        return []
+        return
     try:
         libraries = re.findall(r'"path"\s+"((?:[^"\\]|\\.)+)"', (folder / "steamapps/libraryfolders.vdf").read_text("utf-8", "replace"))
     except OSError:
-        return []
-    out = []
+        return
     for place in dict.fromkeys([str(folder), *(p.replace("\\\\", "\\") for p in libraries)]):
         for file in Path(place, "steamapps").glob("appmanifest_*.acf"):
             try:
-                words = file.read_text("utf-8", "replace")
+                yield file.read_text("utf-8", "replace")
             except OSError:
                 continue
-            number, name = re.search(r'"appid"\s+"(\d+)"', words, re.I), re.search(r'"name"\s+"([^"]+)"', words)
-            if number and name and not re.search(r"redistributable|steamworks|proton|steam linux runtime|soundtrack", name[1], re.I):
-                out.append(Program(name[1], "address", f"steam://rungameid/{number[1]}"))
+
+
+def steam_games(folder=None):
+    out = []
+    for words in steam_manifests(folder):
+        number, name = re.search(r'"appid"\s+"(\d+)"', words, re.I), re.search(r'"name"\s+"([^"]+)"', words)
+        if number and name and not re.search(r"redistributable|steamworks|proton|steam linux runtime|soundtrack", name[1], re.I):
+            out.append(Program(name[1], "address", f"steam://rungameid/{number[1]}"))
     return out
 
 

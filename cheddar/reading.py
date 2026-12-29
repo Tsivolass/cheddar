@@ -31,10 +31,10 @@ class Reader:
         self.letters = ["", *_letters(open(files["text-letters.yml"], encoding="utf-8").read()), " "]
         self.lock = threading.Lock()
 
-    def lines(self, picture, longest=1280):
-        """[(words, box)] from top to bottom. The box is left, top, right, bottom as fractions of the picture."""
+    def lines(self, picture, longest=1280, tall=0.0):
+        """[(words, box)] from top to bottom. The box is left, top, right, bottom as fractions of the picture. `tall`: leave out what is lower than this part of the picture."""
         with self.lock:
-            corners = self._find(picture, longest)
+            corners = [c for c in self._find(picture, longest) if np.ptp(c[:, 1]) >= tall * picture.shape[0]]
             words = self._read([_cut(picture, c) for c in corners])
         height, width = picture.shape[:2]
         turns = [np.arctan2(*(c[1] - c[0])[::-1]) for c in corners if np.ptp(c[:, 0]) > 3 * np.ptp(c[[0, 3], 1])]
