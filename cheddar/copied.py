@@ -35,6 +35,7 @@ _KEYS = re.compile(r"-----BEGIN |\b(?:sk|pk|rk|xox[abprs]|gh[pousr]|glpat|hf|npm
 _NAMED = re.compile(r"\b(?:pass ?word|passwd|pwd|pass ?code|passphrase|pin(?: code)?|puk|cvv|cvc|otp|secret|api[ _-]?key|token|private[ _-]?key|recovery (?:code|key|phrase)s?|seed phrase|"
                     r"κωδικ[οό][ςσ]|κωδικο[ιί]|συνθηματικ[οό]|κλειδ[ιί])\b[^\n]{0,20}?(?:[:=]|\bis\b|\bείναι\b)\s*\S", re.I)
 _CODE = re.compile(r"(?:[a-z]{1,2}-)?\d{4,8}|\d{3}[ -]\d{3}", re.I)       # what a text message or an app gives to sign in with
+_EVERYDAY = set("the and for you are was that this with have not but from they will can your".split())
 
 
 def _card(words):
@@ -71,6 +72,9 @@ def secret(words):
     lines = [w for w in words.splitlines() if w.strip()]
     if 2 <= len(lines) <= 12 and any(len(line.split()) == 1 and _random(line.strip()) for line in lines):       # a name and a password
         return True
+    said = words.split()
+    if len(said) in (12, 15, 18, 21, 24) and all(re.fullmatch(r"[a-z]{3,8}", w) for w in said) and not _EVERYDAY & set(said):
+        return True         # the words that bring back a wallet: another list than mine, but they look like this
     known = set(recoverywords.WORDS)
     said = re.findall(r"[a-z]+", words.lower())
     return len(said) >= 12 and sum(w in known for w in said) >= 0.9 * len(said)
@@ -78,7 +82,7 @@ def secret(words):
 
 def kind_of(words):
     words = words.strip()
-    return "link" if LINK.fullmatch(words) else "mail" if MAIL.fullmatch(words) else "number" if NUMBER.fullmatch(words) else "address" if ADDRESS.fullmatch(words) else "text"
+    return "link" if LINK.fullmatch(words) else "mail" if MAIL.fullmatch(words) else "number" if NUMBER.fullmatch(words) else "address" if ADDRESS.match(words) else "text"
 
 
 def shown(row, most=80):

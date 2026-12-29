@@ -84,7 +84,7 @@ def put(kinds):
                 kernel32.GlobalUnlock(handle)
                 if not user32.SetClipboardData(kind, handle):       # otherwise it belongs to Windows now
                     kernel32.GlobalFree(handle)
-        _mine["until"] = user32.GetClipboardSequenceNumber()
+    _mine["until"] = user32.GetClipboardSequenceNumber()        # closing it can count too
 
 
 def mine():

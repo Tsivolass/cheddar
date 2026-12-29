@@ -92,6 +92,18 @@
     <!-- end of showing -->
 
     <!-- searching -->
+    <section id="copied" class="panel" hidden>
+      <h2>What you copied</h2>
+      <p>I remember what you copy on this computer for three days, so you can have it again. Say "paste the link I copied this morning", or "what did I copy before that".</p>
+      <label class="switch"><input type="checkbox" id="copied-on"> Keep what I copy</label>
+      <div id="copied-kept" hidden>
+        <form id="copied-form" class="row" role="search"><label for="copied-about">Search</label><input id="copied-about" class="wide" type="search" maxlength="100" autocomplete="off"></form>
+        <ul id="copied-list" class="lines"></ul>
+        <p id="copied-none" class="hint" hidden></p>
+        <button type="button" id="copied-clear" class="danger">Delete all</button>
+      </div>
+      <p id="copied-how" class="hint">Only words, links and the names of files, and only on this computer. I leave out passwords, card numbers, private windows and password managers. Switching this off deletes all of it.</p>
+    </section>
     <!-- end of searching -->
 
     <!-- offline -->
