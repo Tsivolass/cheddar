@@ -822,3 +822,11 @@ def test_every_example_in_the_guide_is_understood(a, watcher, shown):
         taken.clear()
         answer = say(a, said)
         assert taken and taken[-1] is not None or answer != "CLAUDE", said
+
+
+def test_no_route_here_has_the_name_of_another():
+    """What Claude may say is chosen by the name of the function, and "good night" must stay free for a rule."""
+    from cheddar.commands import ROUTES
+    mine = {function.__name__ for _, function in household.EARLY}
+    assert not mine & {function.__name__ for _, function in ROUTES if function.__module__ != household.__name__}
+    assert "_going_to_bed" not in mine

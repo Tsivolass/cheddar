@@ -277,7 +277,7 @@ class Packing:
 
     def looked(self, watcher, now, careful, people):
         """After every look of every camera, on that camera's thread."""
-        if self.store.ghost or self.house is None or watcher not in self.house.watchers or watcher.dark:
+        if self.house is None or watcher not in self.house.watchers or watcher.dark or self.store.ghost:
             return
         row = self.row()
         if not left_in(row) and not (row and any(i["seen"] for i in row["items"])):

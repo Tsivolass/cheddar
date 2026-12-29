@@ -542,7 +542,7 @@ def _first(self, voice):
 @sooner(r"when (?:does|do|will|is|are) (?P<what>.+?) (?:go (?:off|bad)|expire|going (?:off|bad)|spoil)", r"how long (?:is|are|does|do|will) (?P<what>.+?) (?:still )?(?:good|keep|last|stay good)(?: for)?",
         r"(?:is|are) (?P<what>.+?) (?:still )?(?:good|okay|ok|fine|edible|safe|off|bad|expired)(?: to eat)?", r"can (?:i|we) still (?:eat|drink|use) (?P<what>.+)",
         r"what is the (?:expiry |expiration |use by |best before )?date (?:on|of) (?P<what>.+)", claude=True)
-def _how_long(self, voice, what):
+def _food_date(self, voice, what):
     row = self.tools.fresh and self.tools.fresh.find(name_of(what))
     return Reply(self.tools.fresh.about(row)) if row else None
 
@@ -724,7 +724,6 @@ def _whats_open(self, voice):
     return Reply(" ".join(said))
 
 
-@sooner(r"good ?night(?: cheddar)?|(?:i(?:'m| am)|we(?:'re| are)) going to (?:bed|sleep)")
 def _going_to_bed(self, voice):
     """The rule that somebody has for these words runs too."""
     part = self.tools.openings
@@ -736,6 +735,10 @@ def _going_to_bed(self, voice):
     reply = self._call(rules, t, voice) if rules else Reply("Good night.")
     reply.text = f"{reply.text} {words}"
     return reply
+
+
+# Not among the routes: "good night" stays a greeting, which a rule may have more to say to.
+FIRST.append((re.compile(r"good ?night(?: cheddar)?|(?:i(?:'m| am)|we(?:'re| are)) going to (?:bed|sleep)"), _going_to_bed))
 
 
 # -- how tidy it is ----------------------------------------------------------------------------------------------------------------------------------
