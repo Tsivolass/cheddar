@@ -197,6 +197,16 @@ def _open_there(self, voice):
 # -- letters from offices --------------------------------------------------------------------------------------------------------------------------
 
 
+def without_faces(a, frames):
+    """For photos of a letter, which can show who holds it. If I can't look for faces, they may only stay on this computer."""
+    try:
+        return [faceless(a.house, f) for f in frames]
+    except CheddarError:
+        if a.brain and a.brain.available:
+            raise
+        return frames
+
+
 _LETTER = r"(?:letter|bill|invoice|notice|paper|document|form letter|reminder|fine)"
 
 
@@ -210,7 +220,7 @@ def _explain_letter(self, voice):
     if not frames:
         self.show("tools#letters")
         return NO_CAMERA if self._can_look() else "Take a photo of it on the page I opened."
-    found = office.explain(frames)
+    found = office.explain(without_faces(self, frames))
     question = office.question(found)
     if not question:
         return office.spoken(found)
@@ -380,7 +390,7 @@ def _how_many_cards(self, voice):
 
 
 @early(r"(?P<way>tell|remind|don't tell|don't remind|do not tell|do not remind|stop telling|stop reminding) me (?:when (?:i have|there are) cards to repeat|(?:to repeat|about|of) (?:my |the )?(?:flash ?)?cards)(?: every day| any ?more)?",
-       r"when (?:i have|there are) cards to repeat")
+       r"when (?:i have|there are) cards to repeat(?: every day)?")
 def _remind_cards(self, voice, way="tell"):
     self._may_change(voice)
     _part(self, "quiz")

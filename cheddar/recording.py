@@ -161,7 +161,7 @@ class Recording:
     def clip(self, seconds):
         """Returns what to say."""
         if self.missing:
-            raise CheddarError(self.missing)
+            raise CheddarError(self.missing + ("" if self.recorder.on else ' Say: start recording my games.'))
         if not self.recorder.seconds:
             raise CheddarError("I only record while a game or Unity is in front.")
         row = self.clips.save(min(seconds, MINUTE))

@@ -1056,6 +1056,7 @@ def test_names_of_setups(desk, store):
     assert say(desk, "remember this desk") == "What shall I call it?" and say(desk, "My streaming setup").startswith("Got it, 1 window.")
     say(desk, "remember this as my Σχολή setup")
     assert say(desk, "what setups do I have?") == "Σχολή and streaming."
+    assert not any(desk.means_something(w) for w in ("get the mail", "prepare dinner"))
     assert desk.d.meant("unity setup") is None and desk.d.meant("open the streaming setup") and desk.d.meant("stream ing layout")
     assert "I know Σχολή and streaming" in say(desk, "set up my desk for work") and say(desk, "set up my desk") == "Which one: Σχολή or streaming?"
     say(desk, "remember this desk as streaming setup")

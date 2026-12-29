@@ -114,7 +114,7 @@ SAID = {
     "_make_about": ("make a quiz about Greek history", "make some cards about the planets"),
     "_quiz": ("quiz me", "quiz me about Greek history", "start the quiz", "let's do a quiz", "test me on the planets", "repeat my cards"),
     "_stop_quiz": ("stop the quiz",), "_go_on": ("continue the quiz",), "_how_many_cards": ("how many cards do I have to repeat", "do I have any cards to repeat today"),
-    "_remind_cards": ("tell me when I have cards to repeat", "remind me about my cards every day", "stop telling me about my cards")}
+    "_remind_cards": ("tell me when I have cards to repeat", "tell me when I have cards to repeat every day", "remind me about my cards every day", "stop telling me about my cards")}
 
 
 @pytest.mark.parametrize("name", SAID)
@@ -243,6 +243,17 @@ def test_another_program_needs_a_picture_and_a_yes(kit, brain):  # noqa: F811
     assert sent[0]["messages"][0]["content"][0]["type"] == "image" and kit.store.get_state("pointing") is True
 
 
+def test_no_face_on_a_letter_goes_to_claude(kit, monkeypatch):
+    seen = []
+    monkeypatch.setattr(kit.tools.office, "explain", lambda frames: seen.append(frames) or (_ for _ in ()).throw(CheddarError("enough")))
+    kit.brain, picture = SimpleNamespace(available=True), np.random.default_rng(1).integers(0, 255, FRAME.shape, np.uint8)
+    kit._best_view = lambda: picture
+    assert "can't look for faces" in say(kit, "explain this letter") and not seen       # nothing that finds faces is here
+    kit.house = SimpleNamespace(faces=True, all_faces=lambda frame: [(0.2, 0.2, 0.5, 0.5)])
+    say(kit, "explain this letter")
+    assert (seen[0][0] != picture).any() and len(seen) == 1
+
+
 def test_a_letter_goes_to_the_camera(kit):
     kit._best_view, kit.on_paper = lambda: FRAME, PARCEL
     assert say(kit, "is this letter a scam").startswith("That looks like a scam")
@@ -367,6 +378,7 @@ def bill(day, **more):
 
 
 def test_a_bill_and_its_date(kit, brain):  # noqa: F811
+    kit.house = SimpleNamespace(faces=True, all_faces=lambda frame: [])
     day = date.today() + timedelta(20)
     sent = kit.claude(brain(bill(day)))
     kit._best_view, kit.on_paper = lambda: FRAME, f"ΔΕΗ Α.Ε.\nΣύνολο 84,90 €\nΛήξη {day:%d/%m/%Y}"
@@ -385,6 +397,7 @@ def test_a_bill_and_its_date(kit, brain):  # noqa: F811
 
 
 def test_what_i_read_differently_is_said(kit, brain):  # noqa: F811
+    kit.house = SimpleNamespace(faces=True, all_faces=lambda frame: [])
     day = date.today() + timedelta(20)
     kit.claude(brain(bill(day), bill(date.today() - timedelta(9)), bill(day, readable=False)))
     kit._best_view, kit.on_paper = lambda: FRAME, f"ΔΕΗ\nΣύνολο 94,90 €\nΛήξη {day + timedelta(30):%d/%m/%Y}"

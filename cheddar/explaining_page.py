@@ -2,6 +2,7 @@
 
 from . import text, tools
 from .api import Refused, _number, _switch, _text, read, write
+from .explaining import without_faces
 from .forms import DETAILS, LONGEST, masked
 from .gist import clock
 from .owned import faceless
@@ -92,7 +93,7 @@ def gist_ask(app, data):
 @write("/api/letter")
 def letter(app, data):
     office = _office(app)
-    return {"text": office.spoken(office.explain([_picture(data)]))}
+    return {"text": office.spoken(office.explain(without_faces(app.assistant, [_picture(data)])))}
 
 
 @write("/api/letter/keep")

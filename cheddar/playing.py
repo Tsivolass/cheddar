@@ -339,7 +339,7 @@ def _keep_desk(self, voice, name=None):
     return atdesk.ask(self, "What shall I call it?", lambda: "Say a name, such as streaming.", raw=raw)
 
 
-@early(rf"(?P<whole>.+ {_SETUP}|(?:set up|setup|get|prepare) .+)", claude=True)
+@early(rf"(?P<whole>.+ {_SETUP}|(?:set up|setup) .+)", claude=True)
 def _use_desk(self, voice, whole):
     desks = self.tools.desks
     row = desks and desks.meant(whole)
