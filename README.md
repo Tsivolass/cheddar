@@ -181,6 +181,12 @@ Start with "hey Cheddar", or type without it.
 | Prices, parcels | "tell me when the PS5 drops below 400 euros", "track 1234567890 with ACS". [More](docs/errands.md) |
 | Languages, notes | "interpret for us", "translate the call", "take notes of this call". [More](docs/talking.md) |
 | Two Cheddars | "only one of you should answer", "follow me", "continue on my other PC". [More](docs/nearby.md) |
+| Games, projects | "clip that", "log that bug", "build my game tonight", "give me a hint", "two more games". [More](docs/recording.md), [and more](docs/playing.md) |
+| Reading | "is this a scam", "explain this letter", "sum up this page", "quiz me", "fill in this form". [More](docs/explaining.md) |
+| Files | "find the PDF about my rent", "find a stone texture", "paste the link I copied this morning". [More](docs/searching.md) |
+| Around the house | "put my charger on the packing list", "I put a wash on", "what should I eat first", "is the window open", "how tidy is my room". [More](docs/household.md) |
+| Money | "what am I paying for". [More](docs/costs.md) |
+| With a friend | "put the cinema on Friday on our board", "watch Dune with Fame", "plan a game night with Fame". [More](docs/sharing.md) |
 | Without Claude | "install the offline brain", "what's 17 percent of 240". [More](docs/offline.md) |
 | Doing | "open Unity", "play my chill playlist on Spotify", "turn off the lights", "wake me up at 7". [More](docs/control.md) |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
@@ -282,6 +288,12 @@ scan the code. The phone can then show the page, be a camera, listen, and get al
 * A safe copy is locked before it leaves your computer. Whoever keeps it can't open it. Files, pages and calls that move to another computer are encrypted on the way.
 * What it notices when you fall asleep and your list of medicines stay on this computer, and are never sent to a friend. If you speak Greek with it, what you say about medicine is
   translated by Claude.
+* Clips, bugs and play tests stay on this computer. Recording is off until you switch it on, never touches private windows or your microphone, and what you don't clip is gone after a
+  minute. A play test at a friend's is only sent after they saw it and said yes.
+* A hint, a check for a scam, a letter, a summary and question cards go to Claude, after you agreed to pictures. What forms are filled with never does, and backups leave it out.
+* Finding files by what's inside happens on this computer, and so does what you copied. Both are off until you switch them on, and passwords are left out.
+* The packing list, the laundry, dates on food and pictures of windows and of your tidy room stay on this computer. A picture of your open bag only goes to Claude if you switch that on, faces hidden.
+* Subscriptions are worked out on this computer. A file from your bank is read and not kept.
 * What you dictate, and what you have typed into other programs, is not kept.
 * A call goes from one Cheddar to the other through Tailscale, which encrypts it. It is never recorded, and nobody sees or hears anything before
   somebody answers. Your camera is only shown in a video call, or when you say "camera on".
@@ -343,6 +355,12 @@ models are tried too. **Not** tested:
 * watching, guides, part names and pointing with the real Claude: a pretend one stood in for it. Real boiling water and real people asleep neither
 * the real pages of shops and couriers, which may refuse programs or look different
 * two computers with real microphones in one room, music that moves between real speakers, and reading the address out of a real browser
+* recording with a graphics card, and with sound: on GitHub's Windows machine, which has neither, only the plain way could be tried
+* hints and counted matches in real games, a real build at night, a real play test at a friend's
+* the checks for scams, letters, summaries and hints with the real Claude, and real forms other than a page made for it
+* finding files on somebody's own computer, and on a graphics card. In a test with 40 documents among 640 the right one came first for 9 in 10 questions in English and 8 in 10 in Greek
+* Netflix, VLC and a real LG TV for films together, and files from real banks
+* packing, windows, dates on food and tidiness with real cameras in a real home
 * the offline brain on a graphics card. Without one it was tried on Windows
 * interpreting between real people. Short Greek sentences are often misheard
 * a real microphone or speaker, or real human voices. One webcam on one Windows computer is confirmed to work
@@ -409,6 +427,13 @@ passed there on Linux and Windows, GitHub builds the installer and publishes it,
 | `errands.py`, `prices.py`, `parcels.py` | Prices and parcels |
 | `talking.py`, `interpret.py`, `oncall.py`, `minutes.py` | Interpreting, words on a call, notes of what was said |
 | `nearby.py`, `nearest.py`, `handover.py`, `clipboard.py`, `follow.py`, `safecopy.py`, `recoverywords.py` | Only the nearest answers, pages and files that move on, following, the safe copy |
+| `recording.py`, `recorder.py`, `ffmpeg.py`, `monitors.py`, `loopback.py`, `clips.py`, `bugs.py`, `unitylog.py`, `playtests.py`, `playtest.py`, `devlog.py` | The last minute of a game, bugs, play tests, the devlog |
+| `playing.py`, `hints.py`, `ingame.py`, `counting.py`, `gamenight.py`, `nightbuild.py`, `desks.py`, `places.py` | Hints, counting matches, game nights, building at night, setups of windows |
+| `explaining.py`, `scam.py`, `office.py`, `gist.py`, `quiz.py`, `forms.py`, `infront.py`, `structured.py` | Scams, letters, summaries, question cards, forms |
+| `household.py`, `packing.py`, `bagwatch.py`, `laundry.py`, `eatfirst.py`, `packet.py`, `opened.py`, `tidy.py`, `forecast.py` | Packing, laundry, dates on food, open windows, tidiness |
+| `searching.py`, `files.py`, `index.py`, `indexer.py`, `gather.py`, `contents.py`, `filereader.py`, `meaning.py`, `pieces.py`, `copied.py` | Finding files and assets by what is in them, and what was copied |
+| `costs.py`, `paying.py`, `statement.py` | What you pay for again and again |
+| `sharing.py`, `board.py`, `film.py`, `players.py` | The board and the film with a friend |
 | `offline.py`, `ownbrain.py` | Sums, and the AI on this computer |
 | `gestures.py`, `gaming.py`, `greek.py` | Hand signs, gaming mode, Greek |
 | `phones.py`, `alerts.py` | The page's private address for phones, and messages to them |
@@ -424,5 +449,6 @@ After changing the detector's words, run `tools/make_words.py`. `CHEDDAR_BUILD_S
 Cheddar is Apache-2.0. The models it downloads have their own: D-FINE is Apache-2.0 in its original repository (the converted copy
 doesn't state one), SigLIP 2 Apache-2.0, Parakeet Ultra by Moondream (hears English), made from NVIDIA's Parakeet TDT 0.6b v3, both CC BY 4.0, Silero VAD MIT, Supertonic: see its repository, 3D-Speaker Apache-2.0,
 YuNet (finds faces) MIT, SFace (tells them apart) Apache-2.0, MediaPipe's palm and hand models Apache-2.0,
-PP-OCRv5 (reads text) Apache-2.0, RTMPose (finds joints) Apache-2.0. The offline brain is Gemma 4 (Apache-2.0), run by llama.cpp (MIT).
+PP-OCRv5 (reads text) Apache-2.0, RTMPose (finds joints) Apache-2.0. The offline brain is Gemma 4 (Apache-2.0), run by llama.cpp (MIT). File search uses EmbeddingGemma 2 (Apache-2.0).
+Recording games uses ffmpeg, a program of its own under the GPL, which is downloaded from the Jellyfin project when you switch it on.
 The insurance list is set in DejaVu Sans, whose licence is in `cheddar/print-licence.txt`.

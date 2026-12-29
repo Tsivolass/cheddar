@@ -5,6 +5,7 @@ const SHARES = [
   ["home", "Who is home", (name) => `${name} can ask how many people are in view, the names of the people I know, and when someone was last seen.`],
   ["things", "Where things are", (name) => `${name} can ask where a thing is by naming it. Things you marked as private are never told.`],
   ["calls", "Call you, and speak out loud here", (name) => `${name} can call this Cheddar, with voice or video, and send you a message that I say out loud. They hear and see nothing until you answer. At night only the message is kept.`],
+  ["together", "Do things together", (name) => `You both see one shared board, can watch the same film at the same time, and plan a game night. ${name} learns on which evenings you're free, never why not.`],
   ["training", "What things look like", (name) => `${name}'s Cheddar gets the names you taught yours, and for each picture only the part inside the box you drew, never the room. Faces in it are hidden, and private things are left out.`],
   ["control", "Play and open things here", (name) => `${name} can open programs and well-known sites on this computer, play videos and music, change the volume and show a message. Never your files. I say it out loud here each time.`],
   ["power", "Turn this computer off and on", (name) => `${name} can also lock it, put it to sleep, restart it, turn it off, wake it, and close programs. Whoever sits here has 15 seconds to stop it.`],

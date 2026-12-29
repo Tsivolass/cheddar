@@ -35,7 +35,8 @@ class Room:
         call = self.a.calls and self.a.calls.call
         if call and call.state == "talking":
             return self.oncall.i_said(talk, sentence, samples)
-        return any([self.interpreter.hears(talk, sentence, samples), self.minutes.hears(talk, sentence, samples)])
+        recording = self.a.tools.recording
+        return any([self.interpreter.hears(talk, sentence, samples), self.minutes.hears(talk, sentence, samples), recording and recording.tests.hears(talk, sentence, samples)])
 
     def start(self):
         self.thread = threading.Thread(target=self._watch, name="talking", daemon=True)

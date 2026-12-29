@@ -633,7 +633,7 @@ class Calls:
         for thing in (call.speaker, call.pictures, call.wire):
             if thing:
                 try:
-                    thing.close()
+                    thing.finish() if thing is call.wire else thing.close()
                 except Exception:       # a sound card that is gone already
                     log.debug("closing a call", exc_info=True)
         if before == "ringing" and missed:

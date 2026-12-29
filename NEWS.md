@@ -2,6 +2,21 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.7
+- "Clip that": the last half minute of your game as a video. Off until you say "start recording my games".
+- "Log that bug: the door doesn't open", with a video, a picture and Unity's errors.
+- Play tests with a report, also at a friend's, and "write a devlog about this week".
+- "Build my game tonight": it tells you in the morning whether it works.
+- "Give me a hint" without spoilers, "two more games", and "plan a game night with Fame".
+- "Remember this desk as streaming setup", later "streaming setup".
+- "Is this a scam?", "explain this letter", "sum up this page", "make a quiz from this page", "fill in this form".
+- Packing: you tell it the list, it ticks off what you pack or what it sees go into the bag.
+- "I put a wash on", "what should I eat first", "is the window open", "how tidy is my room".
+- "Find the PDF about my rent", "where's that stone texture", "paste the link I copied this morning". Each is off until you switch it on.
+- "What am I paying for?": subscriptions, from your receipts or a file from your bank.
+- With a friend: a shared board for plans and debts, and the same film at the same second.
+- What two computers do together needs this version on both.
+
 ## 3.1.6
 - A new page, Tools, with most of what is below.
 - Only the Cheddar that hears you best answers. Switch it on at both.

@@ -415,7 +415,7 @@ def _bought(self, voice, what):
     rows, names = shopping(self.store), _foods(what)
     left = [r for r in rows if not any(text.same_exact(r, n) for n in names)]
     if len(left) == len(rows):
-        return None if re.match(r"i\b", what) else "That isn't on the list." if rows else None
+        return None if re.match(r"\W*i\b", self._said, re.I) else "That isn't on the list." if rows else None
     self._may_change(voice)
     self.store.set_state("shopping", left)
     return "Crossed off."
@@ -478,10 +478,12 @@ def _have_food(self, voice, name):
        r"what is for (?:dinner|lunch|breakfast)")
 def _cook(self, voice):
     fridge = self.store.get_state("fridge")
-    if not fridge or self.brain is None:
+    first = self.tools.fresh.for_cooking() if self.tools.fresh else []
+    if not (fridge or first) or self.brain is None:
         return None
-    names = ", ".join(i["name"] for i in fridge["items"])
-    return self._ask_claude(self._said, voice, f"In the fridge, seen {text.humanize(fridge['at'])}: {names}. Suggest one meal that needs little else, and respect allergies and what they don't eat.")
+    there = f"In the fridge, seen {text.humanize(fridge['at'])}: {', '.join(i['name'] for i in fridge['items'])}. " if fridge else ""
+    there += f"These go off soon and should be used up first: {', '.join(first)}. " if first else ""
+    return self._ask_claude(self._said, voice, f"{there}Suggest one meal that needs little else, and respect allergies and what they don't eat.")
 
 
 # -- how I sound ----------------------------------------------------------------------------------------------------------------------------------

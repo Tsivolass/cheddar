@@ -196,6 +196,7 @@ class Watcher:
 
     slower = staticmethod(lambda: 1.0)      # set by the program: more than 1 while a game is running
 
+    looked = staticmethod(lambda watcher, now, careful, people: None)      # set by the program: told after every look
     guarded = staticmethod(lambda watcher, now: None)   # set by the program: told when the guard sees somebody come in
 
     room = property(lambda self: self.shared.name)
@@ -332,6 +333,7 @@ class Watcher:
         if not self.dark:
             self._recognise_people(frame, now)
             self._presence(bool(self.people) or self.shared.people > 0, now)
+        self.looked(self, now, careful, list(self.people))
         return events
 
     # -- people ----------------------------------------------------------------------

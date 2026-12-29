@@ -110,6 +110,7 @@ class Lookout:
         self.lock = threading.Lock()
         self.watches = []
         self.stopping, self.thread = threading.Event(), None
+        self.finished = lambda name: None       # set by the laundry: something that was waited for has happened
 
     # -- beginning and ending --------------------------------------------------------------------------------------
 
@@ -264,6 +265,7 @@ class Lookout:
             watch.since = (watch.since or now) if found in (("changed", "moving") if moves else ("still",)) else None
             if watch.since and now - watch.since >= (HOLDS if moves else STOPPED):
                 self._finish(watch, f"{text.capitalize(self._subject(watch))} {'moved' if moves else 'stopped moving'}.")
+                self.finished(watch.name)
 
     def _subject(self, watch):
         name = self._called(watch.name)
@@ -321,6 +323,7 @@ class Lookout:
         if answer["now"] == "yes" and (answer["sure"] or watch.maybe):
             certain = answer["sure"]
             said = answer["say"] or re.sub(r"\bmy\b", "your", f"{watch.until}.")
+            self.finished(watch.name)
             return self._finish(watch, text.capitalize(said) if certain else f"I think {said[:1].lower()}{said[1:]}")
         watch.blind = watch.blind + 1 if answer["now"] == "unclear" else 0
         watch.maybe = answer["now"] == "yes"

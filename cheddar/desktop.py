@@ -29,6 +29,10 @@ Window = namedtuple("Window", "handle program title kind owned box scale process
 # window: where it happened. front: the one in front. picture: what that window looked like just before a press, and corner: where it begins
 Event = namedtuple("Event", "kind x y code scan at mine layout window front picture corner secret", defaults=(0, 0, 0, 0, 0.0, False, 0, None, None, None, (0, 0), False))
 Control = namedtuple("Control", "name kind password box process")
+# A field of a web page. n: its number, for `Controls.enter` and `again`. hint: what a page says about it besides its name. key: what the page calls it
+# inside. value: what is written in it. locked: it can't be changed
+Field = namedtuple("Field", "n name hint key kind password box value locked")
+FIELDS, WORDS = 80, 1_000_000       # that I read at most of a page: fields, and letters
 
 _PRESSES = {0x0201: ("press", "left"), 0x0202: ("release", "left"), 0x0204: ("press", "right"), 0x0205: ("release", "right"), 0x0207: ("press", "middle"), 0x0208: ("release", "middle"),
             0x020A: ("wheel", ""), 0x0200: ("move", "")}
@@ -353,7 +357,7 @@ def _number(words):
 
 
 class Variant(ctypes.Structure):
-    """A value for Windows, here always words."""
+    """A value for Windows. `kind`: 8 for words, 3 for a number, 11 for yes or no."""
     _fields_ = [("kind", ctypes.c_uint16), ("a", ctypes.c_uint16), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("words", ctypes.c_void_p), ("rest", ctypes.c_void_p)]
 
 
@@ -364,6 +368,7 @@ class Controls:
 
     def __init__(self):
         self.asked, self.thread, self.lock = queue.SimpleQueue(), None, threading.Lock()
+        self.fields_there = []          # what `fields` found last, as Windows knows it. Only for the thread of its own
 
     def at(self, x, y, within=0.5):
         return self._ask(lambda it, out: _method(it, 7, Point, ctypes.POINTER(ctypes.c_void_p))(it, Point(x, y), out), within)
@@ -374,6 +379,102 @@ class Controls:
     def named(self, handle, name, within=1.5):
         """Every Control of a window that has this name, at most 20."""
         return self._ask(lambda it, out: self._all_named(it, handle, name), within, whole=True) or []
+
+    # -- web pages: a browser tells a screen reader what is in them. The first time it may need a second or two for that, and says that there is nothing
+
+    def fields(self, handle, within=4.0):
+        """Every Field of the page that a browser window shows, from top to bottom as the page has them. None if I couldn't see a page."""
+        return self._ask(lambda it, out: self._all_fields(it, handle), within, whole=True)
+
+    def enter(self, n, within=1.5):
+        """Put the cursor into one of the fields that `fields` found, which also scrolls it into view. Did it work?"""
+        return bool(self._ask(lambda it, out: n < len(self.fields_there) and _method(self.fields_there[n], 3)(self.fields_there[n]) == 0, within, whole=True))
+
+    def again(self, n, within=1.5):
+        """How one of those fields is now, or None if it's gone."""
+        return self._ask(lambda it, out: self._field(n), within, whole=True)
+
+    def words(self, handle, within=8.0):
+        """All that is written on the page that a browser window shows, also what is out of view. None if I couldn't see a page."""
+        return self._ask(lambda it, out: self._page_words(it, handle), within, whole=True)
+
+    @staticmethod
+    def _of_kind(it, top, *kinds):
+        """All things of some kinds inside another. They have to be released."""
+        pointer = ctypes.POINTER(ctypes.c_void_p)
+        like, row, count, out, spare = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_int(), [], []
+        try:
+            for kind in kinds:
+                one, both = ctypes.c_void_p(), ctypes.c_void_p()
+                if _method(it, 23, ctypes.c_int, Variant, pointer)(it, 30003, Variant(kind=3, words=kind), ctypes.byref(one)) or not one:
+                    return out
+                spare.append(one)
+                if like:
+                    if _method(it, 28, ctypes.c_void_p, ctypes.c_void_p, pointer)(it, like, one, ctypes.byref(both)) or not both:
+                        return out
+                    spare.append(both)
+                like = both if like else one
+            if _method(top, 6, ctypes.c_int, ctypes.c_void_p, pointer)(top, 4, like, ctypes.byref(row)) or not row or _method(row, 3, ctypes.POINTER(ctypes.c_int))(row, ctypes.byref(count)):
+                return out
+            for n in range(min(count.value, FIELDS)):
+                one = ctypes.c_void_p()
+                if _method(row, 4, ctypes.c_int, pointer)(row, n, ctypes.byref(one)) == 0 and one:
+                    out.append(one)
+            return out
+        finally:
+            _release(row, *spare)
+
+    def _page(self, it, handle):
+        """The largest page inside a window, or None. It has to be released."""
+        top, pages = ctypes.c_void_p(), []
+        if _method(it, 6, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(it, handle, ctypes.byref(top)) or not top:
+            return None
+        try:
+            for one in self._of_kind(it, top, 50030):
+                box = Box()
+                _method(one, 43, ctypes.POINTER(Box))(one, ctypes.byref(box))
+                pages.append((max(0, box.right - box.left) * max(0, box.bottom - box.top), -len(pages), one))
+        finally:
+            _release(top)
+        pages.sort(key=lambda p: p[:2], reverse=True)
+        _release(*(one for _, _, one in pages[1:]))
+        return pages[0][2] if pages else None
+
+    def _all_fields(self, it, handle):
+        _release(*self.fields_there)
+        self.fields_there = []
+        page = self._page(it, handle)
+        if page is None:
+            return None
+        try:
+            self.fields_there = self._of_kind(it, page, 50004, 50003)
+        finally:
+            _release(page)
+        return [f for f in map(self._field, range(len(self.fields_there))) if f]
+
+    def _field(self, n):
+        if n >= len(self.fields_there):
+            return None
+        api, thing = _windows_functions(), self.fields_there[n]
+        about = self._described(api, thing)
+        if about is None:
+            return None
+        hint, key, value, locked = (_property(api, thing, number) for number in (30013, 30011, 30045, 30046))
+        return Field(n, about.name, str(hint or "")[:200], str(key or "")[:100], about.kind, about.password, about.box, "" if about.password else str(value or "")[:500],
+                     bool(locked) or _property(api, thing, 30010) is False)
+
+    def _page_words(self, it, handle):
+        api, pointer = _windows_functions(), ctypes.POINTER(ctypes.c_void_p)
+        page, pattern, whole, words = self._page(it, handle), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+        if page is None:
+            return None
+        try:        # TextPattern, its DocumentRange, and the text of that
+            if (_method(page, 16, ctypes.c_int, pointer)(page, 10014, ctypes.byref(pattern)) or not pattern or _method(pattern, 7, pointer)(pattern, ctypes.byref(whole)) or not whole
+                    or _method(whole, 12, ctypes.c_int, pointer)(whole, WORDS, ctypes.byref(words)) or not words):
+                return None
+            return _taken(api, words.value)
+        finally:
+            _release(whole, pattern, page)
 
     def _all_named(self, it, handle, name):
         api, pointer = _windows_functions(), ctypes.POINTER(ctypes.c_void_p)
@@ -428,18 +529,43 @@ class Controls:
         if which(it, ctypes.byref(thing)) or not thing:
             return None
         try:
-            def get(number, into):
-                return into if _method(thing, number, ctypes.POINTER(type(into)))(thing, ctypes.byref(into)) == 0 else None
-            process, kind, password, box, words = get(20, ctypes.c_int()), get(21, ctypes.c_int()), get(35, ctypes.c_int()), get(43, Box()), get(23, ctypes.c_void_p())
-            name = ""
-            if words:
-                name = ctypes.wstring_at(words.value)[:200]
-                api.SysFreeString(words)
-            if not process or not kind or password is None:
-                return None
-            return Control(name, kind.value, bool(password.value), (box.left, box.top, box.right, box.bottom) if box else None, process.value)
+            return Controls._described(api, thing)
         finally:
+            _release(thing)
+
+    @staticmethod
+    def _described(api, thing):
+        def get(number, into):
+            return into if _method(thing, number, ctypes.POINTER(type(into)))(thing, ctypes.byref(into)) == 0 else None
+        process, kind, password, box, words = get(20, ctypes.c_int()), get(21, ctypes.c_int()), get(35, ctypes.c_int()), get(43, Box()), get(23, ctypes.c_void_p())
+        name = _taken(api, words.value)[:200] if words else ""
+        if not process or not kind or password is None:
+            return None
+        return Control(name, kind.value, bool(password.value), (box.left, box.top, box.right, box.bottom) if box else None, process.value)
+
+
+def _taken(api, words):
+    """The words that Windows made for me. They are mine to throw away."""
+    try:
+        return ctypes.wstring_at(words)
+    finally:
+        api.SysFreeString(words)
+
+
+def _release(*things):
+    for thing in things:
+        if thing:
             _method(thing, 2)(thing)
+
+
+def _property(api, thing, number):
+    """One of the many things that can be asked about a control: words, a yes or no, or None."""
+    value = Variant()
+    if _method(thing, 10, ctypes.c_int, ctypes.POINTER(Variant))(thing, number, ctypes.byref(value)):
+        return None
+    if value.kind == 8:
+        return _taken(api, value.words) if value.words else ""
+    return bool((value.words or 0) & 0xFFFF) if value.kind == 11 else None
 
 
 def _method(thing, number, *kinds):

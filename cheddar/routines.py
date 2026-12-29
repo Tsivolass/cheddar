@@ -162,6 +162,9 @@ class Routines:
         if shown:
             self.assistant.tools.showing.learned.fit_for_a_rule(shown)
             return [{"repeat": shown["name"]}]
+        desk = self.assistant.tools.desks and self.assistant.tools.desks.meant(t)
+        if desk:
+            return [{"desk": desk["name"]}]
         if re.fullmatch(r"(?:give me|read me|tell me|do|start|say|brief me with)?(?: ?(?:the|my|a|your))? ?(?:morning |daily )?(?:briefing|update|report)|brief me", t):
             return [{"brief": True}]
         if re.fullmatch(r"(?:greet|welcome|say (?:hello|hi)(?: to)?) ?(?:me|us|them)?(?: back| home)?", t):
@@ -310,7 +313,7 @@ class Routines:
             steps = self.steps(rest)
             if steps and isinstance(moment, dict):
                 return {"sort": "rule", "when": moment, "steps": steps, "window": {}, "said": t}
-            if steps and all(s.keys() & {"act", "say", "alert", "guard", "repeat"} for s in steps):
+            if steps and all(s.keys() & {"act", "say", "alert", "guard", "repeat", "desk"} for s in steps):
                 sort = "reminder" if "say" in steps[0] and rest.startswith("remind") else "later"
                 return {"sort": sort, "when": {"kind": "once", "at": moment.timestamp()}, "steps": steps, "window": {}, "said": rest}
         if problem:
@@ -442,6 +445,8 @@ class Routines:
                 out.append(f'send your phone "{step["alert"].rstrip(".")}"')
             elif "repeat" in step:
                 out.append(f'do "{step["repeat"]}"')
+            elif "desk" in step:
+                out.append(f"bring back your {step['desk']} setup")
             elif "ask" in step:
                 out.append("tell you the weather" + (" for tomorrow" if "tomorrow" in step["ask"] else "") if "weather" in step["ask"] else f'answer "{step["ask"]}"')
             else:
@@ -626,6 +631,10 @@ class Routines:
             said = self.assistant.outings.at_the_door(now)
             if said:
                 self.tell(said)
+        if self.home and seen and self.assistant.tools.household:
+            said = self.assistant.tools.household.on_the_way(at_the_door=True)
+            if said:
+                self.tell(said)
         if self._going:             # they said so, but are still tying their shoes
             if now - self._going < 300 and (seen or used or now - self._going < 30):
                 return
@@ -662,6 +671,10 @@ class Routines:
             outings.left(now)
             if left_behind and before.get("here", True):
                 self.alert(outings.words(left_behind))
+        if not here and before.get("here", True) and self.assistant.tools.household:
+            said = self.assistant.tools.household.on_the_way()
+            if said:
+                self.alert(said)
         self.home = here
         self.store.set_state("home", {"here": here, "at": now, "was": before.get("at", 0.0)})
         self._arrival = (now, set()) if here else None
@@ -823,6 +836,11 @@ class Routines:
                 raise CheddarError("I can't do that in this mode.")
             self.assistant.tools.showing.learned.by_rule(step["repeat"], trusted)
             return ""
+        if "desk" in step:
+            if not self.assistant.tools.desks:
+                raise CheddarError("I can't do that in this mode.")
+            self.assistant.tools.desks.by_rule(step["desk"], trusted)
+            return ""
         if "guard" in step:
             self.store.set_state("guard", step["guard"])
             return ""
@@ -886,6 +904,8 @@ class Routines:
                 out.append("On your calendar: " + "; ".join(events[:4]) + ("." if len(events) <= 4 else f"; and {len(events) - 4} more."))
         born = [f["who"] for f in self.store.facts() if f["day"] == now.strftime("%m-%d")]
         out += ["Happy birthday!" if who == "you" else f"It's {who if who[:1].isupper() else 'your ' + who}'s birthday." for who in born]
+        if self.assistant.tools.nightbuild:
+            out.append(self.assistant.tools.nightbuild.news())
         if not self.store.ghost:
             out.append(self._strangers(now.replace(hour=0, minute=0, second=0).timestamp()))
             keep = [r for r in self.store.objects() if r["important"] and r["place"]][:3]

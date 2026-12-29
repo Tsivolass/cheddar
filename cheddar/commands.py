@@ -80,6 +80,12 @@ tell me when the PS5 drops below 400 euros / track 1234567890 with ACS / where i
 interpret for us / translate the call / take notes of this call / what did I promise Fame
 only one of you should answer / follow me / continue on my other PC / send the newest download to Fame's PC / is my safe copy up to date
 I take vitamin D every morning at 9 / I took it / turn everything off when I fall asleep
+clip that / log that bug: the door doesn't open / start a play test / write a devlog about this week / build my game tonight
+give me a hint / two more games / plan a game night with Fame / remember this desk as streaming setup
+is this a scam / explain this letter / sum up this page / quiz me / fill in this form
+put my charger on the packing list / what's left to pack / I put a wash on / what should I eat first / is the window open / how tidy is my room
+find the PDF about my rent / find a stone texture / paste the link I copied this morning
+what am I paying for / put the cinema on Friday on our board / watch Dune with Fame
 install the offline brain / which brain are you using
 ghost mode on / ghost mode off / status / are you up to date / update yourself / quit
 Anything else goes to Claude, if you have set up a login."""
@@ -91,6 +97,7 @@ class Reply:
     snapshot: str = None   # file name of a picture that backs the answer up
     quit: bool = False
     silent: bool = False   # to read, not to hear
+    private: bool = False  # has words in it that stay on this computer, so Claude doesn't translate it
 
     @property
     def spoken(self):
@@ -208,7 +215,7 @@ class Assistant:
             reply = self._dispatch(meant or said, voice)
             reply.text = self.daily.MANNERS.get(self.style, {}).get(reply.text, reply.text)
             if meant and not greek.is_greek(reply.text):
-                reply.text = greek.to_greek(reply.text, self.brain, self._all_names())
+                reply.text = greek.to_greek(reply.text, None if reply.private else self.brain, self._all_names())
             if self._stranger:  # who is or was here is nobody else's business
                 reply.text = self._without_names(reply.text)
             return reply
@@ -279,6 +286,9 @@ class Assistant:
         shown = self.tools.showing and self.tools.showing.first(t, voice)      # what was shown once has the name that the user gave it
         if shown:
             return shown if isinstance(shown, Reply) else Reply(shown)
+        at_home = self.tools.household and self.tools.household.first(t, voice)       # "the passport is in my bag" while packing isn't a drawer
+        if at_home:
+            return at_home
         if self.routines:
             rules = self.routines.phrase(t)
             if rules:
@@ -305,7 +315,7 @@ class Assistant:
 
     def _call(self, rules, t, voice):
         """Somebody said the words that a rule waits for."""
-        if any("repeat" in s or "act" in s and actions.risky(s["act"]) for r in rules for s in r["steps"]):
+        if any("repeat" in s or "desk" in s or "act" in s and actions.risky(s["act"]) for r in rules for s in r["steps"]):
             self._need_owner(voice, "do that")
         steps = [s for r in rules for s in r["steps"]]
         threading.Thread(target=self.routines.perform, args=(steps, False, all(r.get("trusted") for r in rules)), name="routine", daemon=True).start()
@@ -315,7 +325,7 @@ class Assistant:
         """Keep a rule, a timer or a reminder."""
         if made["sort"] not in ("timer", "alarm", "reminder"):
             self._may_change(voice)
-            if any("repeat" in s or "act" in s and actions.risky(s["act"]) for s in made["steps"]):
+            if any("repeat" in s or "desk" in s or "act" in s and actions.risky(s["act"]) for s in made["steps"]):
                 self._need_owner(voice, "plan that")
         return self.routines.confirm(self.routines.add(**{"trigger" if k == "when" else k: v for k, v in made.items()}, trusted=self.is_owner(voice)))
 
@@ -633,8 +643,10 @@ class Assistant:
             return None
         self._may_change(voice)
         forgotten = self.outings.forgotten() if self.outings else []
+        said = [self.outings.words(forgotten)] if forgotten else []
+        more = self.tools.household and self.tools.household.leaving()
         self.routines.goodbye()
-        return self.outings.words(forgotten) if forgotten else "See you later."
+        return " ".join([*said, *([more] if more else [])]) or "See you later."
 
     @route(r"(?:honey )?(?:i(?:'m| am)|we(?:'re| are)) (?:home|back)(?: home)?")
     def _back(self, voice):
