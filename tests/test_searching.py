@@ -725,3 +725,15 @@ def test_words_out_of_every_kind_of_document(tmp_path):
         found = contents.words(file)
         assert "Booking" in found and "reference" in found and ("ΔΕΗ" in found or file.suffix == ".txt"), (file.name, found)
         assert "no" not in found.split()
+
+
+def test_what_i_copied_is_not_sent_to_be_translated(copying, store, monkeypatch):
+    from types import SimpleNamespace
+
+    from cheddar import greek
+    asked = []
+    copying.brain = SimpleNamespace(available=True, translate=lambda words, *_: asked.append(words) or "ναι")
+    copying.tools.copied.keep("the printer is on the second floor")
+    store.set_state("language", "el")
+    monkeypatch.setattr(greek, "to_english", lambda *_: "what did i copy")
+    assert copying.handle("τι αντέγραψα").text == "The printer is on the second floor." and asked == []
