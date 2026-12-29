@@ -342,3 +342,10 @@ form.under { margin: 0 0 14px !important; }
 
 /* pictures of a play test */
 .kept.small img { max-height: 90px; }
+/* What came out of a check, a letter or a summary. */
+.outcome { margin-top: 18px; }
+.outcome h3 { margin: 14px 0 6px; overflow-wrap: anywhere; }
+.outcome p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.points { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.points li { list-style: disc; }
+#scam-how, #letter-open { margin-top: 14px; }

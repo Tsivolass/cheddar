@@ -138,7 +138,7 @@ def backup(folder, target=None):
 
 
 # What isn't in a backup and belongs to this computer: models, keys, and what it keeps for friends.
-STAYS = ("models", "kept", "claude-key", "calendar-link", "safe-copy-key")
+STAYS = ("models", "kept", "claude-key", "calendar-link", "safe-copy-key", "form-details")
 
 
 def restore(folder, source):

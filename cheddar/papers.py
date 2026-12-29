@@ -11,7 +11,7 @@ import time
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 
-from . import CheddarError, reading, text
+from . import CheddarError, greek, reading, text
 from .camera import encode_jpeg
 
 log = logging.getLogger("cheddar")
@@ -121,17 +121,21 @@ class Papers:
         days = {k: _iso(found[k]) for k in ("day", "until", "deadline")}
         title = (f"{kind if kind != 'other' else 'paper'} for {about}" if about else found["title"] or kind)[:80]
         about = ", ".join(x for x in (about, found["about"], found["todo"]) if x)[:300]
-        best = max(frames, key=lambda f: f.shape[0] * f.shape[1])
-        with self.store.lock:
-            file = self.store.save_paper(encode_jpeg(best, 88))
-            self.store.put("INSERT INTO papers (kind, title, about, words, day, until, deadline, price, picture, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                           kind, title, about, words[:8000], days["day"], days["until"], days["deadline"], found["price"][:30], file, time.time())
+        self.put(frames, kind, title, about, words, days, found["price"])
         said = f"Got it: {text.strip_article(title)}."
         if days["until"]:
             said += f" It's good until {spoken(days['until'])}." if days["until"] >= date.today().isoformat() else f" It ran out on {spoken(days['until'])}."
         elif days["deadline"]:
             said += f" {text.capitalize(found['todo'] or 'due')} by {spoken(days['deadline'])}. I'll remind you."
         return said
+
+    def put(self, frames, kind, title, about, words, days, price=""):
+        """Into the memory, with the sharpest picture. `days`: {"day", "until", "deadline"}, each like "2026-05-03" or ""."""
+        best = max(frames, key=lambda f: f.shape[0] * f.shape[1])
+        with self.store.lock:
+            file = self.store.save_paper(encode_jpeg(best, 88))
+            return self.store.put("INSERT INTO papers (kind, title, about, words, day, until, deadline, price, picture, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                  kind, title, about, words[:8000], days["day"], days["until"], days["deadline"], price[:30], file, time.time()).lastrowid
 
     # -- finding -------------------------------------------------------------------------------------------------------------
 
@@ -142,7 +146,8 @@ class Papers:
             return []
         scored = []
         for r in self.store.rows("SELECT * FROM papers ORDER BY at DESC"):
-            top, all_ = reading.plain(f"{r['title']} {r['about']}"), reading.plain(r["words"])
+            named = f"{r['title']} {r['about']}"
+            top, all_ = reading.plain(f"{named} {greek.latin(named)}"), reading.plain(r["words"])       # "the DEI bill" is the one from ΔΕΗ
             has = lambda w, t: re.search(rf"\b{re.escape(w[:-1] if len(w) > 4 and w.endswith('s') else w)}", t) is not None
             score = sum(2 if has(w, top) else 1 if has(w, all_) else 0 for w in wanted) / (2 * len(wanted))
             if score >= 0.5:
@@ -166,6 +171,17 @@ class Papers:
     def remove(self, number):
         self.store.drop("DELETE FROM papers WHERE id = ?", number)
         self.store._sweep()
+
+    # -- what is open --------------------------------------------------------------------------------------------------------------
+
+    def open(self):
+        """Papers with something still to pay or to answer, the most urgent first."""
+        return self.store.rows("SELECT * FROM papers WHERE deadline != '' ORDER BY deadline")
+
+    def settle(self, number, done=True):
+        """It was paid or answered, so its deadline doesn't count any more. False puts it back."""
+        self.store.drop("UPDATE papers SET done = deadline, deadline = '' WHERE id = ? AND deadline != ''" if done else
+                        "UPDATE papers SET deadline = done, done = '' WHERE id = ? AND done != ''", number)
 
     # -- deadlines -------------------------------------------------------------------------------------------------------------------
 

@@ -306,6 +306,67 @@
     </div>
     <div id="reading-talking" class="group" data-name="Reading and talking" hidden>
     <!-- explaining -->
+    <section id="scam" class="panel" hidden>
+      <h2>Is this a scam?</h2>
+      <p>Paste a message, an address or an e-mail, or add a photo of it. With the page in front of you on this computer, say "is this a scam?" or "can I trust this shop?".</p>
+      <form id="scam-form">
+        <label for="scam-words" class="hidden">Message or address</label><textarea id="scam-words" rows="3" maxlength="20000" placeholder="the message, with the sender and the link"></textarea>
+        <div class="row"><button type="submit">Check it</button><button type="button" id="scam-photo-go">Add a photo</button><input id="scam-photo" type="file" accept="image/*" hidden></div>
+      </form>
+      <div id="scam-found" class="outcome" role="status" hidden><h3 id="scam-say"></h3><ul id="scam-signs" class="points"></ul><h3>What to do</h3><ul id="scam-do" class="points"></ul></div>
+      <p id="scam-how" class="hint"></p>
+    </section>
+
+    <section id="letters" class="panel" hidden>
+      <h2>Letters and bills</h2>
+      <p>I tell you in plain words what an office wants, how much and until when. Hold the letter up to the camera and say "explain this letter", or take a photo here.</p>
+      <div class="row"><button type="button" id="letter-go">Take a photo</button><input id="letter-photo" type="file" accept="image/*" hidden></div>
+      <div id="letter-found" class="outcome" role="status" hidden>
+        <h3 id="letter-title"></h3><p id="letter-say"></p><ul id="letter-facts" class="lines"></ul>
+        <form id="letter-keep" class="row"><label for="letter-day">Until</label><input id="letter-day" type="date" required><button type="submit">Put it in my calendar</button></form>
+      </div>
+      <ul id="letter-open" class="lines"></ul>
+      <p id="letter-how" class="hint"></p>
+    </section>
+
+    <section id="gist" class="panel" hidden>
+      <h2>Read or watch it for me</h2>
+      <p>I sum up a long page or a video. Say "sum up this page" or "what does this video say?", then ask "where does he talk about the price?" and say "open it there".</p>
+      <form id="gist-form">
+        <label for="gist-given" class="hidden">Address or words</label><textarea id="gist-given" rows="2" maxlength="400000" required placeholder="an address, or the words of a page"></textarea>
+        <div class="row"><button type="submit">Sum it up</button></div>
+      </form>
+      <div id="gist-found" class="outcome" role="status" hidden>
+        <h3 id="gist-title"></h3><p id="gist-say"></p><ul id="gist-points" class="lines"></ul>
+        <form id="gist-ask" class="row"><label for="gist-question" class="hidden">Question</label><input id="gist-question" class="wide" maxlength="300" required autocomplete="off" placeholder="Where does it talk about the price?"><button type="submit">Ask</button></form>
+      </div>
+      <p id="gist-how" class="hint"></p>
+      <p class="hint">For a video, open its transcript first: on YouTube it is under the video, in the description. I read what stands there and don't listen to the video. The words go to Claude, a cent or two for a long page.</p>
+    </section>
+
+    <section id="quiz" class="panel" hidden>
+      <h2>Quiz me</h2>
+      <p>I make question cards and ask you out loud. Say "make a quiz from this page", then "quiz me". While I ask, you can say "skip", "repeat", "I don't know" or "stop the quiz".</p>
+      <form id="cards-form">
+        <label for="cards-words" class="hidden">Words to learn from</label><textarea id="cards-words" rows="2" maxlength="400000" placeholder="paste what you want to learn"></textarea>
+        <div class="row"><label for="cards-about">Or about</label><input id="cards-about" maxlength="100" autocomplete="off" placeholder="Greek history"><button type="submit">Make cards</button><button type="button" id="cards-photo-go">Photo of a page</button><input id="cards-photo" type="file" accept="image/*" hidden></div>
+      </form>
+      <label class="switch"><input type="checkbox" id="cards-remind"><span>Tell me once a day when there are cards to repeat</span></label>
+      <div id="cards-decks"></div>
+      <p class="hint">Claude makes the cards and can be wrong, so look through them once. What you knew comes back after a few days, what you didn't comes back tomorrow.</p>
+    </section>
+
+    <section id="forms" class="panel" hidden>
+      <h2>Fill in forms</h2>
+      <p>With a form in front of you in the browser, say "fill in this form" or "fill in my address". I never touch passwords, cards or codes, tick no boxes and never send it.</p>
+      <p class="hint">These stay on this computer. I don't show them again in full, don't say them out loud, and don't put them in backups. "Forget everything" deletes them.</p>
+      <ul id="form-known" class="lines"></ul>
+      <details><summary>What I can fill in</summary><ul id="form-empty" class="lines"></ul></details>
+      <form id="form-own" class="row"><label for="form-name">Another field</label><input id="form-name" maxlength="40" required autocomplete="off" placeholder="name of the field"><label for="form-value" class="hidden">What goes in it</label><input id="form-value" maxlength="120" required autocomplete="off" placeholder="what goes in it"><button type="submit">Add</button></form>
+      <label class="switch"><input type="checkbox" id="form-asks"><span>Ask Claude about fields that I don't recognise. It only sees their names</span></label>
+      <div id="form-last" class="outcome" hidden><h3 id="form-title"></h3><ul id="form-left" class="lines"></ul></div>
+      <p id="form-how" class="hint"></p>
+    </section>
     <!-- end of explaining -->
 
     <!-- talking -->
