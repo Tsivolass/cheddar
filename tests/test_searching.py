@@ -618,3 +618,40 @@ def test_a_code_is_found_and_greek_helps(indexed, home):
     assert names(indexed.search("kx7q2m")) == ["booking.txt"]
     assert names(indexed.search("kx7q2n")) == []
     assert "scan0012.txt" in names(indexed.search("something unknown", also="η ασφάλεια αυτοκινήτου"))
+
+
+def test_the_guides_examples_are_understood():
+    guide = Path(__file__).parent.parent.joinpath("docs/searching.md").read_text("utf-8")
+    said = [line[2:] for line in guide.splitlines() if line.startswith("> ")]
+    assert len(said) > 20
+    for words in said:
+        assert [f for p, f in searching.EARLY if p.fullmatch(normalise(words))], words
+
+
+def test_the_guides_examples_reach_these_sentences(cheddar, indexed):
+    """Nothing that comes before takes them: each is answered by this part."""
+    cheddar.tools.files, cheddar.tools.copied = indexed, history(indexed.store)
+    cheddar.tools.show = lambda page: None
+    indexed.start = indexed.stop = lambda: None
+    heard = []
+
+    def spied(function):
+        def spy(*args, **more):
+            heard.append(function)
+            return function(*args, **more)
+        return spy
+    ours = [f for _, f in searching.EARLY]
+    saved = list(searching.ROUTES)
+    searching.ROUTES[:] = [(p, spied(f) if f in ours else f) for p, f in saved]
+    try:
+        guide = Path(__file__).parent.parent.joinpath("docs/searching.md").read_text("utf-8")
+        for words in (line[2:] for line in guide.splitlines() if line.startswith("> ")):
+            heard.clear()
+            indexed.store.set_state("file search", True)
+            indexed.store.set_state("copy history", True)
+            indexed.search("cheese", "asset")
+            cheddar.pending = None
+            cheddar.handle(words)
+            assert heard, words
+    finally:
+        searching.ROUTES[:] = saved
