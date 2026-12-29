@@ -312,6 +312,7 @@ class Wire:
     nothing can be changed, repeated or put in between."""
 
     MOST = {b"A": 64 << 10, b"V": 400 << 10, b"E": 2 << 10, b"B": 900 << 10}     # sound, a picture, something that happened, a picture to draw on
+    HEAR_OUT = 3        # seconds that the other side has to close after I'm done
     SILENCE = 12        # seconds without anything at all before the other side counts as gone
 
     def __init__(self, connection, key, calling):
@@ -359,6 +360,25 @@ class Wire:
         data = self._unwrap(kind, data)
         self.received += 1
         return kind, data
+
+    def finish(self):
+        """Say nothing more, but hear them out until they close as well. Closed at once while something of theirs is still on its way, the
+        network answers them with a reset, and then Windows throws away what they haven't read yet: the "end" that I just sent."""
+        try:
+            self.connection.shutdown(socket.SHUT_WR)
+        except OSError:
+            return self.close()
+
+        def rest():
+            until = time.monotonic() + self.HEAR_OUT
+            try:
+                self.connection.settimeout(1)
+                while time.monotonic() < until and self.connection.recv(64 << 10):
+                    pass
+            except OSError:
+                pass
+            self.close()
+        threading.Thread(target=rest, name="hanging up", daemon=True).start()
 
     def close(self):
         try:

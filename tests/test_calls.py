@@ -511,3 +511,22 @@ def test_tones():
 
 def test_plain_words_without_accents():
     assert text.bare("Άσε τα φώτα, Φέιμ;") == "ασε τα φωτα φειμ"
+
+
+def test_the_end_arrives_although_sound_is_still_on_its_way():
+    """Whoever hangs up closes the line while the other side still sends. That must neither break their sending nor lose the "end"."""
+    a, b = tcp_pair()
+    mine, theirs = Wire(a, "ab" * 32, True), Wire(b, "ab" * 32, False)
+    for _ in range(5):
+        theirs.send(b"A", b"\0" * 2000)      # not read when I hang up
+    mine.send(b"E", b'{"event": "end"}')
+    mine.finish()
+    for _ in range(5):
+        time.sleep(0.02)
+        theirs.send(b"A", b"\0" * 2000)
+    assert theirs.receive() == (b"E", b'{"event": "end"}')
+    theirs.close()
+    until = time.monotonic() + 5
+    while a.fileno() != -1:
+        assert time.monotonic() < until, "it stays open"
+        time.sleep(0.01)
