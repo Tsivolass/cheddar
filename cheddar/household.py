@@ -540,7 +540,7 @@ def _first(self, voice):
 
 
 @sooner(r"when (?:does|do|will|is|are) (?P<what>.+?) (?:go (?:off|bad)|expire|going (?:off|bad)|spoil)", r"how long (?:is|are|does|do|will) (?P<what>.+?) (?:still )?(?:good|keep|last|stay good)(?: for)?",
-        r"(?:is|are) (?P<what>.+?) (?:still )?(?:good|okay|ok|fine|edible|safe|off|bad|expired)(?: to eat)?", r"can (?:i|we) still (?:eat|drink|use) (?P<what>.+)",
+        r"(?:is|are) (?P<what>.+?) (?:still )?(?:(?:good|okay|ok|fine|edible|off|bad|expired)(?: to eat)?|safe to eat)", r"can (?:i|we) still (?:eat|drink|use) (?P<what>.+)",
         r"what is the (?:expiry |expiration |use by |best before )?date (?:on|of) (?P<what>.+)", claude=True)
 def _food_date(self, voice, what):
     row = self.tools.fresh and self.tools.fresh.find(name_of(what))

@@ -80,6 +80,12 @@ tell me when the PS5 drops below 400 euros / track 1234567890 with ACS / where i
 interpret for us / translate the call / take notes of this call / what did I promise Fame
 only one of you should answer / follow me / continue on my other PC / send the newest download to Fame's PC / is my safe copy up to date
 I take vitamin D every morning at 9 / I took it / turn everything off when I fall asleep
+clip that / log that bug: the door doesn't open / start a play test / write a devlog about this week / build my game tonight
+give me a hint / two more games / plan a game night with Fame / remember this desk as streaming setup
+is this a scam / explain this letter / sum up this page / quiz me / fill in this form
+put my charger on the packing list / what's left to pack / I put a wash on / what should I eat first / is the window open / how tidy is my room
+find the PDF about my rent / find a stone texture / paste the link I copied this morning
+what am I paying for / put the cinema on Friday on our board / watch Dune with Fame
 install the offline brain / which brain are you using
 ghost mode on / ghost mode off / status / are you up to date / update yourself / quit
 Anything else goes to Claude, if you have set up a login."""
