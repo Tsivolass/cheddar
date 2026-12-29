@@ -60,4 +60,48 @@ def test_every_section_has_a_group():
     html = (WEB / "tools.html").read_text(encoding="utf-8")
     groups = re.split(r'<div id="[\w-]+" class="group" data-name="[A-Z][^"]+" hidden>', html)
     assert len(groups) == 7 and "<section" not in groups[0]
+    style = (WEB / "style.css").read_text(encoding="utf-8")
+    for name in re.findall(r'<div id="([\w-]+)" class="group"', html):
+        assert f"#{name} " not in style, "a group must not get the looks of something else with its name"
     assert sorted(re.findall(r"<!-- (\w+) -->", html)) == sorted(re.findall(r"<!-- end of (\w+) -->", html)) == sorted(tools.MODULES)
+
+
+def test_asking_something_by_myself(store):
+    from types import SimpleNamespace
+
+    from cheddar.commands import Assistant
+    a, said, heard = Assistant(store), [], []
+    bad = {"quiet": False, "playing": False}
+    voice = SimpleNamespace(quiet=False, talk=SimpleNamespace(expect=heard.append))
+    kit = tools.Kit(lambda words, quiet=False: said.append(words), None, lambda: voice, None, None, lambda: bad["quiet"], lambda: bad["playing"])
+    for name in bad:
+        bad[name] = True
+        assert not tools.offer(a, kit, "Shall I?", lambda: "Done.")
+        bad[name] = False
+    assert not said and a.pending is None
+    assert tools.offer(a, kit, "Shall I?", lambda: "Done.") and said == ["Shall I?"] and heard
+    assert not tools.offer(a, kit, "And this?", lambda: "No."), "one question at a time"
+    assert a.handle("yes").text == "Done." and a.pending is None
+    a.pending = ("ask", 0, {})
+    assert tools.offer(a, kit, "And this?", lambda: "No.", "Fine."), "the old question is long over"
+    assert a.handle("no").text == "Fine."
+
+
+def test_the_time_for_an_answer_begins_when_the_question_was_spoken(store, monkeypatch):
+    from types import SimpleNamespace
+
+    from cheddar import voice
+    from cheddar.commands import Assistant
+    now = [1000.0]
+    monkeypatch.setattr(voice, "time", SimpleNamespace(time=lambda: now[0]))
+    talk = voice.Conversation(Assistant(store), SimpleNamespace(), lambda text: None)
+    talk.expect("Shall I?")
+    now[0] += 30                    # something else was being said, and it took long
+    assert talk.listening_until < now[0]
+    talk.said("Something else.")
+    assert talk.listening_until < now[0]
+    talk.said("Shall I?")
+    assert talk.listening_until == now[0] + voice.FOLLOW_UP
+    now[0] += 60
+    talk.said("Shall I?")
+    assert talk.listening_until < now[0], "only once"

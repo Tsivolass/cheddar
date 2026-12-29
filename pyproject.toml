@@ -21,6 +21,7 @@ dependencies = [
     "sounddevice>=0.5",
     "tzdata>=2025.2; sys_platform == 'win32'",
     "websockets>=16",
+    "winrt-Windows.Media.Control>=4; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

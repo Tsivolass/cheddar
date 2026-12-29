@@ -322,6 +322,12 @@ class TV:
             raise CheddarError("I can't skip on the TV.")
         self._do(lambda line: line.ask("media.controls/" + way))
 
+    def playing(self):
+        """"playing", "paused" or another word for what the app in front does, or "" if it shows no film."""
+        rows = self._do(lambda line: line.ask("com.webos.media/getForegroundAppInfo")).get("foregroundAppInfo")
+        states = [r["playState"] for r in rows if isinstance(r, dict) and isinstance(r.get("playState"), str)] if isinstance(rows, list) else []
+        return next((s for s in states if s in ("playing", "paused")), states[0] if states and states[0] != "unloaded" else "")
+
     def open(self, asked):
         """Start an app by its name. Returns the name the TV has for it."""
         def work(line):

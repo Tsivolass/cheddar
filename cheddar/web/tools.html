@@ -112,7 +112,7 @@
     <!-- playing -->
     <!-- end of playing -->
     </div>
-    <div id="things" class="group" data-name="Things and shopping" hidden>
+    <div id="my-things" class="group" data-name="Things and shopping" hidden>
     <!-- belongings -->
     <section id="owned" class="panel" hidden>
       <h2>Do I have this already?</h2>
@@ -187,6 +187,27 @@
     <!-- end of errands -->
 
     <!-- costs -->
+    <section id="paying" class="panel" hidden>
+      <h2>What you pay for</h2>
+      <p>Subscriptions, bills and free trials. I tell you two days before a trial ends, and a week before something is paid for another year. Ask "what am I paying for?".</p>
+      <p id="paying-total" class="big-answer"></p>
+      <ul id="paying-list" class="lines"></ul>
+      <div id="paying-hints" hidden><h3>From receipts that you showed me</h3><ul class="lines"></ul></div>
+      <h3>Find them in a file from your bank</h3>
+      <p>At your bank's website, save the last few months of payments as CSV or Excel, and choose the file here. I read it on this computer, keep only what comes back, and send nothing anywhere.</p>
+      <div class="row"><button type="button" id="paying-go">Choose the file</button><input id="paying-file" type="file" accept=".csv,.xlsx,.xls,.txt,.tsv,.html,text/csv" hidden><span id="paying-result" class="hint" role="status"></span></div>
+      <h3 id="paying-edit">Add one</h3>
+      <form id="paying-form">
+        <div class="row"><label for="paying-name">What</label><input id="paying-name" class="wide" maxlength="60" required autocomplete="off" placeholder="Netflix"></div>
+        <div class="row"><label for="paying-price">Price</label><input id="paying-price" maxlength="20" autocomplete="off" inputmode="decimal" placeholder="13.99"><label for="paying-every">every</label><select id="paying-every"></select></div>
+        <div class="row"><label for="paying-kind">Kind</label><select id="paying-kind"><option value="subscription">subscription</option><option value="bill">bill</option></select></div>
+        <div class="row"><label for="paying-trial">Free trial until</label><input id="paying-trial" type="date"><button type="submit">Save</button><button type="button" id="paying-drop" hidden>Cancel</button></div>
+      </form>
+      <details><summary>Or paste the mail about it</summary>
+        <div class="fields"><label for="paying-mail">The mail or receipt</label><textarea id="paying-mail" rows="4" maxlength="20000"></textarea></div>
+        <div class="row"><button type="button" id="paying-read">Fill it in from this</button></div>
+      </details>
+    </section>
     <!-- end of costs -->
     </div>
     <div id="reading-talking" class="group" data-name="Reading and talking" hidden>
@@ -214,6 +235,37 @@
     <!-- end of talking -->
     </div>
     <div id="together" class="group" data-name="Together" hidden>
+    <!-- sharing -->
+    <section id="our-board" class="panel" hidden>
+      <h2>Our board</h2>
+      <p>One board for both homes. Say "put the cinema on Friday on our board", "I'll bring the chips" or "Fame owes me 20 euros for the pizza".</p>
+      <p id="board-why" class="hint"></p>
+      <div id="board-all"></div>
+      <form id="board-form" hidden>
+        <h3>Add something</h3>
+        <div class="row" id="board-with-row"><label for="board-with">With</label><select id="board-with"></select></div>
+        <div class="row"><label for="board-kind">Kind</label><select id="board-kind"><option value="note">plan or note</option><option value="bring">something to bring</option><option value="owe">money</option></select></div>
+        <div class="row"><label for="board-words">What</label><input id="board-words" class="wide" maxlength="200" autocomplete="off"></div>
+        <div class="row" id="board-day-row"><label for="board-day">Day, if it has one</label><input id="board-day" type="date"></div>
+        <div class="row" id="board-price-row" hidden><label for="board-price">Euros</label><input id="board-price" maxlength="12" inputmode="decimal" autocomplete="off" placeholder="20"></div>
+        <div class="row" id="board-who-row" hidden><label for="board-who" id="board-who-name">Who brings it</label><select id="board-who"></select></div>
+        <div class="row"><button type="submit">Put it on the board</button></div>
+      </form>
+    </section>
+    <section id="film" class="panel" hidden>
+      <h2>Watch together</h2>
+      <p>The same film in both homes: if one of you pauses or goes back, the other film does it too. Each home plays its own copy, so you both need the film or the service it's on.</p>
+      <p id="film-now" class="big-answer" role="status"></p>
+      <div id="film-doing" class="row" hidden><button type="button" id="film-ready">It's on here</button><button type="button" id="film-play">Play</button><button type="button" id="film-back">Back 30 seconds</button><button type="button" id="film-on">Ahead 30 seconds</button><button type="button" id="film-stop" class="danger">Stop watching together</button></div>
+      <form id="film-form" hidden>
+        <div class="row"><label for="film-friend">With</label><select id="film-friend"></select></div>
+        <div class="row"><label for="film-title">Film</label><input id="film-title" class="wide" maxlength="80" autocomplete="off" placeholder="Dune"></div>
+        <div class="row"><label for="film-page">Address of its page, if it's on a website</label><input id="film-page" class="wide" type="url" maxlength="2000" autocomplete="off"></div>
+        <div class="row"><button type="submit">Ask them</button></div>
+      </form>
+    </section>
+    <!-- end of sharing -->
+
     <!-- nearby -->
     <section id="hand-over" class="panel" hidden>
       <h2>Continue on another computer</h2>
@@ -266,9 +318,6 @@
       </div>
     </section>
     <!-- end of nearby -->
-
-    <!-- sharing -->
-    <!-- end of sharing -->
     </div>
   </div>
 </div>
