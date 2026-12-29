@@ -349,3 +349,5 @@ form.under { margin: 0 0 14px !important; }
 .points { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
 .points li { list-style: disc; }
 #scam-how, #letter-open { margin-top: 14px; }
+.finding-picture { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
+#finding-list li > div:not(.row) { flex: 1 1 170px; }

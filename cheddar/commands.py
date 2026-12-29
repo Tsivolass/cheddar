@@ -91,6 +91,7 @@ class Reply:
     snapshot: str = None   # file name of a picture that backs the answer up
     quit: bool = False
     silent: bool = False   # to read, not to hear
+    private: bool = False  # has words in it that stay on this computer, so Claude doesn't translate it
 
     @property
     def spoken(self):
@@ -208,7 +209,7 @@ class Assistant:
             reply = self._dispatch(meant or said, voice)
             reply.text = self.daily.MANNERS.get(self.style, {}).get(reply.text, reply.text)
             if meant and not greek.is_greek(reply.text):
-                reply.text = greek.to_greek(reply.text, self.brain, self._all_names())
+                reply.text = greek.to_greek(reply.text, None if reply.private else self.brain, self._all_names())
             if self._stranger:  # who is or was here is nobody else's business
                 reply.text = self._without_names(reply.text)
             return reply

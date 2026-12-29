@@ -8,6 +8,11 @@ from . import CheddarError, pc
 TEXT = 13               # CF_UNICODETEXT
 _HANDLES = {2, 3, 9, 14, 0x80, 0x82, 0x83, 0x8E}     # these aren't a piece of memory. Windows makes them anew from the others
 MOST = 64 << 20         # bytes of it that are worth keeping
+FILES = 15              # CF_HDROP
+# What programs put next to a password. The first two are Microsoft's, the others are older and used by password managers too.
+_HUSH = ("ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore", "CanIncludeInClipboardHistory")
+
+_mine = {"until": 0, "holding": 0}      # changes up to this number were made by me, and all of them while I'm holding it
 
 
 @contextlib.contextmanager
@@ -21,6 +26,7 @@ def _open():
     for function, gives, takes in (
             (user32.CreateWindowExW, wintypes.HWND, [wintypes.DWORD, word, word, wintypes.DWORD, *[ctypes.c_int] * 4, wintypes.HWND, handle, handle, handle]),
             (user32.DestroyWindow, wintypes.BOOL, [wintypes.HWND]),
+            (user32.RegisterClipboardFormatW, wintypes.UINT, [word]), (user32.IsClipboardFormatAvailable, wintypes.BOOL, [wintypes.UINT]),
             (user32.OpenClipboard, wintypes.BOOL, [wintypes.HWND]), (user32.EnumClipboardFormats, wintypes.UINT, [wintypes.UINT]),
             (user32.GetClipboardData, ctypes.c_void_p, [wintypes.UINT]), (user32.SetClipboardData, ctypes.c_void_p, [wintypes.UINT, ctypes.c_void_p]),
             (kernel32.GlobalLock, ctypes.c_void_p, [ctypes.c_void_p]), (kernel32.GlobalUnlock, wintypes.BOOL, [ctypes.c_void_p]),
@@ -78,6 +84,27 @@ def put(kinds):
                 kernel32.GlobalUnlock(handle)
                 if not user32.SetClipboardData(kind, handle):       # otherwise it belongs to Windows now
                     kernel32.GlobalFree(handle)
+    _mine["until"] = user32.GetClipboardSequenceNumber()        # closing it can count too
+
+
+def mine():
+    """Was the last change made by me? It counts as mine while `kept` is at work, because then I press Ctrl and C myself."""
+    import ctypes
+    return _mine["holding"] > 0 or ctypes.windll.user32.GetClipboardSequenceNumber() <= _mine["until"]
+
+
+def copied():
+    """(words, [names of files]) that somebody copied, or None if it says that it's a secret."""
+    with _open() as api:
+        ctypes, user32, _ = api
+        for name in _HUSH:
+            kind = user32.RegisterClipboardFormatW(name)
+            if user32.IsClipboardFormatAvailable(kind) and (name != _HUSH[2] or not any((_bytes(*api, kind) or b"")[:4])):
+                return None
+        words, files = _bytes(*api, TEXT) or b"", _bytes(*api, FILES) or b""
+    start = int.from_bytes(files[:4], "little")
+    names = [n for n in files[start:].decode("utf-16-le", "ignore").split("\0") if n] if files[16:17] == b"\1" else []
+    return words.decode("utf-16-le", "ignore").split("\0")[0], names
 
 
 def words():
@@ -95,7 +122,11 @@ def clear():
 def kept():
     """Whatever is copied in the meantime, afterwards everything is as before."""
     before = everything()
+    _mine["holding"] += 1
     try:
         yield
     finally:
-        put(before)
+        try:
+            put(before)
+        finally:
+            _mine["holding"] -= 1

@@ -92,6 +92,42 @@
     <!-- end of showing -->
 
     <!-- searching -->
+    <section id="finding" class="panel" hidden>
+      <h2>Find a file</h2>
+      <p>I find documents, photos and game assets on this computer by what is in them. Say "find the PDF about my rent", "find the photo with the red car" or "where is that mossy stone texture".</p>
+      <label class="switch"><input type="checkbox" id="finding-on"> Read my files so that I can find them</label>
+      <div id="finding-there" hidden>
+        <p id="finding-state" class="hint" role="status"></p>
+        <form id="finding-form" class="row" role="search">
+          <label for="finding-words">Find</label><input id="finding-words" class="wide" type="search" maxlength="300" required autocomplete="off" placeholder="the tax return">
+          <label for="finding-kind">in</label><select id="finding-kind"><option value="doc">documents</option><option value="photo">photos</option><option value="asset">game assets</option></select>
+          <button type="submit">Find</button>
+        </form>
+        <p id="finding-none" class="hint" role="status" hidden></p>
+        <ul id="finding-list" class="lines"></ul>
+        <details>
+          <summary>Which folders</summary>
+          <ul id="finding-folders" class="lines"></ul>
+          <form id="finding-add" class="row"><label for="finding-folder">Add a folder</label><input id="finding-folder" class="wide" maxlength="500" required autocomplete="off" placeholder="C:\Users\you\Scans">
+            <label class="switch"><input type="checkbox" id="finding-assets"> For game assets</label><button type="submit">Add</button></form>
+          <p class="hint">Your Unity projects are searched for game assets by themselves. I never read key files, password databases, hidden folders, or files that are only in the cloud.</p>
+        </details>
+      </div>
+      <p id="finding-how" class="hint"></p>
+    </section>
+
+    <section id="copied" class="panel" hidden>
+      <h2>What you copied</h2>
+      <p>I remember what you copy on this computer for three days, so you can have it again. Say "paste the link I copied this morning", or "what did I copy before that".</p>
+      <label class="switch"><input type="checkbox" id="copied-on"> Keep what I copy</label>
+      <div id="copied-kept" hidden>
+        <form id="copied-form" class="row" role="search"><label for="copied-about">Search</label><input id="copied-about" class="wide" type="search" maxlength="100" autocomplete="off"></form>
+        <ul id="copied-list" class="lines"></ul>
+        <p id="copied-none" class="hint" hidden></p>
+        <button type="button" id="copied-clear" class="danger">Delete all</button>
+      </div>
+      <p id="copied-how" class="hint">Only words, links and the names of files, and only on this computer. I leave out passwords, card numbers, private windows and password managers. Switching this off deletes all of it.</p>
+    </section>
     <!-- end of searching -->
 
     <!-- offline -->
