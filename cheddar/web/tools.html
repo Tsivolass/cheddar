@@ -17,6 +17,8 @@
 <div class="page narrow-page">
   <p id="loading" class="hint">Getting your tools</p>
   <div id="tools" hidden>
+    <nav id="groups" class="tabs" aria-label="Tools"></nav>
+    <div id="at-home" class="group" data-name="At home" hidden>
     <!-- noticing -->
     <section id="watches" class="panel" hidden>
       <h2>Watch this for me</h2>
@@ -58,6 +60,10 @@
     </section>
     <!-- end of noticing -->
 
+    <!-- household -->
+    <!-- end of household -->
+    </div>
+    <div id="this-computer" class="group" data-name="This computer" hidden>
     <!-- showing -->
     <section id="showing" class="panel" hidden>
       <h2>Show it once</h2>
@@ -85,6 +91,28 @@
     </section>
     <!-- end of showing -->
 
+    <!-- searching -->
+    <!-- end of searching -->
+
+    <!-- offline -->
+    <section id="offline" class="panel" hidden>
+      <h2>Offline brain</h2>
+      <p>A small AI that runs on this computer. It answers when Claude can't, because the internet or your credit ran out, and nothing leaves the house. It knows less than Claude and can't look anything up.</p>
+      <p id="own-state" role="status"></p>
+      <div class="row"><button type="button" id="own-get">Download it</button><button type="button" id="own-cancel" hidden>Stop the download</button><button type="button" id="own-remove" class="danger" hidden>Delete it</button></div>
+      <div class="row" id="own-when-row" hidden><label for="own-when">Use it</label><select id="own-when"><option value="spare">when Claude can't answer</option><option value="always">always, and never Claude</option><option value="off">never</option></select></div>
+      <p class="hint">It needs a graphics card with 6 GB of memory or more to be quick. Without one it still works, slowly. It starts with the first question and stops after ten minutes, so the card is free for games.</p>
+    </section>
+    <!-- end of offline -->
+    </div>
+    <div id="games" class="group" data-name="Games and projects" hidden>
+    <!-- recording -->
+    <!-- end of recording -->
+
+    <!-- playing -->
+    <!-- end of playing -->
+    </div>
+    <div id="things" class="group" data-name="Things and shopping" hidden>
     <!-- belongings -->
     <section id="owned" class="panel" hidden>
       <h2>Do I have this already?</h2>
@@ -158,6 +186,13 @@
     </section>
     <!-- end of errands -->
 
+    <!-- costs -->
+    <!-- end of costs -->
+    </div>
+    <div id="reading-talking" class="group" data-name="Reading and talking" hidden>
+    <!-- explaining -->
+    <!-- end of explaining -->
+
     <!-- talking -->
     <section id="interpreter" class="panel" hidden>
       <h2>Interpreter</h2>
@@ -177,7 +212,8 @@
       <div id="call-notes-list"></div>
     </section>
     <!-- end of talking -->
-
+    </div>
+    <div id="together" class="group" data-name="Together" hidden>
     <!-- nearby -->
     <section id="hand-over" class="panel" hidden>
       <h2>Continue on another computer</h2>
@@ -231,16 +267,9 @@
     </section>
     <!-- end of nearby -->
 
-    <!-- offline -->
-    <section id="offline" class="panel" hidden>
-      <h2>Offline brain</h2>
-      <p>A small AI that runs on this computer. It answers when Claude can't, because the internet or your credit ran out, and nothing leaves the house. It knows less than Claude and can't look anything up.</p>
-      <p id="own-state" role="status"></p>
-      <div class="row"><button type="button" id="own-get">Download it</button><button type="button" id="own-cancel" hidden>Stop the download</button><button type="button" id="own-remove" class="danger" hidden>Delete it</button></div>
-      <div class="row" id="own-when-row" hidden><label for="own-when">Use it</label><select id="own-when"><option value="spare">when Claude can't answer</option><option value="always">always, and never Claude</option><option value="off">never</option></select></div>
-      <p class="hint">It needs a graphics card with 6 GB of memory or more to be quick. Without one it still works, slowly. It starts with the first question and stops after ten minutes, so the card is free for games.</p>
-    </section>
-    <!-- end of offline -->
+    <!-- sharing -->
+    <!-- end of sharing -->
+    </div>
   </div>
 </div>
 <p id="notice" role="status" hidden></p>
@@ -253,5 +282,12 @@
 <script src="/tools-showing.js"></script>
 <script src="/tools-errands.js"></script>
 <script src="/tools-offline.js"></script>
+<script src="/tools-recording.js"></script>
+<script src="/tools-playing.js"></script>
+<script src="/tools-searching.js"></script>
+<script src="/tools-explaining.js"></script>
+<script src="/tools-household.js"></script>
+<script src="/tools-costs.js"></script>
+<script src="/tools-sharing.js"></script>
 </body>
 </html>

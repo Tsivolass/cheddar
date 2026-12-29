@@ -54,3 +54,10 @@ def test_scripts_keep_to_their_page():
         assert set(re.findall(r'"(/api/[a-z/-]+)', script)) <= {*api.READS, *api.WRITES, "/api/still/", "/api/speech/"}, name
         if name != "tools.js":
             assert not re.search(r"^(?:let|const|var|function|async function|class) ", script, re.M), f"{name}: put everything inside {{ }}"
+
+
+def test_every_section_has_a_group():
+    html = (WEB / "tools.html").read_text(encoding="utf-8")
+    groups = re.split(r'<div id="[\w-]+" class="group" data-name="[A-Z][^"]+" hidden>', html)
+    assert len(groups) == 7 and "<section" not in groups[0]
+    assert sorted(re.findall(r"<!-- (\w+) -->", html)) == sorted(re.findall(r"<!-- end of (\w+) -->", html)) == sorted(tools.MODULES)

@@ -1,4 +1,4 @@
-"""What came with 3.1.6, in parts that don't know each other. Each part is a module here in MODULES with
+"""What came with 3.1.6 and later, in parts that don't know each other. Each part is a module here in MODULES with
 
   EARLY            what can be said for it, filled by its own `early` (from `sentences()`), and `ROUTES[:0] = EARLY` as its last line
   add(a, kit)      gives the assistant what the part needs, as a.tools.NAME = ..., and returns what has to be started and stopped
@@ -14,7 +14,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-MODULES = ("nearby", "talking", "noticing", "belongings", "showing", "errands", "offline")
+MODULES = ("nearby", "talking", "noticing", "belongings", "showing", "errands", "offline",
+           "recording", "playing", "searching", "explaining", "household", "costs", "sharing")
 
 LIMITS = {}     # "/api/...": how many bytes the page may send there, if more than usual. Filled by the page modules
 FILES = {}      # "/name.pdf": function(app, query) that returns (bytes, content type), for what isn't JSON
