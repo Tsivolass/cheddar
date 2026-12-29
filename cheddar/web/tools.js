@@ -35,8 +35,10 @@ async function openGroup(address, scroll) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) for (const p of parts) if (p.seconds && !p.group.hidden) p.again(); });
 addEventListener("hashchange", () => openGroup(location.hash, true));
 addEventListener("load", async () => {
-  await openGroup(location.hash, false);
-  $("loading").hidden = true;
+  const all = openGroup(location.hash, false);
+  await Promise.race([all, new Promise((done) => setTimeout(done, 1000))]);      // one that takes long doesn't hold up the others
   $("tools").hidden = false;
+  await all;
+  $("loading").hidden = true;
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 });

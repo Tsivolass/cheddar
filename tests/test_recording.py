@@ -964,9 +964,9 @@ def test_the_thread_looks_only_while_it_has_to(room):
 
 @windows
 def test_windows_records_the_screen(tmp_path):
-    """Everything together, as tools/try/recording.py does it. Needs the internet for ffmpeg."""
+    """Everything together, as record_for_real.py does it. Needs the internet for ffmpeg."""
     import runpy
-    script = runpy.run_path(str(Path(__file__).parent.parent / "tools" / "try" / "recording.py"))
+    script = runpy.run_path(str(Path(__file__).parent / "record_for_real.py"))
     script["main"](tmp_path)
 
 
