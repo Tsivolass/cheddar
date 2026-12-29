@@ -1,3 +1,4 @@
+# ruff: noqa
 """On a real Windows: does Cheddar see, pause, start and move what a browser plays?"""
 import http.server, os, re, struct, subprocess, tempfile, threading, time, traceback
 from pathlib import Path

@@ -108,7 +108,7 @@ class Board:
     def add(self, person, words="", kind="note", day="", who="", cents=0):
         """`who`: "me", "them" or "": who brings it, or who gets the money."""
         words = clean(words, LONGEST)
-        if kind not in KINDS or not (words or cents) or not 0 <= cents <= 10 ** 9 or kind == "owe" and not (cents and who) or kind == "bring" and not who:
+        if kind not in KINDS or not (words or cents) or not 0 <= cents <= 10 ** 9 or kind == "owe" and not (cents and who in ("me", "them")) or kind == "bring" and who not in ("me", "them"):
             raise CheddarError("Something is missing.")
         with self.lock:
             if len(self.rows()) >= MOST:
@@ -154,7 +154,7 @@ class Board:
         left = self.balance(person) * (1 if by == "them" else -1)
         if left <= 0 or cents == 0:
             return None
-        self.add(person, "paid back", "owe", who="them" if by == "them" else "me", cents=cents or left)
+        self.add(person, "paid back", "owe", who="them" if by == "them" else "me", cents=cents or left)     # as if it was lent the other way round
         return self.owes(person)
 
     def owes(self, person):

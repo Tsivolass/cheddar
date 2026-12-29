@@ -251,3 +251,48 @@ def test_without_a_friend(make):
     home = make("tsiv")
     assert hear(home, "put milk on the board") == "For that I have to be linked with another Cheddar first. That's on the Settings page, under Friends."
     assert time.time() and home.board.in_words() == "The board is empty."
+
+
+# -- the page ---------------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_page(two):
+    from cheddar import sharing_page as page
+    from cheddar.api import Refused
+    tsiv, fame = two
+    app = lambda h: type("App", (), {"assistant": h.assistant})
+    person = friend(tsiv)["id"]
+    page.add(app(tsiv), {"person": person, "kind": "note", "words": "The cinema", "day": "2026-12-30"})
+    page.add(app(tsiv), {"person": person, "kind": "bring", "words": "Chips", "who": "them"})
+    page.add(app(tsiv), {"person": person, "kind": "owe", "words": "pizza", "price": "12,50", "who": "me"})
+    tsiv.board.look(friend(tsiv))
+    shown = lambda h: [r["words"] for r in page.board(app(h), {})["boards"][0]["rows"]]
+    assert shown(tsiv) == ["The cinema on Wednesday", "Fame brings Chips", "Fame owes you 12.50 euros for pizza"]
+    assert shown(fame) == ["The cinema on Wednesday", "You bring Chips", "You owe Tsiv 12.50 euros for pizza"]
+    got = page.board(app(fame), {})["boards"][0]
+    assert got["balance"] == "You owe Tsiv 12.50 euros." and not got["even"] and got["rows"][0]["hint"] == "from Tsiv"
+    page.even(app(fame), {"person": friend(fame)["id"]})
+    assert shown(fame)[-1] == "You paid Tsiv back 12.50 euros" and page.board(app(fame), {})["boards"][0]["even"]
+    page.off(app(fame), {"key": got["rows"][0]["key"]})
+    assert len(shown(fame)) == 3
+    for wrong in ({}, {"person": "x", "kind": "note", "words": "a"}, {"person": person, "kind": "virus", "words": "a"}, {"person": person, "kind": "owe", "price": "abc", "who": "me"}, {"person": person, "kind": "note", "words": ""},
+                  {"person": person, "kind": "note", "words": "a", "day": "soon"}, {"person": person, "kind": "bring", "words": "a", "who": "x"}):
+        with pytest.raises(Refused):
+            page.add(app(tsiv), wrong)
+    assert page.film(app(tsiv), {}) == {"now": None, "friends": [{"id": person, "name": "Fame"}]}
+    assert page.ask(app(tsiv), {"friend": person, "title": "Dune"}) == {"words": "I'm asking Fame."}
+    assert page.film(app(tsiv), {})["now"]["phase"] == "asked"
+    for wrong in ({"what": "ready"}, {"what": "x"}, {"what": "jump", "by": 1e9}):
+        with pytest.raises(Refused):
+            page.do(app(tsiv), wrong)
+    page.do(app(tsiv), {"what": "stop"})
+    assert page.film(app(tsiv), {})["now"] is None
+
+
+def test_the_guide_says_what_it_understands(two):
+    from pathlib import Path
+    tsiv, _ = two
+    said = [line[2:] for line in Path(__file__).parent.parent.joinpath("docs/sharing.md").read_text("utf-8").splitlines() if line.startswith("> ")]
+    assert len(said) == 20
+    for words in said:
+        assert any(p.fullmatch(normalise(words)) for p, _ in sharing.EARLY), words
