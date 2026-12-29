@@ -1,10 +1,12 @@
 """Hints for games, game nights, "two more games", builds at night, and setups of the desk."""
 
 import os
+import re
 import sys
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
@@ -12,6 +14,7 @@ import numpy as np
 import pytest
 from conftest import voice
 from nearby_homes import Neighbour, friend, link, soon
+from test_api import ok
 from test_brain import brain, message, words  # noqa: F401  (brain is a fixture)
 from test_records import web  # noqa: F401
 
@@ -1083,6 +1086,122 @@ def test_a_setup_in_a_rule(desk, store):
     desk._need_owner = lambda voice, what: (_ for _ in ()).throw(CheddarError(f"not you: {what}"))
     assert say(desk, "it's cheese time").startswith("not you")
     assert "not you" in say(desk, "Unity setup") and "not you" in say(desk, "remember this desk as x setup")
+
+
+# -- the guide --------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_sentences_in_the_guide_are_understood(desk, store):
+    """Each one reaches a part of `playing`, or makes a rule. Claude isn't asked."""
+    guide = (Path(__file__).parents[1] / "docs/playing.md").read_text(encoding="utf-8")
+    lines_ = [line_.split('":')[0] + '"' if '":' in line_ else line_ for line_ in guide.splitlines() if line_.startswith("- ")]
+    said = [s for line_ in lines_ for s in re.findall(r'"([^"]+)"', line_)]
+    assert len(said) > 30
+    desk.room.open("Discord", "Discord")
+    for name in ("Unity", "streaming"):
+        desk.d.remember(name)
+    for words_ in said:
+        if words_.startswith("when I say"):
+            say(desk, words_)
+            assert desk.routines.rows()[-1]["steps"] == [{"desk": "streaming"}]
+        else:
+            assert meant(words_), words_
+
+
+# -- the page ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def page(web, tmp_path):  # noqa: F811
+    t = web.a.tools
+    t.desks.windows, t.desks.wait = Room(), 0.005
+    t.desks.computer = t.nightbuild.computer = web.a.hands.computer = Pc(tmp_path)
+    web.room = t.desks.windows
+    return web
+
+
+def ask(page_, path, /, **data):
+    return page_.post("/api/games" + path, data)
+
+
+def test_the_page(page, tmp_path):
+    def state():
+        return ok(page("GET", "/api/games"))
+    assert state()["hints"] == {"on": False, "ready": False, "today": 0, "most": hints.A_DAY} and state()["desks"] == [] and state()["games"]["left"] is None
+    ok(ask(page, "/hints", on=True))
+    assert state()["hints"]["on"]
+    assert ok(ask(page, "/count", count=2))["text"].startswith("Okay, two more games.") and state()["games"]["left"] == 2
+    ok(ask(page, "/count", count=0))
+    assert state()["games"]["left"] is None
+    page.store.set_state("end screens", {"brawl": [["knockout", "play again"]]})
+    assert state()["games"]["taught"] == [{"game": "brawl", "name": "Brawl", "screens": ["knockout, play again"]}]
+    ok(ask(page, "/unlearn", game="brawl"))
+    assert state()["games"]["taught"] == []
+    page.room.open("chrome", "Secret - Google Chrome")
+    page.room.open("Discord", "Discord")
+    assert ok(ask(page, "/desk", name="streaming"))["text"].startswith("Got it, 2 windows")
+    setup, = state()["desks"]
+    assert [w["browser"] for w in setup["windows"]] == [True, False] and "Secret" not in str(setup)
+    ok(ask(page, "/desk/change", id=setup["id"], window=0, address="youtube.com"))
+    ok(ask(page, "/desk/change", id=setup["id"], rest=True))
+    ok(ask(page, "/desk/change", id=setup["id"], window=1, drop=True))
+    setup, = state()["desks"]
+    assert setup["rest"] and [w["address"] for w in setup["windows"]] == ["https://youtube.com"]
+    assert ok(ask(page, "/desk/use", id=setup["id"]))["text"] == "Here is your streaming setup."
+    page.a.tools.desks.stop()
+    ok(ask(page, "/desk/remove", id=setup["id"]))
+    assert state()["desks"] == []
+
+
+def test_builds_on_the_page(page, tmp_path):
+    computer, builds = page.a.tools.nightbuild.computer, page.a.tools.nightbuild
+    project = tmp_path / "Cheese Game"
+    (project / "ProjectSettings").mkdir(parents=True)
+    (project / "ProjectSettings/ProjectVersion.txt").write_text("m_EditorVersion: 6000.0.23f1\n")
+    computer.projects, computer.editors = [("Cheese Game", project, "6000.0.23f1")], {"6000.0.23f1": project}
+    assert "I'll build Cheese Game every night" in ok(ask(page, "/build", project=0, name="Cheese Game", every=True))["text"]
+    assert ask(page, "/build", project=0, name="Another", every=True)[0] == 409 and ask(page, "/build", project=7, name="Cheese Game")[0] == 409
+    ok(ask(page, "/build/when", hour=23, gives_way=True))
+    log = tmp_path / "x.log"
+    log.write_text("words")
+    builds._add(name="Cheese Game", path=str(project), ok=False, errors=[["Assets/A.cs", 4, "CS1002", "; expected"]], log=str(log), folder=str(tmp_path / "gone"))
+    build = ok(page("GET", "/api/games"))["build"]
+    row, = build["rows"]
+    assert (build["hour"], build["gives_way"], build["jobs"][0]["every"], build["jobs"][0]["scenes"]) == (23, True, True, None)
+    assert row["errors"] == ["A, line 4: A semicolon is missing."] and row["log"] and not row["folder"]
+    ok(ask(page, "/build/show", id=row["id"], what="log"))
+    assert ask(page, "/build/show", id=row["id"], what="folder")[0] == 404 and ask(page, "/build/show", id=row["id"], what="path")[0] == 404
+    ok(ask(page, "/build/stop", path=str(project)))
+    assert ok(page("GET", "/api/games"))["build"]["jobs"] == []
+
+
+@pytest.mark.parametrize("path, data", [("/hints", {"on": 3}), ("/count", {}), ("/count", {"count": 99}), ("/count", {"count": "2"}), ("/unlearn", {}), ("/night", {"at": "soon"}), ("/night", {"at": 1e10}), ("/night", {"at": True}),
+                                        ("/evenings", {"friend": "x"}), ("/night/answer", {"id": 1, "yes": True}), ("/night/cancel", {"id": 1}), ("/night/usual", {"at": "03:00"}), ("/night/usual", {"at": "21:45"}),
+                                        ("/build", {"project": 0, "name": "x"}), ("/build/when", {"hour": 12}), ("/build/when", {"hour": "1"}), ("/build/when", {"gives_way": 1}), ("/build/when", {"hour": []}),
+                                        ("/build/stop", {}), ("/build/show", {"id": [], "what": "folder"}), ("/desk", {"name": ""}), ("/desk/use", {"id": 5}), ("/desk/change", {"id": 5}), ("/desk/change", {"id": "5"})])
+def test_wrong_input_on_the_page(page, path, data):
+    status, answer = ask(page, path, **data)
+    assert 400 <= status < 500 and answer["error"].endswith((".", "?")), answer
+
+
+def test_a_game_night_on_the_page(two_homes):
+    from cheddar import playing_page
+    tsiv, fame = two_homes
+    app = {h.name: SimpleNamespace(assistant=h.assistant, store=h.store) for h in two_homes}
+    who = {"friend": friend(tsiv)["id"]}
+    fame.diary.on(1, 21)
+    found = playing_page.evenings(app["Tsiv"], who)
+    assert found["missing"] == "" and "Tomorrow at 9:00 PM" not in [e["words"] for e in found["evenings"]] and len(found["evenings"]) >= 12
+    playing_page.usual_time(app["Tsiv"], {"at": "20:00"})
+    first = playing_page.evenings(app["Tsiv"], who)["evenings"][-1]
+    assert first["words"].endswith("8:00 PM")
+    assert playing_page.plan_night(app["Tsiv"], {**who, "game": "Valheim", "at": first["at"]})["text"].startswith("I asked Fame")
+    row, = playing_page.playing(app["Fame"], {})["night"]["rows"]
+    assert row["ask"] and row["words"].startswith("Tsiv wants to play Valheim") and "yes or no" not in row["words"]
+    assert playing_page.answer_night(app["Fame"], {"id": row["id"], "yes": True})["text"].endswith("I'll tell Tsiv.")
+    fame.night.tick()
+    row, = playing_page.playing(app["Tsiv"], {})["night"]["rows"]
+    assert row["planned"] and playing_page.cancel_night(app["Tsiv"], {"id": row["id"]}) and playing_page.playing(app["Tsiv"], {})["night"]["rows"] == []
 
 
 # -- on the real Windows ---------------------------------------------------------------------------------------------------------------------------------------------------

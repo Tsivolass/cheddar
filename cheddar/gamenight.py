@@ -217,6 +217,9 @@ class GameNight:
     def title(row):
         return f"{row['game'] or 'Game night'} with {row['name']}"
 
+    def said(self, at):
+        return said_when(at, self.clock())
+
     def words(self, row):
         when = said_when(row["when"], self.clock())
         if row["state"] == "yes":

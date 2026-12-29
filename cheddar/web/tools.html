@@ -110,6 +110,60 @@
     <!-- end of recording -->
 
     <!-- playing -->
+    <section id="hints" class="panel" hidden>
+      <h2>Hints for games</h2>
+      <p>Stuck in a game? Say "give me a hint". First I give you a nudge, then "another hint" says more, and "just tell me" gives you the solution.</p>
+      <label class="switch"><input type="checkbox" id="hints-on"><span>Send a picture of the game to Claude when I ask for a hint</span></label>
+      <p id="hints-how" class="hint"></p>
+      <p class="hint">In games against other people I only give general tips and take no picture. If a game gives me a black picture, set it to borderless window.</p>
+    </section>
+
+    <section id="more-games" class="panel" hidden>
+      <h2>Two more games</h2>
+      <p>Say "two more games". I tell you how many are left when a match ends, and when it was the last one. I never close a game.</p>
+      <form id="games-form" class="row"><label for="games-count">Games</label><input id="games-count" type="number" min="1" max="20" value="2" required><button type="submit">Count them</button><button type="button" id="games-stop" hidden>Stop counting</button><strong id="games-left" role="status"></strong></form>
+      <p class="hint">While I count, I look every few seconds whether the game shows a word such as "Victory". Those pictures stay on this computer and aren't kept. If I miss the end of a match, say "that was one", and I learn the words that this game shows.</p>
+      <ul id="games-taught" class="lines"></ul>
+    </section>
+
+    <section id="game-night" class="panel" hidden>
+      <h2>Game night</h2>
+      <p>Say "plan a game night with Fame". I look for an evening when you're both free, and your friend's Cheddar asks them. After a yes it's on both calendars.</p>
+      <ul id="night-list" class="lines"></ul>
+      <form id="night-form" class="row">
+        <label class="switch">With <select id="night-friend"></select></label>
+        <label class="switch">Game <input id="night-game" maxlength="40" autocomplete="off" placeholder="Valheim"></label>
+        <label class="switch">Day <input id="night-day" type="date" required></label>
+        <label class="switch">Time <input id="night-time" type="time" value="21:00" required></label>
+        <button type="submit">Ask</button><button type="button" id="night-find">Find an evening</button>
+      </form>
+      <p id="night-missing" role="status"></p>
+      <div id="night-free" class="row"></div>
+      <p id="night-none" class="hint" hidden>You aren't linked with a friend yet. That's in <a href="/settings">Settings</a>, under Friends.</p>
+      <div class="row"><label for="night-usual">When I find an evening, we play at</label><input id="night-usual" type="time" min="19:00" max="21:30"><button type="button" id="night-downloads">Open Steam's downloads</button></div>
+      <p class="hint">You both have to switch on "Do things together". Your friend's Cheddar only hears which evenings are free, never what is on the others.</p>
+    </section>
+
+    <section id="night-build" class="panel" hidden>
+      <h2>Build at night</h2>
+      <p>Say "build my game tonight". I build it while nobody is at the computer, and tell you in the morning whether it works.</p>
+      <p id="build-now" role="status"></p>
+      <form id="build-form" class="row"><label for="build-project">Project</label><select id="build-project"></select><label class="switch"><input type="checkbox" id="build-every"><span>Every night</span></label><button type="submit">Build it tonight</button></form>
+      <p id="build-none" class="hint" hidden>I don't see any Unity projects. I get the list from Unity Hub.</p>
+      <ul id="build-jobs" class="lines"></ul>
+      <div class="row"><label for="build-hour">Begin after</label><select id="build-hour"><option value="22">10 PM</option><option value="23">11 PM</option><option value="0">midnight</option><option value="1">1 AM</option><option value="2">2 AM</option><option value="3">3 AM</option><option value="4">4 AM</option></select></div>
+      <label class="switch"><input type="checkbox" id="build-gives-way"><span>Stop when somebody comes back to the computer</span></label>
+      <p class="hint">Leave the computer on and plugged in. I keep the newest 3 builds. If the project is open in Unity, I build from my own copy and don't touch yours.</p>
+      <ul id="build-list" class="lines"></ul>
+    </section>
+
+    <section id="desks" class="panel" hidden>
+      <h2>Set up my desk</h2>
+      <p>Put your windows where you want them and say "remember this desk as streaming setup". Later say "streaming setup", and I open what is missing and put everything back.</p>
+      <form id="desk-form" class="row"><label for="desk-name">Remember it now as</label><input id="desk-name" maxlength="40" required autocomplete="off" placeholder="streaming"><button type="submit">Remember</button></form>
+      <ul id="desk-list" class="lines"></ul>
+      <p class="hint">Of a browser I only remember the window, not the page. This works on Windows.</p>
+    </section>
     <!-- end of playing -->
     </div>
     <div id="things" class="group" data-name="Things and shopping" hidden>
