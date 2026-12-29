@@ -3,6 +3,7 @@
 A friend's Cheddar only passes the question on. The person there says yes or no, plays, sees what was measured, and says yes once more before it is sent.
 """
 
+import base64
 import json
 import logging
 import threading
@@ -29,7 +30,7 @@ class Playtests:
     def __init__(self, a, kit, grab, idle, running=monitors.running, clock=time.monotonic):
         """`grab(window)`: a picture of a window. `idle()`: seconds since the keyboard was used. `running(process)`: is it still there?"""
         self.a, self.kit, self.grab, self.idle, self.running, self.clock = a, kit, grab, idle, running, clock
-        self.shelf = tools.Shelf(a.store, "playtest")
+        self.shelf, self.pictures = tools.Shelf(a.store, "playtest"), tools.Shelf(a.store, "playtest picture")
         self.lock = threading.RLock()
         self.test = None                # the Test that is going on
         self.seen = self.left = None    # when I looked last, and when the game went away
@@ -142,7 +143,7 @@ class Playtests:
         report = test.report(how)
         friend = {"id": test.friend["id"], "name": test.friend["name"]} if test.friend else None
         try:
-            number = self.shelf.add({"mine": True, "who": "", "friend": friend, "sent": "", "report": report, "summary": ""})
+            number = self.keep(report, friend=friend)
         except GhostModeError:
             return "Ghost mode is on, so I didn't keep the play test."
         if friend:
@@ -205,7 +206,7 @@ class Playtests:
         if not row or not row["mine"]:
             raise CheddarError("That report isn't there any more.")
         friend = self._still(friend_id)
-        data = zlib.compress(json.dumps(row["report"], ensure_ascii=False).encode(), 6)
+        data = zlib.compress(json.dumps(self._whole(row), ensure_ascii=False).encode(), 6)
         try:
             status, answer, wire = self.a.friends.link.open(friend["id"], {"do": "playtest", "way": "report", "size": len(data)})
         except TooOld:
@@ -312,8 +313,8 @@ class Playtests:
             if not still:
                 raise CheddarError("not shared any more")
             for old in [r for r in self.shelf.rows() if not r["mine"]][FROM_FRIENDS - 1:]:
-                self.shelf.remove(old["id"])
-            self.shelf.add({"mine": False, "who": friend["name"], "friend": None, "sent": "", "report": report, "summary": ""})
+                self.remove(old["id"])
+            self.keep(report, who=friend["name"])
         except (CheddarError, GhostModeError, zlib.error, ValueError, RecursionError):
             wire.tell(saved=False)
             return
@@ -322,6 +323,27 @@ class Playtests:
         self.kit.announce(f"The play test from {friend['name']} is here. {playtest.in_words(report, friend['name'])}", quiet=self.kit.quiet() or self.kit.playing())
 
     # -- what is kept --------------------------------------------------------------------------------------------------------------------
+
+    def keep(self, report, who="", friend=None):
+        """Its pictures become rows of their own, so that not all of them have to be read to list the reports. Returns the id. `who`: the friend who played,
+        "" if it was played here. `friend`: who asked for it."""
+        stills = [{"t": s["t"], "id": self.pictures.add({}, base64.b64decode(s["jpeg"]))} for s in report["stills"]]
+        return self.shelf.add({"mine": not who, "who": who, "friend": friend, "sent": "", "report": {**report, "stills": stills}, "summary": ""})
+
+    def files(self, row):
+        """[(second, file name for store.snapshot_path)] of its pictures."""
+        names = {p["id"]: p["picture"] for p in self.pictures.rows()}
+        return [(s["t"], names[s["id"]]) for s in row["report"]["stills"] if s["id"] in names]
+
+    def _whole(self, row):
+        """The report as it goes over, with its pictures in it."""
+        found = [(t, self.a.store.snapshot_path(name)) for t, name in self.files(row)]
+        return {**row["report"], "stills": [{"t": t, "jpeg": base64.b64encode(path.read_bytes()).decode()} for t, path in found if path]}
+
+    def remove(self, number):
+        for still in self.get(number)["report"]["stills"]:
+            self.pictures.remove(still["id"])
+        self.shelf.remove(number)
 
     def get(self, number):
         row = self.shelf.get(number)

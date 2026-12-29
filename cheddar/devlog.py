@@ -67,11 +67,11 @@ class Devlogs:
         """Names of what is worked on, the last one first."""
         found = [name for name, _, _ in self.a.hands.computer.unity_projects()] if self.a.hands else []
         now = self.a.desk.current() if self.a.desk else ""
-        return list(dict.fromkeys([now] * bool(now) + found + self.bugs.projects()))
+        return list(dict.fromkeys(name for name in [now, *found, *self.bugs.projects()] if name))
 
     def project(self, words=""):
         """The project that is meant, or the one that was used last."""
-        names = [n for n in self.projects() if n]
+        names = self.projects()
         if words:
             found = pc.closest(words, names, least=0.7)[0]
             if not found:

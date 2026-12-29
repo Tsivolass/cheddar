@@ -53,7 +53,11 @@ class Recording:
 
     def step(self):
         now = self.recorder.clock()
-        sight = None if self.a.store.ghost else self.look()
+        try:
+            sight = None if self.a.store.ghost else self.look()
+        except Exception:
+            self.recorder.step(None, now)       # who can't see what is in front mustn't record it
+            raise
         if self.a.store.ghost:
             self.before, self.log, self.log_file = (None, 0.0), None, None
         elif sight:
@@ -80,11 +84,9 @@ class Recording:
     def unity_log(self):
         """The errors of the game that is meant. If I didn't follow them, the end of its log has to do."""
         sight = self.before[0]
-        if self.log or not sight:
-            return self.log
-        file = unity.log_file() if sight.editor else unitylog.player_log(sight.path) if sight.built else None
-        if not file:
-            return None
+        file = sight and (unity.log_file() if sight.editor else unitylog.player_log(sight.path) if sight.built else None)
+        if not file or file == self.log_file:
+            return self.log if file else None
         found = unitylog.Log(file, back=200_000)
         found.read()
         return found
@@ -197,12 +199,12 @@ def _here(self):
 # -- clips ----------------------------------------------------------------------------------------------------------------------
 
 
-_GAMES = r"(?:my |the |this )?(?:games?|gameplay|gaming|unity|play)"
+_GAMES = r"(?:my |the |this )?(?:games?|gameplay|gaming|unity)"
 _LENGTH = rf"(?:half minute|half a minute|minute|{when.N} (?:seconds?|minutes?|mins?|secs?))"
 
 
 @early(rf"(?:remember|keep|record) the last {_LENGTH} (?:of|when i play|while i play)(?: {_GAMES})?(?: from now on)?", rf"(?:start |begin )(?:recording|remembering|to record) {_GAMES}", rf"always record {_GAMES}",
-       r"(?:turn|switch) on (?:game )?(?:clips|recording)", r"(?:turn|switch) (?:game )?(?:clips|recording) on")
+       r"(?:turn|switch) on (?:(?:game )?clips|game recording)", r"(?:turn|switch) (?:(?:game )?clips|game recording) on")
 def _on(self, voice):
     recording = _here(self)
     self._need_owner(voice, "record games")
@@ -211,14 +213,14 @@ def _on(self, voice):
 
 
 @early(rf"(?:stop|quit) (?:recording|remembering) {_GAMES}", rf"(?:don't|never) (?:record|remember) {_GAMES}(?: any ?more)?",
-       r"(?:turn|switch) off (?:game )?(?:clips|recording)", r"(?:turn|switch) (?:game )?(?:clips|recording) off")
+       r"(?:turn|switch) off (?:(?:game )?clips|game recording)", r"(?:turn|switch) (?:(?:game )?clips|game recording) off")
 def _off(self, voice):
     self._may_change(voice)
     _here(self).switch(False)
     return "Okay, I don't record your games any more."
 
 
-@early(r"clip (?:that|this|it)", r"(?:save|make|take) (?:that|this|a|the) clip(?: of (?:that|this|it))?",
+@early(r"clip (?:that|this|it)", r"(?:save|make) (?:that|this|a|the) clip(?: of (?:that|this|it))?",
        rf"(?:clip|save|keep) (?:me )?(?:the |my )?last (?P<span>{_LENGTH})(?: of (?:that|this|it|{_GAMES}))?", claude=True)
 def _clip(self, voice, span=None):
     recording = _here(self)
@@ -291,7 +293,7 @@ def _send_clip(self, voice, to):
 # -- bugs -----------------------------------------------------------------------------------------------------------------------------
 
 
-@early(r"(?:log|report|file|note|write down|save|add|remember) (?:that|this|a|the|a new) bug(?:[:;,.]| that| where| when|)(?: (?P<words>.+))?", r"(?:new|another) bug(?:[:;,.]|)(?: (?P<words>.+))?",
+@early(r"(?:log|report|file) (?:that|this|a|the|a new) bug(?:[:;,.]| that| where|)(?: (?P<words>.+))?", r"(?:(?:note|write down|save|add|remember) (?:that|this|a|the|a new)|new|another) bug(?:[:;,.] (?P<words>.+))?",
        r"(?P<maybe>that is|this is|there is|here is|found|i found) (?:a|another) bug(?: here| again)?(?:[:;,.] (?P<words>.+))?", claude=True)
 def _bug(self, voice, words=None, maybe=None):
     recording = self.tools.recording
@@ -327,8 +329,10 @@ def _project(recording, words):
 @early(rf"how many {_BUGS} (?:are|do i have|have i got|are there)(?: (?:still )?(?:open|left|to fix))?(?: (?:in|on|for) (?P<project>.+))?", claude=True)
 def _how_many(self, voice, project=None):
     recording = _here(self)
+    if project and not recording.bugs.known_project(project):
+        return None         # "how many bugs are in the garden"
     self._known_voice(voice, "talk about the bugs")
-    project = _project(recording, project and as_said(self, project))
+    project = _project(recording, project)
     n = len(recording.bugs.rows(project, still_open=True))
     return f"{text.capitalize(text.number(n)) if n else 'No'} {'bug is' if n == 1 else 'bugs are'} open{' in ' + project if project else ''}."
 
@@ -361,7 +365,7 @@ def _fixed(self, voice, how, which=None, n=None):
     if not recording.bugs.shelf.rows():
         return None
     self._may_change(voice)
-    found = recording.bugs.meant(n or re.sub(r"^(?:last|latest|newest)(?: .+)", "last", which or ""), still_open=fixed)
+    found = recording.bugs.meant(n or which or "", still_open=fixed)
     if not found:
         return "I don't know that bug."
     if len(found) > 1:

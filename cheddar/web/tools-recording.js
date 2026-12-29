@@ -50,7 +50,7 @@
     $("clips-sound").checked = now.sound;
     $("clips-sound").closest("label").hidden = $("clips-make").hidden = !now.on;
     setText($("clips-state"), !now.possible ? "I can only record games on Windows." : now.downloading !== null ? `Downloading, ${now.downloading} percent.`
-      : now.state + (now.bright ? " This screen is set to HDR, so the colours of a clip can look too bright." : ""));
+      : now.state + (now.deaf ? " I can't record the sound just now." : "") + (now.bright ? " This screen is set to HDR, so the colours of a clip can look too bright." : ""));
     keyed($("clips-list"), now.clips, (c) => c.id, (c) => el("li", {}, el("img", { alt: "", className: "spot", hidden: !c.picture, src: c.picture ? picturePath(c.picture) : null }),
       el("div", {}, el("strong", {}, c.game), el("span", { className: "hint" }, `${c.when}, ${count(c.seconds, "second")}, ${c.size} MB`)),
       el("div", { className: "row tight" }, button("Play", () => watchClip(c.id, c.name), { "aria-label": `Play ${c.name}` }),
@@ -117,8 +117,8 @@
     if (!changed(node, given)) return;
     const line = (l, n) => el("li", {}, el("div", {}, el("strong", {}, l.at), el("span", { className: "hint" }, l.words)),
       t.mine && !t.sent && button("Take out", async () => { await attempt(() => call("/api/playtest/line", { id: t.id, line: n, words: l.words })); tests(); }, { "aria-label": `Take out: ${l.words}` }));
-    const stills = t.stills.map((at, n) => el("button", { type: "button", className: "kept", "aria-label": `The game at ${at}`, onclick: () => viewPicture(`/playtest.jpg?id=${t.id}&n=${n}`, `At ${at}`) },
-      el("img", { alt: "", src: `/playtest.jpg?id=${t.id}&n=${n}` })));
+    const stills = t.stills.map((s) => el("button", { type: "button", className: "kept small", "aria-label": `The game at ${s.at}`, onclick: () => viewPicture(picturePath(s.picture), `At ${s.at}`) },
+      el("img", { alt: "", src: picturePath(s.picture) })));
     const open = node.querySelector("details")?.open;
     node.replaceChildren(...[el("h3", {}, t.title), el("p", { className: "hint" }, t.when + (t.sent ? `, sent to ${t.sent}` : "")), el("p", {}, t.words), t.summary && el("p", { className: "notes" }, t.summary),
       t.scenes.length > 0 && el("ul", {}, ...t.scenes.map((s) => el("li", {}, s))), stills.length > 0 && el("div", { className: "row" }, ...stills),

@@ -12,7 +12,7 @@ from . import desk, desktop, pc
 
 LEAST = 320, 200            # pixels: anything smaller is a little window of something that is starting
 AGAIN = 10                  # seconds until I ask Windows again about a screen on which nothing moved: that costs a few milliseconds
-_known = {}                 # the last answer of place_of
+_last = [(None, 0.0, None)]     # what place_of was asked last, when, and the answer
 
 
 @dataclass(frozen=True)
@@ -107,11 +107,11 @@ def place_of(box, window, fast=True):
     """The Place of a window, or None while it isn't on a screen."""
     api, monitor = desktop._windows_functions(), _monitor()(window, 2)
     asked = box, window, monitor, fast
-    if asked not in _known or time.monotonic() - _known[asked][0] > AGAIN:
+    before, at, place = _last[0]
+    if asked != before or time.monotonic() - at > AGAIN:
         place = _place(api, box, window, monitor, fast)
-        _known.clear()
-        _known[asked] = time.monotonic(), place
-    return _known[asked][1]
+        _last[0] = asked, time.monotonic(), place
+    return place
 
 
 def _place(api, box, window, monitor, fast):

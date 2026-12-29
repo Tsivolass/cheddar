@@ -23,7 +23,7 @@ log = logging.getLogger("cheddar")
 BUILD = ("https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.1-7/jellyfin-ffmpeg_7.1.1-7_portable_win64-clang-gpl.zip",
          "6a5904b518d8aa96c999742559ea93207af2a0da883fdbad6a2af49ab6098fd9", 60044232)
 ROOM = 400 << 20            # bytes that have to be free before the download
-MOST_BITS = 20_000_000      # per second: a minute is 150 MB of memory at most
+MOST_BITS = 20_000_000      # per second: a minute is 170 MB of memory at most
 WIDEST = 4096               # pixels that the H.264 part of a graphics card takes
 SMALL = 1280                # width of what the processor has to encode
 

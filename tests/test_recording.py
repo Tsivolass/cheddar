@@ -540,8 +540,15 @@ def test_private_programs_are_never_recorded(room):
     assert room.r.look() is GAME
 
 
+def test_what_cannot_be_seen_is_not_recorded(filled):
+    filled.r.seen = lambda: 1 / 0
+    with pytest.raises(ZeroDivisionError):
+        filled.r.step()
+    assert not filled.r.recorder.running
+
+
 LOOKALIKES = ["clip the hedge", "save the last slice of pizza", "where are my hair clips", "what is a bug", "is there a bug in the kitchen", "there is a bug in my room", "that is a bugatti", "the bug is on the wall",
-              "start a test", "stop the test", "play the last song", "delete the last note", "ask maria to try the soup", "write a letter about this week", "log that i drank water", "send the last picture to fame",
+              "start a test", "stop the test", "add a bug spray to my list", "new bug spray", "turn on recording", "start recording",  "play the last song", "delete the last note", "ask maria to try the soup", "write a letter about this week", "log that i drank water", "send the last picture to fame",
               "how many bugs are in the garden", "record a song", "the door is fixed", "open the door", "remember the last time we met"]
 
 
@@ -552,6 +559,8 @@ def test_lookalikes_are_for_somebody_else(room, monkeypatch):
     for sentence in LOOKALIKES:
         route = room.a.route_of(sentence)
         assert route not in mine - {"_how_many", "_bug", "_ask_test"}, (sentence, route)
+        room(sentence)
+    assert not room.a.pending or room.a.pending[0] != "ask"
     for sentence in ("there is a bug", "that's a bug", "ask Maria to try the soup"):       # nothing of Unity is open
         room(sentence)
         assert not room.r.bugs.rows()
@@ -776,7 +785,11 @@ def test_a_friend_plays_and_nothing_goes_over_without_two_yeses(two):
     assert re.fullmatch(r"Send the report to Tsiv\? It has the times and \d pictures? of the game\.", fame.said[-1])
     assert said(fame, "yes") == "Okay."
     got = soon(me.r.tests.shelf.rows)[0]
-    assert got["who"] == "Fame" and not got["mine"] and got["report"]["seconds"] in (59, 60) and got["report"]["stills"]
+    assert got["who"] == "Fame" and not got["mine"] and got["report"]["seconds"] in (59, 60)
+    stills = me.r.tests.files(got)
+    assert stills and all(me.store.snapshot_path(name).is_file() for _, name in stills)
+    me.r.tests.remove(got["id"])
+    assert not me.r.tests.pictures.rows()
     soon(lambda: fame.r.tests.shelf.rows()[0]["sent"] == "Tsiv")
     assert any(s.startswith("The play test from Fame is here. Fame played Cheese Game") for s in soon(lambda: [s for s in me.said if "is here" in s]))
 
@@ -879,7 +892,7 @@ def test_a_summary_by_claude(room, brain):  # noqa: F811
     t = playtest.Test("Cheese Game")
     t.played = 60
     t.note("said", "Where is the key?")
-    number = room.r.tests.shelf.add({"mine": True, "who": "", "friend": None, "sent": "", "report": t.report("closed"), "summary": ""})
+    number = room.r.tests.keep(t.report("closed"))
     assert room.r.tests.sum_up(number).count("\n") == 4
     room.a.store.ghost = True
     with pytest.raises(CheddarError):
@@ -901,7 +914,7 @@ def test_the_page(web, monkeypatch):  # noqa: F811
     assert ok(web("GET", "/api/playtests"))["running"] == {"game": "", "waiting": True, "words": True} and not web.a.pending
     ok(web.post("/api/playtest/stop", {}))
     report = {"game": "G", "seconds": 5, "exact": True, "scenes": [], "stills": [], "lines": [{"t": 1, "kind": "said", "words": "hm"}, {"t": 5, "kind": "end", "words": "Closed the game."}]}
-    number = r.tests.shelf.add({"mine": True, "who": "", "friend": None, "sent": "", "report": report, "summary": ""})
+    number = r.tests.keep(report)
     assert web.post("/api/playtest/line", {"id": number, "line": 0, "words": "another"})[0] == 409
     ok(web.post("/api/playtest/line", {"id": number, "line": 0, "words": 'Said: "hm"'}))
     assert "hm" not in ok(web("GET", f"/api/playtest/text?id={number}"))["text"]
@@ -911,7 +924,7 @@ def test_the_page(web, monkeypatch):  # noqa: F811
             status, answer = web.post(path, data)
             assert 400 <= status < 500, (path, data, status, answer)
     status, script = web("GET", "/CheddarPlaytest.cs")
-    assert status == 200 and web("GET", "/clip.mp4?id=../x")[0] == 200 and web("GET", "/playtest.jpg?id=1&n=-5")[0] == 200
+    assert status == 200 and web("GET", "/clip.mp4?id=../x")[0] == 200
 
 
 def test_forget_everything(filled):

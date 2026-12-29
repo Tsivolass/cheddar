@@ -1,6 +1,5 @@
 """The page's side of recording.py: clips, bugs, play tests and the devlog."""
 
-import base64
 from datetime import datetime
 from importlib import resources
 from pathlib import Path
@@ -50,7 +49,8 @@ def clips(app, query):
     r = _recording(app)
     now = r.recorder.take.sight if r.recorder.recording else None
     state = f"Recording {now.name}." if now else r.missing if r.recorder.on else ""
-    return {"possible": r.tool.possible, "on": r.recorder.on, "sound": app.store.get_state("recording sound", True), "downloading": r.tool.progress,
+    deaf = now and r.recorder.ears and r.recorder.ears.trouble
+    return {"possible": r.tool.possible, "deaf": bool(deaf), "on": r.recorder.on, "sound": app.store.get_state("recording sound", True), "downloading": r.tool.progress,
             "state": state or ("Waiting for a game or Unity." if r.recorder.on else ""), "bright": bool(now and now.place.bright), "friends": _friends(app),
             "clips": [{"id": c["id"], "name": Path(c["file"]).name, "game": c["game"], "when": _day(c["at"]), "seconds": c["seconds"], "size": max(1, round(c["size"] / 1e6)), "picture": c["picture"]}
                       for c in r.clips.rows()[:100]]}
@@ -153,7 +153,7 @@ def playtests(app, query):
                 {"id": r["id"], "title": f"{r['report']['game'] or 'A game'}{', played by ' + r['who'] if r['who'] else ''}", "when": _day(r["at"]), "words": playtest.in_words(r["report"], r["who"]),
                  "mine": r["mine"], "sent": r["sent"], "friend": r["friend"], "summary": r["summary"], "exact": r["report"]["exact"],
                  "scenes": [f"{s['name']}: {playtest.length(s['seconds'])}{', died ' + str(s['deaths']) + ' times' if s['deaths'] > 1 else ', died once' if s['deaths'] else ''}" for s in r["report"]["scenes"]],
-                 "stills": [playtest.clock(s["t"]) for s in r["report"]["stills"]],
+                 "stills": [{"at": playtest.clock(second), "picture": name} for second, name in t.files(r)],
                  "lines": [{"at": playtest.clock(e["t"]), "kind": e["kind"], "words": playtest.spoken(e)} for e in r["report"]["lines"]]} for r in t.shelf.rows()[:50]]}
 
 
@@ -211,21 +211,13 @@ def playtest_summary(app, data):
 
 @write("/api/playtest/remove")
 def playtest_remove(app, data):
-    _recording(app).tests.shelf.remove(_number(data, "id"))
+    _recording(app).tests.remove(_number(data, "id"))
 
 
 @read("/api/playtest/text")
 def playtest_text(app, query):
     row = _recording(app).tests.get(int(query["id"]) if query.get("id", "").isdecimal() else 0)
     return {"text": playtest.as_text(row["report"], row["who"], row["summary"])}
-
-
-def _still(app, query):
-    try:
-        row = _recording(app).tests.get(int(query.get("id", "")))
-        return base64.b64decode(row["report"]["stills"][max(0, int(query.get("n", "")))]["jpeg"]), "image/jpeg"
-    except (CheddarError, Refused, ValueError, IndexError):
-        return b"", "image/jpeg"
 
 
 # -- the devlog ------------------------------------------------------------------------------------------------------------------------
@@ -263,4 +255,4 @@ def _script(app, query):
     return resources.files("cheddar").joinpath("web", "CheddarPlaytest.cs").read_bytes(), "text/plain; charset=utf-8"
 
 
-tools.FILES.update({"/clip.mp4": _video, "/playtest.jpg": _still, "/CheddarPlaytest.cs": _script})
+tools.FILES.update({"/clip.mp4": _video, "/CheddarPlaytest.cs": _script})

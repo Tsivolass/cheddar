@@ -109,12 +109,12 @@
     <!-- recording -->
     <section id="clips" class="panel" hidden>
       <h2>Clips</h2>
-      <p>While a game or Unity is in front, I keep the last minute of that window and the sound of this computer in memory. Say "clip that" to keep it as a video. If you don't, it's gone.</p>
+      <p>While a game or Unity is in front, I keep the last minute of it and the sound of this computer in memory. Say "clip that" to keep it as a video. If you don't, it's gone.</p>
       <label class="switch"><input type="checkbox" id="clips-on"><span>Keep the last minute of my games in mind</span></label>
       <label class="switch"><input type="checkbox" id="clips-sound"><span>With the sound of this computer</span></label>
       <p id="clips-state" role="status"></p>
       <div class="row"><button type="button" id="clips-make" hidden>Clip the last 30 seconds</button></div>
-      <p class="hint">Only the game's window is recorded, never private windows, and never your microphone. The sound can have your music and the voices of a call in it, so listen to a clip before you send it. The first time, I download ffmpeg, a free program that records (60 MB). The videos are in your Videos folder, under Cheddar.</p>
+      <p class="hint">I record the part of the screen where the game is, with what lies on top of it, such as a notification. Never private windows, and never your microphone. The sound can have your music and the voices of a call in it, so listen to a clip before you send it. The first time, I download ffmpeg, a free program that records (60 MB). The videos are in your Videos folder, under Cheddar.</p>
       <ul id="clips-list" class="lines"></ul>
     </section>
 
@@ -134,7 +134,8 @@
       <div class="row"><button type="button" id="playtest-go">Start a play test</button><button type="button" id="playtest-ask" hidden>Ask a friend</button></div>
       <p id="playtest-now" role="status"></p>
       <label class="switch"><input type="checkbox" id="playtest-words"><span>Also write down what's said while playing</span></label>
-      <p class="hint">Put this small script into your Unity project, and I know scenes, deaths and where a player stood still: <a href="/CheddarPlaytest.cs" download="CheddarPlaytest.cs">Download it</a> or <button type="button" id="playtest-script">Copy it</button>. Without it I only see how long somebody played, when nothing moved, and errors.</p>
+      <p class="hint">Put this small script into your Unity project, and I know the scenes, deaths and where a player stood still. Without it I only see how long somebody played, when nothing moved, and errors.</p>
+      <div class="row"><a href="/CheddarPlaytest.cs" download="CheddarPlaytest.cs">Download the script</a><button type="button" id="playtest-script">Copy the script</button></div>
       <p class="hint">A report has the times, a few small pictures of the game's window and, if the player agreed, what was said. Nothing is sent before the player has seen it and says yes.</p>
       <div id="playtest-list"></div>
     </section>

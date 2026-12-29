@@ -13,9 +13,9 @@ Cheddar can keep the last minute of your game in mind. When something good happe
 - "delete the last clip"
 - "stop recording my games": switches it off
 
-The first time, Cheddar downloads ffmpeg, a free program that records (60 MB). It only runs while a game, Unity or a program made with Unity is in front, and it records that window and nothing else. If you go to another window, it stops at once. The last minute then stays for two more minutes, so you can still ask for it.
+The first time, Cheddar downloads ffmpeg, a free program that records (60 MB). It only runs while a game, Unity or a program made with Unity is in front, and it records the part of the screen where that is. What lies on top of it, such as a notification or an overlay, is in the picture too. If you go to another window, it stops at once. The last minute then stays for two more minutes, so you can still ask for it.
 
-The minute is held in memory and never written to the disk. That takes up to 150 MB. Your graphics card does the work in a part that games don't use, so you shouldn't notice it. Without such a part, your processor does it, with a smaller picture.
+The minute is held in memory and never written to the disk. That takes up to 170 MB. Your graphics card does the work in a part that games don't use, so you shouldn't notice it. Without such a part, your processor does it, with a smaller picture.
 
 The sound is what comes out of your speakers. **That can be your music, or the voices of friends on Discord**, so listen to a clip before you send it. Your microphone is never recorded. You can switch the sound off on the page.
 
