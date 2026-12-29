@@ -1,6 +1,7 @@
 """Copy history, finding files by what is in them, and finding game assets."""
 
 import contextlib
+import importlib.util
 import os
 import re
 import struct
@@ -15,7 +16,7 @@ import pytest
 from test_api import ok
 from test_records import web  # noqa: F401
 
-from cheddar import CheddarError, clipboard, gather, meaning, models, pc, searching
+from cheddar import CheddarError, clipboard, contents, gather, meaning, models, pc, searching
 from cheddar.commands import Assistant, Voice, normalise
 from cheddar.copied import Copied, kind_of, secret
 from cheddar.files import Files
@@ -698,3 +699,29 @@ def test_windows_hidden_and_cloud_files_are_not_read(home):
         assert ctypes.windll.kernel32.SetFileAttributesW(str(home / "Documents" / name), flag)
     found = [Path(path).name for path, *_ in gather.walk(home / "Documents")]
     assert "rental_agreement.txt" in found and not {"hidden.txt", "system.txt", "online only.txt"} & set(found)
+
+
+def test_words_out_of_every_kind_of_document(tmp_path):
+    from cheddar.pdf import Pdf
+    page = Pdf("x")
+    page.page()
+    page.text(40, 40, "Booking ΔΕΗ reference")
+    (tmp_path / "a.pdf").write_bytes(page.bytes())
+
+    def packed(name, **parts):
+        with zipfile.ZipFile(tmp_path / name, "w") as z:
+            for part, xml in parts.items():
+                z.writestr(part.replace("__", "/") + ".xml", xml)
+    packed("a.docx", word__document="<d><body><p><r><t>Booking ΔΕΗ reference</t></r></p></body></d>")
+    packed("a.pptx", ppt__slides__slide1="<s><p><r><t>Booking ΔΕΗ reference</t></r></p></s>")
+    packed("a.xlsx", xl__sharedStrings="<sst><si><t>Booking ΔΕΗ reference</t></si></sst>")
+    packed("a.odt", content="<office:document-content xmlns:office='o'><office:body><p>Booking ΔΕΗ reference</p></office:body></office:document-content>")
+    (tmp_path / "a.rtf").write_bytes(rb"{\rtf1\ansi\ansicpg1253 Booking \'c4\'c5\'c7 reference\par}")
+    (tmp_path / "a.txt").write_bytes("Booking ΔΕΗ reference".encode("cp1253"))
+    (tmp_path / "a.html").write_text("<style>no</style><p>Booking ΔΕΗ reference</p>", encoding="utf-8")
+    for file in sorted(tmp_path.glob("a.*")):
+        if file.suffix == ".pdf" and not importlib.util.find_spec("pypdf"):
+            continue
+        found = contents.words(file)
+        assert "Booking" in found and "reference" in found and ("ΔΕΗ" in found or file.suffix == ".txt"), (file.name, found)
+        assert "no" not in found.split()
