@@ -101,6 +101,7 @@ MODELS["meaning"] = ("onnx-community/embeddinggemma-2-ONNX", "daa72c51243991dfca
 MODELS["picture-words"] = ("onnx-community/siglip2-base-patch32-256-ONNX", "7efccb86b5b6601bfe9e14326e1c11b40b68d44c", {
     "onnx/text_model_int8.onnx": ("picture-words.onnx", "a65f51ba64196b88b58566de1ac8dcc09437701c02094606da70fad27723fbb7"),
     "tokenizer.json": ("picture-words.json", "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322")})
+WHEN_ON = ("meaning", "picture-words")       # large, and fetched only once file search is switched on
 HANDS = ("palms", "hands")
 AT_FIRST_USE = ("palms", "hands", "reader", "letters", "body")
 VISION = ("detector", "embedder", "faces")

@@ -62,10 +62,15 @@ def _random(word):
     return -sum(n / len(word) * math.log2(n / len(word)) for n in counts.values()) > 2.5
 
 
+def gives_away(words):
+    """Is a key or a password written out in it?"""
+    return bool(_KEYS.search(words) or _NAMED.search(words))
+
+
 def secret(words):
     """Is this a password, a key, the number of a card or something else that must not lie around?"""
     words = words.strip()
-    if _KEYS.search(words) or _NAMED.search(words) or _CODE.fullmatch(words) or _card(words):
+    if gives_away(words) or _CODE.fullmatch(words) or _card(words):
         return True
     if len(words.split()) == 1 and _random(words):
         return True

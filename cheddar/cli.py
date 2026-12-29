@@ -508,7 +508,7 @@ class Chatty:
 def download(args):
     from . import models
     from .detect import Detector, best_size
-    unused = set(Detector.FILES.values()) - {Detector.FILES["small" if args.small else best_size()]}
+    unused = set(Detector.FILES.values()) - {Detector.FILES["small" if args.small else best_size()]} | set(models.WHEN_ON)
     load_models([n for n in models.MODELS if n not in unused])
     print(f"Everything is in {models.folder()}.")
 

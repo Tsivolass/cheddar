@@ -18,7 +18,7 @@ The first time, Cheddar asks whether it may read your files. You can also say:
 > switch on file search
 > switch off file search
 
-It downloads about 510 MB once. Then it reads Documents, Desktop, Downloads and Pictures, with what OneDrive has of them, while you aren't busy. It stops while you play,
+It downloads about 540 MB once. Then it reads Documents, Desktop, Downloads and Pictures, with what OneDrive has of them, while you aren't busy. It stops while you play,
 and in ghost mode. You pick other folders on the Tools page. The first time through takes a while: hours, if you have thousands of photos.
 
 * It reads PDF, Word, Excel, PowerPoint, OpenOffice, web pages and text, the writing in photos and in scanned pages, and what photos show.

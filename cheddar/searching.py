@@ -96,13 +96,13 @@ def _before_that(self, voice):
     return _use(self, voice, "say", _earlier)
 
 
-@early(rf"(?P<verb>paste|copy|get)(?: me)? {IT}", claude=True)
+@early(rf"(?P<verb>paste|copy|get)(?: me)? {IT}")
 def _again(self, voice, verb, kind=None, when=None, when2=None, about=None, about2=None):
     return _use(self, voice, "copy" if verb == "get" else verb, lambda c: _which(c, kind, when or when2, about or about2))
 
 
 @early(rf"what (?:is|was) {IT}", rf"(?:find|read me|tell me) {IT}", rf"what (?:did i|have i) (?:just |last )?(?:copy|copied){_copied_how('')}",
-       rf"(?:what|which) {KIND} (?:did i|have i) (?:copy|copied){_copied_how('')}", claude=True)
+       rf"(?:what|which) {KIND} (?:did i|have i) (?:copy|copied){_copied_how('')}")
 def _what_copied(self, voice, kind=None, when=None, when2=None, about=None, about2=None):
     return _use(self, voice, "say", lambda c: _which(c, kind, when or when2, about or about2))
 
@@ -230,7 +230,7 @@ def _look(self, voice, kind, about, types=(), time_=None):
 
 
 @early(rf"(?:{_SHOW}) {_THE}?(?:(?P<pre>(?!nail )[\w' -]+?) )??{_DOC} {_ABOUT} (?P<about>.+?){_TIME}?", rf"(?:{_FIND}|show me) {_THE}(?P<pre>(?!nail\b)[\w' -]+?) {_DOC}{_TIME}?",
-       rf"(?:{_FIND}|show me) {_DOC} {_ABOUT} (?P<about>.+?){_TIME}?", claude=True)
+       rf"(?:{_FIND}|show me) {_DOC} {_ABOUT} (?P<about>.+?){_TIME}?")
 def _document(self, voice, noun, about=None, pre=None, time=None):
     words = " ".join(w for w in (pre, about) if w)
     if re.fullmatch(r"(?:last|latest|newest|recent|downloaded|same|whole|new|old)", words):
@@ -242,7 +242,7 @@ def _document(self, voice, noun, about=None, pre=None, time=None):
 @early(rf"(?:{_FIND} {_THE}|show me (?:(?:the|my|our|that|those|all(?: the| my)) ))(?:(?P<pre>[\w' -]+?) )?{_PHOTO} (?:of|with|showing|where) (?!the day$)(?P<about>.+?){_TIME}?",
        rf"{_PHOTO} (?:of|with|showing) (?P<about>.+?){_TIME}",
        rf"(?:find|search for|look for) {_PHOTO} (?:of|with|showing) (?P<about>.+?){_TIME}?", rf"(?:{_FIND}|show me) {_THE}?(?:(?P<pre>[\w' -]+?) )??{_PHOTO}{_TIME}",
-       rf"(?:{_FIND}) {_THE}(?P<pre>(?!camera )[\w' -]+?) {_PHOTO}{_TIME}?", claude=True)
+       rf"(?:{_FIND}) {_THE}(?P<pre>(?!camera )[\w' -]+?) {_PHOTO}{_TIME}?")
 def _photo(self, voice, pre=None, about=None, time=None):
     return _look(self, voice, "photo", " ".join(w for w in (pre, about) if w), time_=time)
 
@@ -259,7 +259,7 @@ _WHATS = {"texture": ("texture", "sprite"), "sprite": ("sprite",), "prefab": ("p
 @early(rf"(?:{_SHOW}) {_THE}?(?:(?P<pre>[\w' -]+?) )??{_SURE_ASSET}(?: (?:of|for|with|like) (?P<about>.+?))??{_IN}?",
        rf"(?:{_SHOW}) {_THE}?(?:(?P<pre>[\w' -]+?) )??{_ASSET}(?: (?:of|for|with|like) (?P<about>.+?))??{_IN}",
        rf"(?:which|what) (?:(?:of (?:my|the) )?(?:unity )?projects?|game) (?:has|have|contains|uses|is using) {_THE}?(?:(?P<pre>[\w' -]+?) )??{_ASSET}(?: (?:of|for|with|like) (?P<about>.+?))?",
-       rf"(?:which|what) (?:(?:of (?:my|the) )?(?:unity )?project|game) is {_THE}(?:(?P<pre>[\w' -]+?) )?{_ASSET}(?: (?:of|for|with|like) (?P<about>.+?))? in", claude=True)
+       rf"(?:which|what) (?:(?:of (?:my|the) )?(?:unity )?project|game) is {_THE}(?:(?P<pre>[\w' -]+?) )?{_ASSET}(?: (?:of|for|with|like) (?P<about>.+?))? in")
 def _asset(self, voice, noun, pre=None, about=None):
     return _look(self, voice, "asset", " ".join(w for w in (pre, about) if w), _WHATS[noun])
 

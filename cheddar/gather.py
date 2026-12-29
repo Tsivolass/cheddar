@@ -12,6 +12,8 @@ LARGE = {"doc": 50 << 20, "photo": 40 << 20, "asset": 200 << 20}
 # Folders of programs, of things that are made again by themselves, and of what browsers keep.
 NOT_FOLDERS = {"node_modules", "library", "temp", "packagecache", "__pycache__", "appdata", "$recycle.bin", "program files", "program files (x86)", "programdata",
                "windows", "system volume information", "venv", "env", "site-packages", "obj", "user data", "firefox", "chrome", "keys", "ssh", "gnupg", "wallets"}
+# In a game any of those can be the name of a folder of assets, and so can "secret".
+NOT_IN_ASSETS = {"node_modules", "temp", "packagecache", "__pycache__"}
 # Names that say there are keys or passwords inside.
 SECRET = re.compile(r"(?i)^\.env|\.(?:kdbx?|pem|key|pfx|p12|ppk|asc|gpg|ovpn|wallet|keystore|jks)$|^id_(?:rsa|dsa|ecdsa|ed25519)|wallet\.dat|passw|pwd|credential|secret|recovery|seed ?phrase|κωδικ|συνθηματικ")
 # Windows: hidden, system, and the three ways of saying "this is in the cloud, and reading it would download it".
@@ -52,10 +54,10 @@ def walk(top, assets=False, stop=lambda: False):
                 if skipped(entry, info):
                     continue
                 if entry.is_dir(follow_symlinks=False):
-                    if entry.name.lower() not in NOT_FOLDERS:
+                    if entry.name.lower() not in (NOT_IN_ASSETS if assets else NOT_FOLDERS):
                         waiting.append(entry.path)
                     continue
-                if not entry.is_file(follow_symlinks=False) or SECRET.search(entry.name):
+                if not entry.is_file(follow_symlinks=False) or not assets and SECRET.search(entry.name):
                     continue
                 entry.path.encode()         # a name that isn't proper letters can't be kept or said
             except (OSError, UnicodeEncodeError):

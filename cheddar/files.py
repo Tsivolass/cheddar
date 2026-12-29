@@ -12,7 +12,7 @@ from .indexer import Indexer
 
 STATE, FOLDERS, ASSET_FOLDERS = "file search", "file folders", "asset folders"
 FRESH = 180         # seconds for which "open it" means what was just found
-DOWNLOAD = "about 510 MB"      # words for pictures and texts; the rest the cameras have already
+DOWNLOAD = "about 540 MB"      # what the cameras already have not counted
 
 
 class Files:

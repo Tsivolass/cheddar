@@ -28,11 +28,11 @@ PIECE, PIECES = 1500, 8     # letters of one piece of a document, and pieces of 
 def pieces_of(words):
     """A document in parts of about a page, cut where a line ends."""
     out, part = [], ""
-    for line in words.split("\n"):
+    for line in (long[i:i + PIECE] for long in words.split("\n") for i in range(0, len(long), PIECE)):
         if part and len(part) + len(line) > PIECE:
             out.append(part)
             part = ""
-        part += line[:PIECE] + " "
+        part += line + " "
         if len(out) == PIECES:
             break
     return [p.strip() for p in [*out, part] if p.strip()][:PIECES]
@@ -66,11 +66,12 @@ class Reading:
         """(words, picture or None). ValueError if the file can't be read, or takes too long."""
         if self.process is None or self.process.poll() is not None:
             self._start()
+        process, answers = self.process, self.answers       # `stop` may be called meanwhile
         try:
-            self.process.stdin.write(json.dumps({"path": path, "picture": picture}).encode() + b"\n")
-            self.process.stdin.flush()
-            found = self.answers.get(timeout=self.patience)
-        except (OSError, queue.Empty):
+            process.stdin.write(json.dumps({"path": path, "picture": picture}).encode() + b"\n")
+            process.stdin.flush()
+            found = answers.get(timeout=self.patience)
+        except (AttributeError, OSError, ValueError, queue.Empty):
             found = None
         if found is None or "error" in found[0]:
             if found is None:
@@ -91,7 +92,7 @@ class Reading:
 
 def _clean(words):
     """Lines that give away a password or a key are not kept."""
-    return "\n".join(line for line in words.split("\n") if not (copied._KEYS.search(line) or copied._NAMED.search(line)))
+    return "\n".join(line for line in words.split("\n") if not copied.gives_away(line))
 
 
 class Indexer:
@@ -130,29 +131,30 @@ class Indexer:
         return changed
 
     def one(self, path, size, mtime, kind, what, project):
-        """Read one file and keep what matters. A file that can't be read is remembered as such, and tried again when it changes."""
+        """Read one file and keep what matters. One that can't be opened is kept by its name, and tried again when it changes."""
         title = Path(path).stem
-        words, pieces, taken = "", [], mtime
-        try:
-            picture = None
-            if kind != "asset" or what in ("texture", "sprite"):
+        words, picture, pieces, taken = "", None, [], mtime
+        if kind != "asset" or what in ("texture", "sprite"):
+            try:
                 words, picture = self.read(path, kind == "photo")
-                words = _clean(words)
-            if picture is not None:
-                pieces.append(("look", "", self.models.pictures([picture])[0]))
-            if kind == "doc":
-                name = re.sub(r"[_-]+", " ", title)
-                for part in pieces_of(words) or [name]:
-                    pieces.append(("text", "", self.models.text([meaning.document(name, part)])[0]))
-            elif kind == "photo":
-                taken = contents.taken(path, mtime)
-                if len(words) > 30:         # there is writing in it, enough to be asked about
-                    pieces.append(("text", "", self.models.text([meaning.document(title, words[:PIECE])])[0]))
-            else:
-                named = f"{split_name(title)}, {what} in {split_name(project or os.path.basename(os.path.dirname(path)))}"
-                pieces.append(("text", "", self.models.text([meaning.document(split_name(title), named)])[0]))
-        except (ValueError, OSError, cv2.error):
-            pieces = []
+            except (ValueError, OSError, cv2.error):
+                pass
+            words = _clean(words)
+        if self.stopping.is_set() or not self.on():
+            return              # nothing is kept in ghost mode, and a file that was cut off is read again later
+        if picture is not None:
+            pieces.append(("look", "", self.models.pictures([picture])[0]))
+        if kind == "doc":
+            name = re.sub(r"[_-]+", " ", title)
+            for part in pieces_of(words) or [name]:
+                pieces.append(("text", "", self.models.text([meaning.document(name, part)])[0]))
+        elif kind == "photo":
+            taken = contents.taken(path, mtime)
+            if len(words) > 30:         # there is writing in it, enough to be asked about
+                pieces.append(("text", "", self.models.text([meaning.document(title, words[:PIECE])])[0]))
+        else:
+            named = f"{split_name(title)}, {what} in {split_name(project or os.path.basename(os.path.dirname(path)))}"
+            pieces.append(("text", "", self.models.text([meaning.document(split_name(title), named)])[0]))
         self.index.put(path, size, mtime, kind, what, project, taken, words, pieces)
 
     def pass_(self):
@@ -169,7 +171,7 @@ class Indexer:
             self.done += 1
             if self.using():
                 self.stopping.wait(EASY)
-        return True
+        return not self.halted()
 
     def fetch(self):
         self.state = "downloading"
