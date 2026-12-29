@@ -49,12 +49,16 @@ class Files:
         self.index.delete()
 
     def start(self):
-        if self.on and not (self.indexer.thread and self.indexer.thread.is_alive()):
+        if self.on:
             self.indexer.start()
 
     def stop(self):
         self.indexer.stop()
         self.index.close()
+
+    @property
+    def thread(self):
+        return self.indexer.thread
 
     # -- where to look ------------------------------------------------------------------------------------------------
 

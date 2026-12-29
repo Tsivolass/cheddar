@@ -202,7 +202,9 @@ class Indexer:
                 self.trouble, self.state, self.next = "Something went wrong while I read your files.", "waiting", time.monotonic() + AGAIN
 
     def start(self):
-        self.stopping.clear()
+        self.stopping.clear()       # one that was still downloading when it was told to stop carries on
+        if self.thread and self.thread.is_alive():
+            return
         self.thread = threading.Thread(target=self._run, name="file index", daemon=True)
         self.thread.start()
 
