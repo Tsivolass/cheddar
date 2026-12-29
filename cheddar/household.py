@@ -287,7 +287,7 @@ def _packed_all(self, voice):
 def _packed(self, voice, what, bag=None):
     """Only while a list is open. Without one these are about a drawer, a bag that things are kept in, or lunch."""
     row, t = _open_list(self), normalise(self._said)
-    if row is None or not (bag or re.match(rf"{_I} packed\b", t)) or re.match(r"(?:what|who|where|if|when)\b", what):
+    if row is None or not (bag or re.match(rf"{_I} packed\b", t)) or re.match(r"(?:what|who|where|if|when|up)\b", what):
         return None
     if what in ("it", "that", "this", "them", "these"):
         return None
