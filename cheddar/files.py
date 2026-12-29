@@ -96,8 +96,10 @@ class Files:
             self._usual[language] = self.models.text([meaning.question(w) for w in meaning.ANY[language]]).mean(0)
         return self.models.text([meaning.question(words)])[0], self._usual[language]
 
-    def search(self, words, kind="doc", types=(), since=0.0, until=float("inf"), enough=ENOUGH):
-        """kind: "doc", "photo" or "asset". `types` are endings of files, or of assets what they are."""
+    def search(self, words, kind="doc", types=(), since=0.0, until=float("inf"), enough=ENOUGH, also=""):
+        """kind: "doc", "photo" or "asset". `types` are endings of files, or of assets what they are.
+
+        `also` is the same question in Greek, if it was asked so: what is written in Greek is found more surely with it."""
         words = words.strip()[:300]
         if not self.index.count():
             found = []
@@ -107,7 +109,11 @@ class Files:
             vector, usual = self._meaning(words) if words else (None, None)
             found = self.index.assets(words, types, vector, usual, self.models.words([words])[0] if words else None)
         else:
-            found = self.index.documents(words, *self._meaning(words), types, since, until, enough=enough) if words else []
+            best = {}
+            for said in filter(None, (words, also.strip()[:300])):
+                for f in self.index.documents(said, *self._meaning(said), types, since, until, enough=enough):
+                    best[f.id] = max(f, best.get(f.id, f), key=lambda found: found.score)
+            found = sorted(best.values(), key=lambda f: -f.score)[:8] if words else []
         self.found, self.chosen, self.at, self.asked = found, 0, self.clock(), words
         return found
 

@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import CheddarError, atdesk, pc, text, tools, when
+from . import CheddarError, atdesk, greek, pc, text, tools, when
 from .commands import ROUTES, Reply
 from .copied import Copied, shown
 from .files import DOWNLOAD, Files
@@ -225,7 +225,8 @@ def _look(self, voice, kind, about, types=(), time_=None):
         return question
     since, until = stretch(time_, datetime.now()) if time_ else (0.0, float("inf"))
     about = atdesk.as_said(self, about) if about else ""
-    return _answer(self, files, files.search(about, kind, types, since, until))
+    also = self._said if greek.is_greek(self._said) else ""
+    return _answer(self, files, files.search(about, kind, types, since, until, also=also))
 
 
 @early(rf"(?:{_SHOW}) {_THE}?(?:(?P<pre>(?!nail )[\w' -]+?) )??{_DOC} {_ABOUT} (?P<about>.+?){_TIME}?", rf"(?:{_FIND}|show me) {_THE}(?P<pre>(?!nail\b)[\w' -]+?) {_DOC}{_TIME}?",

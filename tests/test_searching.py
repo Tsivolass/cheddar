@@ -244,7 +244,7 @@ def test_windows_listener_hears_a_copy(store, monkeypatch):
 
 # -- finding files ------------------------------------------------------------------------------------------------------
 
-CONCEPTS = ["rent|μίσθωση|ενοικ", "tax|φορολογ", "flight|πτήση", "moussaka|μουσακά", "insurance|ασφαλ", "car|αυτοκίνητ", "beach|παραλία", "cheese|τυρί",
+CONCEPTS = ["rent|μίσθωση|ενοικ", "tax|φορολογ", "flight|πτήση", "moussaka|μουσακά", "insurance|ασφ", "car|αυτοκίνητ", "beach|παραλία", "cheese|τυρί",
             "footstep|βήμα", "printer|εκτυπωτ", "stone|πέτρα", "moss|βρύα", "wood|ξύλο", "red", "blue"]
 
 
@@ -575,7 +575,9 @@ def test_said_in_several_ways(words):
 
 @pytest.mark.skipif(bool(models.missing(("meaning", "picture-words", "embedder"))), reason="the models aren't here")
 def test_the_real_models(store, home, reading, tmp_path):
-    write(home / "Documents/misthotirio.txt", "ΙΔΙΩΤΙΚΟ ΣΥΜΦΩΝΗΤΙΚΟ ΜΙΣΘΩΣΗΣ ΚΑΤΟΙΚΙΑΣ. Το μηνιαίο μίσθωμα ορίζεται σε 420 ευρώ.")
+    write(home / "Documents/misthotirio.txt", "ΙΔΙΩΤΙΚΟ ΣΥΜΦΩΝΗΤΙΚΟ ΜΙΣΘΩΣΗΣ ΚΑΤΟΙΚΙΑΣ. Στη Θεσσαλονίκη σήμερα, μεταξύ του εκμισθωτή και του μισθωτή συμφωνήθηκαν τα εξής. "
+          "Ο εκμισθωτής εκμισθώνει διαμέρισμα 75 τετραγωνικών στον δεύτερο όροφο, για να χρησιμοποιηθεί ως κατοικία. Η μίσθωση διαρκεί τρία έτη. "
+          "Το μηνιαίο μίσθωμα ορίζεται σε 420 ευρώ και καταβάλλεται τις πρώτες πέντε ημέρες κάθε μήνα. Ο μισθωτής κατέβαλε εγγύηση δύο μισθωμάτων.")
     write(home / "Documents/washing.txt", "Installation and user manual. Front loading washing machine, 9 kg. Remove the transport bolts before first use.")
     write(home / "Documents/moussaka.txt", "Grandma's moussaka. Aubergines, potatoes, minced beef, tomatoes, bechamel.")
     f = searcher(store, home, reader=reading)
@@ -586,3 +588,33 @@ def test_the_real_models(store, home, reading, tmp_path):
     assert f.search("my boat licence") == []
     assert names(f.search("a plain red picture", "photo"))[:1] == ["IMG_20250714_101500.jpg"]
     f.index.close()
+
+
+def test_the_page_finds_files(web, indexed):  # noqa: F811
+    web.a.tools.files = indexed
+    there = ok(web("GET", "/api/files"))
+    assert there["on"] and there["count"] == 10 and there["bytes"] > 0 and there["folders"] and there["results"] == []
+    found = ok(web.post("/api/files/find", {"words": "car insurance", "kind": "doc"}))
+    assert found["sure"] and found["results"][0]["name"] == "scan0012" and not found["results"][0]["picture"]
+    number = found["results"][0]["id"]
+    ok(web.post("/api/files/open", {"id": number}))
+    assert indexed.computer.opened[-1].endswith("scan0012.txt")
+    photo = ok(web.post("/api/files/find", {"words": "a red thing", "kind": "photo"}))["results"][0]
+    status, body = web("GET", f"/files/picture?id={photo['id']}")
+    assert status == 200 and body[:2] == b"\xff\xd8"
+    for bad in ("../../x", number, 10 ** 6):
+        assert web("GET", f"/files/picture?id={bad}")[1] == b""
+    assert web.post("/api/files/find", {"words": "x", "kind": "everything"})[0] == 400
+    assert web.post("/api/files/folder", {"folder": "nowhere"})[0] == 409
+    assert web.post("/api/files/open", {"id": 10 ** 6})[0] == 409
+    ok(web.post("/api/files/switch", {"on": False}))
+    assert not indexed.index.file.exists() and web.post("/api/files/find", {"words": "x", "kind": "doc"})[0] == 409
+
+
+def test_a_code_is_found_and_greek_helps(indexed, home):
+    write(home / "Documents/booking.txt", "Your flight. Booking reference KX7Q2M.")
+    write(home / "Documents/other.txt", "Something else altogether.")
+    indexed.indexer.pass_()
+    assert names(indexed.search("kx7q2m")) == ["booking.txt"]
+    assert names(indexed.search("kx7q2n")) == []
+    assert "scan0012.txt" in names(indexed.search("something unknown", also="η ασφάλεια αυτοκινήτου"))

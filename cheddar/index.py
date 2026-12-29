@@ -53,7 +53,7 @@ def split_name(name):
 
 def wanted(question):
     """The words of a question that say something about what is looked for, cut so that endings don't matter."""
-    return [w if len(w) < 5 else w[:max(4, len(w) - 2)] for w in screens.search_words(question) if w not in _NOT]
+    return [w if len(w) < 5 or re.search(r"\d", w) else w[:max(4, len(w) - 2)] for w in screens.search_words(question) if w not in _NOT]
 
 
 def has(word, plain):
@@ -190,6 +190,14 @@ class Index:
                 out |= set(with_it)
         return out
 
+    def _coded(self, ask):
+        """The files in which a booking code, a number plate or the like that was said is written: meaning tells nothing about those."""
+        out = set()
+        for code in (w for w in ask if len(w) >= 4 and re.search(r"\d", w) and re.search(r"[a-z]", w)):
+            with_it = [n for n, in self._open().execute("SELECT id FROM files WHERE words LIKE ? LIMIT 4", (f"%{code}%",))]
+            out |= set(with_it) if len(with_it) <= 3 else set()
+        return out
+
     def _fits(self, number, types, since, until):
         path, _, _, _, taken, _ = self._load()[0][number]
         return (not types or path.rpartition(".")[2].lower() in types) and since <= taken <= until
@@ -201,6 +209,9 @@ class Index:
             scored = {n: s for n, (s, _) in self._best("text", vector, usual).items() if facts[n][1] != "asset" and self._fits(n, types, since, until)}
             for number in self._named(ask, scored):
                 scored[number] += NAMED
+            for number in self._coded(ask):
+                if number in scored:
+                    scored[number] = max(scored[number], ENOUGH) + 0.1
             return self._found({n: s for n, s in scored.items() if s >= enough}, ask, most)
 
     def photos(self, question, vector, since=0.0, until=float("inf"), most=8):
