@@ -3,9 +3,10 @@
 import re
 from datetime import datetime
 
-from . import CheddarError, text, tools, when
+from . import CheddarError, handover, players, text, tools, when
 from .atdesk import as_said, ask
 from .board import Board
+from .film import Film
 from .commands import ROUTES
 from .prices import amount
 
@@ -206,6 +207,98 @@ def _paid(self, voice, who=None, price=None, cents=None, mine=None, price2=None,
     return "Okay. " + (board.paid_back(person, given, "me" if mine else "them") or board.owes(person))
 
 
+# -- the same film in both homes ----------------------------------------------------------------------------------------------------------------
+
+
+_TOGETHER = r"(?: together)?(?: at the same time)?"
+_ON = r"(?: on (?:the |my |this )?(?P<on>tv|television|computer|pc|laptop|screen))?"
+
+
+def _on(on):
+    return {None: None, "tv": "tv", "television": "tv"}.get(on, "computer")
+
+
+@early(rf"(?:let's |let us |i want to |i'd like to |can we |start )?(?:watch|watching) (?P<what>.+?) (?:together )?with {WHO}{_ON}", rf"(?:ask|invite) {WHO} to watch (?P<what>.+?)(?: with (?:me|us))?{_ON}")
+def _watch(self, voice, what, who, on=None):
+    film, friend = self.tools.film, self._friend(who)
+    if film is None or not friend:
+        return None
+    self._known_voice(voice, "do that")
+    this = re.fullmatch(r"(?:this|it|that|the (?:film|movie|video|show|series|episode))(?: (?:film|movie|video|show|series|episode|one))?|(?:a|another) (?:film|movie|video|show)|something|tv", what)
+    player, page, title = None, "", "" if this else text.capitalize(as_said(self, what))
+    if this and what not in ("something", "tv") and not re.match("a", what):
+        try:
+            player = players.find(self.hands and self.hands.tv, _on(on))
+            title = player.now().title
+        except (CheddarError, AttributeError):
+            player = None
+        if on in (None, "computer", "pc", "laptop", "screen"):
+            try:
+                page = film.browser.addresses()[0]
+            except CheddarError:
+                pass            # a program, or it's on the TV
+    return film.invite(friend, title, page, player)
+
+
+@early(rf"(?:i'm|i am|we're|we are|okay|ok)? ?(?:ready|all set|set)(?: now| to (?:watch|start|go))?{_ON}", rf"(?:it's|it is|the (?:film|movie|show|video) is) (?:on|ready|open)(?: now)?{_ON}")
+def _ready(self, voice, on=None):
+    film = self.tools.film
+    if film is None or not film.evening or film.evening.phase == "on":
+        return None
+    return film.ready(on=_on(on))
+
+
+def _film_on(self):
+    return self.tools.film if self.tools.film and self.tools.film.evening else None
+
+
+@early(r"(?:pause|stop|hold on|wait)(?: (?:it|the (?:film|movie|video|show)))?")
+def _pause(self, voice):
+    film = _film_on(self)
+    return film and film.order(playing=False)
+
+
+@early(r"(?:play|continue|resume|go on|carry on|unpause|keep playing)(?: (?:it|the (?:film|movie|video|show)|watching))?")
+def _go_on(self, voice):
+    film = _film_on(self)
+    return film and film.order(playing=True)
+
+
+_TIME = r"(?P<span>(?:a|an|one|half a|[\w-]+)(?: [\w-]+)?? (?:seconds?|secs?|minutes?|mins?|hours?)(?: and (?:a half|[\w-]+ (?:seconds?|minutes?)))?)"
+
+
+@early(rf"(?:go|jump|skip|rewind|move|wind|take (?:it|us))(?: (?:it|the (?:film|movie|video|show)))? ?(?P<way>back|backwards?|forwards?|ahead|on)?(?: by)? {_TIME}(?P<after> back| backwards?| forwards?| ahead)?", rf"(?P<way>rewind|back|forward) (?:by )?{_TIME}")
+def _jump(self, voice, span, way=None, after=None):
+    film = _film_on(self)
+    if not film:
+        return None
+    try:
+        seconds = when.span(span)
+    except (AttributeError, ValueError, TypeError):
+        return None
+    back = re.search(r"back|rewind", f"{way} {after}") or self._said.lower().startswith("rewind")
+    return film.order(by=-seconds if back else seconds)
+
+
+@early(r"(?:go|jump|skip|take us) to (?:minute )?(?P<at>\d{1,3}(?::\d\d){0,2})", r"(?:start|begin|go)(?: (?:it|the (?:film|movie)))?(?: again)? (?:from|to) (?P<at>the (?:beginning|start))(?: again)?")
+def _go_to(self, voice, at):
+    film = _film_on(self)
+    if not film:
+        return None
+    parts = [0] if at.startswith("the") else [int(p) for p in at.split(":")]
+    seconds = parts[0] * 60 if len(parts) == 1 else sum(p * s for p, s in zip(parts, (3600, 60, 1) if len(parts) == 3 else (60, 1)))
+    return film.order(to=seconds)
+
+
+@early(rf"(?:stop|end|quit|finish) (?:watching(?: (?:it|this|the (?:film|movie)))?{_TOGETHER}(?: with {WHO})?|the (?:film|movie) (?:night|together|with {WHO.replace('<who>', '<whom>')})|(?:our )?watch party)", r"(?:i'll|let me) watch (?:it )?alone")
+def _stop_watching(self, voice, who=None, whom=None):
+    film = _film_on(self)
+    if not film:
+        return None
+    e = film.leave()
+    return f"Okay, I told {e.name}. Yours isn't tied to theirs any more."
+
+
 def add(a, kit):
     if not a.friends:
         return []
@@ -213,7 +306,10 @@ def add(a, kit):
     def tell(words):
         kit.announce(words, quiet=kit.quiet() or kit.playing())
     a.tools.board = Board(tools.Shelf(a.store, "board"), a.friends, tell, kit.note, kit.quiet)
-    return [a.tools.board]
+    a.tools.film = Film(a.friends, lambda on=None: players.find(a.hands and a.hands.tv, on), lambda question, yes, no: tools.offer(a, kit, question, yes, no), kit.announce,
+                        lambda page: a.hands and a.hands.computer.visit(page))
+    a.tools.film.browser = handover.Browser()
+    return [a.tools.board, a.tools.film]
 
 
 def forget(a):
