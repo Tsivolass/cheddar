@@ -107,6 +107,46 @@
     </div>
     <div id="games" class="group" data-name="Games and projects" hidden>
     <!-- recording -->
+    <section id="clips" class="panel" hidden>
+      <h2>Clips</h2>
+      <p>While a game or Unity is in front, I keep the last minute of it and the sound of this computer in memory. Say "clip that" to keep it as a video. If you don't, it's gone.</p>
+      <label class="switch"><input type="checkbox" id="clips-on"><span>Keep the last minute of my games in mind</span></label>
+      <label class="switch"><input type="checkbox" id="clips-sound"><span>With the sound of this computer</span></label>
+      <p id="clips-state" role="status"></p>
+      <div class="row"><button type="button" id="clips-make" hidden>Clip the last 30 seconds</button></div>
+      <p class="hint">I record the part of the screen where the game is, with what lies on top of it, such as a notification. Never private windows, and never your microphone. The sound can have your music and the voices of a call in it, so listen to a clip before you send it. The first time, I download ffmpeg, a free program that records (60 MB). The videos are in your Videos folder, under Cheddar.</p>
+      <ul id="clips-list" class="lines"></ul>
+    </section>
+
+    <section id="bugs" class="panel" hidden>
+      <h2>Bugs</h2>
+      <p>While you test your Unity game, say "log that bug: the door doesn't open". I keep the last half minute as a video, a picture, and the errors from Unity.</p>
+      <form id="bug-form" class="row"><label for="bug-words">What's wrong?</label><input id="bug-words" class="wide" maxlength="500" required autocomplete="off" placeholder="The door doesn't open"><button type="submit">Log it</button></form>
+      <div class="row" id="bug-filter" hidden><label for="bug-project">Project</label><select id="bug-project"></select><label for="bug-open">Show</label><select id="bug-open"><option value="open">open</option><option value="fixed">fixed</option><option value="all">all</option></select><button type="button" id="bug-copy">Copy as text</button></div>
+      <p id="bug-none" class="hint" hidden>No bugs here.</p>
+      <div id="bug-list"></div>
+    </section>
+
+    <section id="playtests" class="panel" hidden>
+      <h2>Play tests</h2>
+      <p>See where somebody gets stuck in your game. Say "start a play test" on the computer where they play, or "ask Fame to play test Cheese Game".</p>
+      <div id="playtest-asked" class="row" hidden><strong id="playtest-question"></strong><button type="button" id="playtest-yes">Yes, I'll play</button><button type="button" id="playtest-no">No</button></div>
+      <div class="row"><button type="button" id="playtest-go">Start a play test</button><button type="button" id="playtest-ask" hidden>Ask a friend</button></div>
+      <p id="playtest-now" role="status"></p>
+      <label class="switch"><input type="checkbox" id="playtest-words"><span>Also write down what's said while playing</span></label>
+      <p class="hint">Put this small script into your Unity project, and I know the scenes, deaths and where a player stood still. Without it I only see how long somebody played, when nothing moved, and errors.</p>
+      <div class="row"><a href="/CheddarPlaytest.cs" download="CheddarPlaytest.cs">Download the script</a><button type="button" id="playtest-script">Copy the script</button></div>
+      <p class="hint">A report has the times, a few small pictures of the game's window and, if the player agreed, what was said. Nothing is sent before the player has seen it and says yes.</p>
+      <div id="playtest-list"></div>
+    </section>
+
+    <section id="devlogs" class="panel" hidden>
+      <h2>Devlog</h2>
+      <p>A draft for a post about your game, from your commits, fixed bugs and notes. Say "write a devlog about this week".</p>
+      <form id="devlog-form" class="row"><label for="devlog-project">Project</label><select id="devlog-project" required></select><label for="devlog-days">About</label><select id="devlog-days"><option>this week</option><option>last week</option><option>this month</option><option>last month</option></select><label for="devlog-language">In</label><select id="devlog-language"><option>English</option><option>Greek</option></select><button type="submit" id="devlog-go">Write it</button></form>
+      <p id="devlog-how" class="hint"></p>
+      <div id="devlog-list"></div>
+    </section>
     <!-- end of recording -->
 
     <!-- playing -->
