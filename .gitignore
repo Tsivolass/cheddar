@@ -14,7 +14,7 @@ snapshots/
 camtest/
 cheddar/CheddarUnlock.exe
 cheddar/phone.apk
-cheddar/phone.ipa
+*.ipa
 android/seen/
 android/signed.apk
 ios/seen/
