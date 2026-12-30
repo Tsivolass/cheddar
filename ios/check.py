@@ -106,7 +106,7 @@ def test_the_app(home):  # noqa: F811
     print(f"{time.time() - began:.1f} s: answer:", home.a.handle("answer").text)
     time.sleep(9)       # in the meantime the phone thinks that its network has changed
     see("6-talking")
-    print(f"{time.time() - began:.1f} s", simctl("spawn", "booted", "log", "show", "--last", "2m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "line "', check=False)[-6000:])
+    print(f"{time.time() - began:.1f} s", simctl("spawn", "booted", "log", "show", "--last", "2m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "line"', check=False)[-6000:])
     lasted = bool(home.tsiv.calls.call)
     if lasted:
         print("-- the line breaks off in the middle of it")
