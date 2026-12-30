@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-126 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+130 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -98,6 +98,9 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Fridge** | Remembers what is in the fridge from one photo. | “look in the fridge”, “what's in the fridge” | A camera, a Claude key |
 | **What can I cook** | Suggests something from what you have, and knows what you can't eat. | “what can I cook” | A Claude key |
 | **Eat this first** | Knows what goes off when, and says so before dinner. | “what should I eat first”, “the milk goes off on friday” |  |
+| **Cook with me** | Reads a recipe one step at a time, offers the timers, changes the amounts, and says so if the stove may be forgotten. With a Claude key it writes and reads recipes, and with a kitchen camera it watches the pan. | “let's cook the lentil soup”, “cook with me”, “next step”, “repeat that”, “how much flour”, “what's left”, “set the timer”, “for six people”, “watch the pan”, “stop cooking” |  |
+| **Whose turn is it** | Keeps count of the chores, fairly, and says who is next. | “whose turn is it to do the dishes”, “I did the dishes”, “who does the most”, “dishes are for Tsiv and Maria”, “skip me today” |  |
+| **Spare parts** | Knows which bulb, filter or battery things take, when you changed it, and where a spare is. | “the bathroom lamp takes a GU10 bulb”, “which bulb does the bathroom lamp take”, “I changed the vacuum filter today”, “do we have a spare”, “put it on the shopping list” |  |
 | **Packing** | You say what goes along. It ticks things off when you say so, or when it sees them go into the bag. With a camera it also notices by itself. | “put my charger on the packing list”, “what's left to pack”, “I packed the charger” |  |
 | **Laundry** | Tells you when the machine is done, and again if you forgot it. | “I put a wash on” |  |
 | **Something's open** | Notices when a window or a door is still open. | “is the window open”, “what's open” | A camera |
@@ -149,6 +152,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 |---|---|---|---|
 | **Medicine** | Reminds you, asks again, then sends it to your phone. | “I take vitamin D every morning at 9”, “I took it”, “did I take my vitamins today” |  |
 | **When you fall asleep** | Asks if you're awake, then turns off the music, the TV and the lights. | “turn everything off when I fall asleep” | A camera, off at first |
+| **Sleep log** | Writes down when you went to bed and got up, and what went with short nights. | “how did I sleep”, “how much did I sleep this week”, “good night”, “I'm up” | Off at first |
 | **Posture and breaks** | Tells you when you slump or sat too long. | “watch my posture”, “stop watching my posture” | A camera, off at first |
 | **Workouts** | Counts squats, push-ups and more, and knows your best. | “count my squats”, “next set”, “how are my squats going” | A camera |
 

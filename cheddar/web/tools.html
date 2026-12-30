@@ -114,6 +114,77 @@
     <!-- end of household -->
 
     <!-- cooking -->
+    <section id="cooking" class="panel" hidden>
+      <h2>Cook with me</h2>
+      <p>I read a recipe to you one step at a time and offer the timer. Say "let's cook the lentil soup", then "next", "repeat that" or "how much flour". "Watch the pan" tells you when the water boils, but it can't replace watching the stove.</p>
+      <div id="cooking-now" hidden>
+        <h3 id="cooking-name"></h3>
+        <p id="cooking-step" class="cook-step" aria-live="polite"></p>
+        <div class="row">
+          <button type="button" id="cooking-back">Back</button>
+          <button type="button" id="cooking-next">Next</button>
+          <button type="button" id="cooking-time" hidden></button>
+          <button type="button" id="cooking-stop">Stop cooking</button>
+        </div>
+        <ul id="cooking-timers" class="lines"></ul>
+        <div class="row">
+          <label for="cooking-people">People</label><input id="cooking-people" type="number" min="1" max="100" inputmode="numeric">
+          <label class="switch"><input type="checkbox" id="cooking-metric"><span>Grams and Celsius</span></label>
+        </div>
+        <ul id="cooking-ingredients" class="lines ticks"></ul>
+      </div>
+      <h3>Your recipes</h3>
+      <ul id="cooking-recipes" class="lines"></ul>
+      <p id="cooking-none" class="hint">No recipes yet.</p>
+      <details>
+        <summary>Add a recipe</summary>
+        <form id="cooking-link" class="row"><label for="cooking-url">Web address</label><input id="cooking-url" class="wide" inputmode="url" maxlength="500" required autocomplete="off" placeholder="www.example.com/lentil-soup"><button type="submit">Add</button></form>
+        <form id="cooking-paste" class="row"><label for="cooking-words">Paste it</label><textarea id="cooking-words" class="wide" rows="5" maxlength="20000" required></textarea><button type="submit">Add</button></form>
+        <div class="row" id="cooking-photo-row"><label for="cooking-photo">Photo of a page</label><input id="cooking-photo" type="file" accept="image/*"></div>
+        <p class="hint">A photo, and pages that don't mark their recipe, are read by Claude.</p>
+      </details>
+    </section>
+
+    <section id="chores" class="panel" hidden>
+      <h2>Whose turn is it</h2>
+      <p>The turn goes to whoever did the least in the last four weeks, counted by how heavy each job is. Days away count against nobody. Say "I did the dishes" or "whose turn is it to do the dishes".</p>
+      <ul id="chores-list" class="lines"></ul>
+      <p id="chores-points" class="hint"></p>
+      <form id="chores-form" class="row">
+        <label for="chores-name">Chore</label><input id="chores-name" maxlength="40" required autocomplete="off" placeholder="bathroom">
+        <label for="chores-people">Who</label><input id="chores-people" maxlength="200" autocomplete="off" placeholder="Tsiv, Maria">
+        <label for="chores-every">Every how many days (0: when needed)</label><input id="chores-every" type="number" min="0" max="365" value="0" inputmode="numeric">
+        <label for="chores-weight">Weight (1 to 10)</label><input id="chores-weight" type="number" min="1" max="10" value="1" inputmode="numeric">
+        <button type="submit">Add or change</button>
+      </form>
+      <label class="switch"><input type="checkbox" id="chores-reminder"><span>Say in the evening whose turn it is</span></label>
+      <div class="row"><button type="button" id="chores-undo">Take back the last one</button></div>
+    </section>
+
+    <section id="sleeplog" class="panel" hidden>
+      <h2>Sleep log</h2>
+      <p>I write down when you went to bed and got up, from what you say and from when the computer was used. Say "good night", "I'm up" and "how did I sleep". This is not medical advice.</p>
+      <label class="switch"><input type="checkbox" id="sleeplog-on"><span>Keep a sleep log</span></label>
+      <label class="switch" id="sleeplog-camera-row"><input type="checkbox" id="sleeplog-camera"><span>Also see on the bedroom camera whether somebody lies in bed. Only the times are kept, never a picture.</span></label>
+      <p id="sleeplog-last"></p>
+      <p id="sleeplog-average" class="hint"></p>
+      <p id="sleeplog-went" class="hint"></p>
+      <div id="sleeplog-chart"></div>
+      <ul id="sleeplog-nights" class="lines"></ul>
+      <div class="row"><button type="button" id="sleeplog-forget">Delete every night</button></div>
+    </section>
+
+    <section id="spares" class="panel" hidden>
+      <h2>Spare parts</h2>
+      <p>Which bulb, filter or battery things take, and when you changed it. Say "the bathroom lamp takes a GU10 bulb", "do we have a spare" or "I changed the vacuum filter today".</p>
+      <ul id="spares-list" class="lines"></ul>
+      <form id="spares-form" class="row">
+        <label for="spares-thing">Thing</label><input id="spares-thing" maxlength="60" required autocomplete="off" placeholder="bathroom lamp">
+        <label for="spares-part">It takes</label><input id="spares-part" maxlength="60" required autocomplete="off" placeholder="GU10 bulb">
+        <button type="submit">Add</button>
+      </form>
+      <div class="row" id="spares-label-row"><label for="spares-label">Photo of the label or the old part, for the thing above</label><input id="spares-label" type="file" accept="image/*"></div>
+    </section>
     <!-- end of cooking -->
 
     <!-- rooms -->
