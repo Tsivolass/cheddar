@@ -1,0 +1,275 @@
+import AVFoundation
+import CallKit
+import UIKit
+import UserNotifications
+
+struct Call: Equatable {
+    enum State { case ringing, calling, connecting, talking }
+    let uuid = UUID()
+    var id: String, name: String, words: String, loud: Bool, state: State
+    var since = Date(), muted = false, speaker = false, ours = false        // ours: this phone made the call
+}
+
+/// The phone itself: holds the line, and gives calls to iOS, which shows them like any other call.
+final class Phone: NSObject, ObservableObject, CXProviderDelegate {
+    static let shared = Phone()
+    static let model = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+
+    @Published private(set) var pairing = Pairing.kept
+    @Published private(set) var status = "Not connected yet."
+    @Published private(set) var call: Call?
+    @Published var said = ""            // why the last call ended
+
+    private let provider: CXProvider, desk = CXCallController(), awake = Awake()
+    private var line: Line?, sound: Sound?, alarm: AVAudioPlayer?
+    private var active = false          // iOS has given us the sound
+    private var pings: Timer?
+
+    private override init() {
+        let how = CXProviderConfiguration()
+        how.maximumCallsPerCallGroup = 1
+        how.maximumCallGroups = 1
+        how.supportsVideo = false
+        how.supportedHandleTypes = [.generic]
+        how.includesCallsInRecents = false          // from there it would be called back, and it has no number
+        provider = CXProvider(configuration: how)
+        super.init()
+        provider.setDelegate(self, queue: nil)
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            if Phone.shared.pairing != nil { Awake.note("stopped", "You closed me, so calls from home don't ring. Open me once.", in: 1) }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Phone.shared.line?.check()
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["stopped"])
+        }
+    }
+
+    func start() {
+        guard let pairing, line == nil else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        AVAudioSession.sharedInstance().requestRecordPermission { _ in }
+        awake.start()
+        let new = Line(pairing)
+        new.changed = { [weak self] connected, why in
+            guard let self else { return }
+            self.status = connected ? "Connected. This phone rings when Cheddar calls." : why
+            if !connected { self.over("The connection broke off.") }
+        }
+        new.event = { [weak self] in self?.happened($0) }
+        new.sound = { [weak self] in self?.sound?.add($0) }
+        line = new
+        new.start()
+    }
+
+    func pair(_ new: Pairing) {
+        Pairing.kept = new
+        pairing = new
+        line?.end()
+        line = nil
+        start()
+    }
+
+    private func forget() {
+        Pairing.kept = nil
+        pairing = nil
+        line?.end()
+        line = nil
+        awake.end()
+        status = "This phone was removed from Cheddar."
+    }
+
+    // MARK: what Cheddar says
+
+    private func happened(_ what: [String: Any]) {
+        let id = what["id"] as? String ?? "", words = what["words"] as? String ?? "", text = what["text"] as? String ?? ""
+        switch what["event"] as? String {
+        case "ring":
+            guard call == nil else { line?.tell("decline", ["id": id]); return }
+            ring(Call(id: id, name: what["name"] as? String ?? "Cheddar", words: words, loud: what["loud"] as? Bool ?? false, state: .ringing))
+        case "calling":
+            if call == nil { line?.tell("end", ["id": id]) } else { call?.id = id }
+        case "talking":
+            guard let now = call, now.id == id else { return }
+            call?.state = .talking
+            call?.since = Date()
+            if now.ours { provider.reportOutgoingCall(with: now.uuid, connectedAt: nil) }
+            line?.talking = true
+            pings = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in self?.line?.tell("ping") }
+            begin()
+        case "stop":
+            if let now = call, id.isEmpty || now.id.isEmpty || now.id == id { over(text) }
+        case "removed":
+            over("")
+            forget()
+        default:
+            break
+        }
+    }
+
+    private func ring(_ new: Call) {
+        call = new
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: .generic, value: new.name)
+        update.localizedCallerName = new.words.isEmpty ? new.name : "\(new.name): \(new.words)"
+        update.supportsHolding = false
+        update.supportsGrouping = false
+        update.supportsUngrouping = false
+        update.supportsDTMF = false
+        update.hasVideo = false
+        if new.loud { shout() }
+        #if targetEnvironment(simulator)
+        if UserDefaults.standard.bool(forKey: "answer") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.answer() } }      // for ios/check.py
+        #else
+        provider.reportNewIncomingCall(with: new.uuid, update: update) { [weak self] problem in
+            guard problem != nil else { return }
+            DispatchQueue.main.async {      // Do Not Disturb, or another reason why iOS doesn't let it ring
+                guard let self, self.call?.uuid == new.uuid, !new.loud else { return }
+                self.line?.tell("decline", ["id": new.id])
+                self.over("")
+                Awake.note("missed", "\(new.name) called. \(new.words)", in: 1)
+            }
+        }
+        #endif
+    }
+
+    /// Somebody is looking for this phone. The ringtone obeys the switch at the side, and this doesn't.
+    private func shout() {
+        alarm = try? AVAudioPlayer(data: Awake.tone { t in sin(2 * .pi * (t.truncatingRemainder(dividingBy: 0.5) < 0.25 ? 880 : 1320) * t) })
+        alarm?.numberOfLoops = -1
+        alarm?.volume = 1
+        alarm?.play()
+    }
+
+    // MARK: what the person wants
+
+    func dial(_ to: String, _ name: String) {
+        guard call == nil, line != nil else { return }
+        said = ""
+        let new = Call(id: "", name: name, words: "", loud: false, state: .calling, ours: true)
+        call = new
+        guard line?.tell("dial", ["to": to]) == true else { over("I can't reach Cheddar. Is Tailscale on?"); return }
+        ask(CXStartCallAction(call: new.uuid, handle: CXHandle(type: .generic, value: name)))
+    }
+
+    func answer() { if let call { ask(CXAnswerCallAction(call: call.uuid)) } }
+    func end() { if let call { ask(CXEndCallAction(call: call.uuid)) } }
+    func mute() { if let call { ask(CXSetMutedCallAction(call: call.uuid, muted: !call.muted)) } }
+
+    func speaker() {
+        guard call != nil else { return }
+        call?.speaker.toggle()
+        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(call?.speaker == true ? .speaker : .none)
+    }
+
+    /// iOS does what was asked and then tells `provider`, so that it is the same as pressing it on the lock screen. The simulator has no calls, so there it's done at once.
+    private func ask(_ action: CXCallAction) {
+        #if targetEnvironment(simulator)
+        if action is CXAnswerCallAction { answered() } else if action is CXEndCallAction { ended() } else if let mute = action as? CXSetMutedCallAction { muted(mute.isMuted) }
+        if !(action is CXEndCallAction) { ready(); active = true; begin() }
+        #else
+        desk.request(CXTransaction(action: action)) { problem in
+            if problem != nil, action is CXEndCallAction { DispatchQueue.main.async { self.ended() } }     // iOS doesn't know this call
+        }
+        #endif
+    }
+
+    private func answered() {
+        alarm = nil
+        guard let now = call, now.state == .ringing else { return }
+        call?.state = .connecting
+        line?.tell("answer", ["id": now.id])
+    }
+
+    private func ended() {
+        guard let now = call else { return }
+        if !now.id.isEmpty { line?.tell(now.state == .ringing ? "decline" : "end", ["id": now.id]) }
+        close()
+    }
+
+    private func muted(_ yes: Bool) {
+        call?.muted = yes
+        sound?.muted = yes
+    }
+
+    // MARK: the sound
+
+    private func ready() {
+        awake.rest()
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth])
+        #if targetEnvironment(simulator)
+        try? session.setActive(true)
+        #endif
+    }
+
+    /// Both have to be there: the other side, and the sound from iOS. Which one comes first is different each time.
+    private func begin() {
+        guard active, sound == nil, let now = call, now.state == .talking else { return }
+        do {
+            sound = try Sound { [weak self] in self?.line?.send($0) }
+            sound?.muted = now.muted
+        } catch {
+            said = "I can't use the microphone. Allow it in Settings, under Cheddar."
+            end()
+        }
+    }
+
+    private func close() {
+        alarm = nil
+        pings?.invalidate()
+        sound?.close()
+        sound = nil
+        line?.talking = false
+        call = nil
+        #if targetEnvironment(simulator)
+        active = false
+        #endif
+        if !active { awake.start() }        // else when iOS takes the sound back
+    }
+
+    /// It ended over there.
+    private func over(_ words: String) {
+        guard let now = call else { return }
+        let missed = now.state == .ringing && words.isEmpty && !now.loud
+        said = words
+        provider.reportCall(with: now.uuid, endedAt: nil, reason: missed ? .unanswered : .remoteEnded)
+        close()
+        if missed { Awake.note("missed", "Missed call from \(now.name). \(now.words)", in: 1) }
+    }
+
+    // MARK: what iOS says
+
+    func providerDidReset(_ provider: CXProvider) { ended() }
+
+    func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
+        ready()
+        provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: nil)
+        action.fulfill()
+    }
+
+    func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+        ready()
+        answered()
+        action.fulfill()
+    }
+
+    func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+        ended()
+        action.fulfill()
+    }
+
+    func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
+        muted(action.isMuted)
+        action.fulfill()
+    }
+
+    func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+        active = true
+        begin()
+    }
+
+    func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+        active = false
+        if call == nil { awake.start() }
+    }
+}

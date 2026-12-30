@@ -2,6 +2,7 @@
 
 import re
 import sys
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -33,7 +34,15 @@ class Windows:
     def _done(work):
         """The result of something that Windows does meanwhile, or None if it takes too long or fails."""
         from winrt.windows.foundation import AsyncStatus
-        return work.get_results() if work.wait(WAIT) == AsyncStatus.COMPLETED else None
+        try:
+            status = work.wait(WAIT)
+        except RuntimeError:        # some threads, such as those that work with windows, may not wait for that. Another one may
+            waited = []
+            other = threading.Thread(target=lambda: waited.append(work.wait(WAIT)), daemon=True)
+            other.start()
+            other.join(WAIT + 1)
+            status = waited[0] if waited else None
+        return work.get_results() if status == AsyncStatus.COMPLETED else None
 
     def _sessions(self):
         if self._manager is None:

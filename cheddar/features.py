@@ -17,13 +17,14 @@ ALSO = {"Finding things": "find search lost keys", "Learning what things are": "
         "Music, TV and lights": "music spotify youtube television light tv", "Your computer": "computer pc desktop windows typing files", "Your day": "calendar timer timers alarms weather reminder reminders rules",
         "At home": "home house kitchen food cooking laundry packing room", "Letters, papers and learning": "letter letters paper papers reading study school learning forms", "Games": "game gaming play playing",
         "Making games": "unity gamedev developing development projects bug bugs", "Health": "health medicine sleep workout exercise fitness", "Money and orders": "money parcels prices shopping subscriptions",
-        "You and a friend": "friend friends calls call calling", "Several Cheddars": "cheddars rooms speakers", "Languages and notes": "greek translation translate language languages notes", "Cheddar itself": "cheddar yourself settings privacy"}
+        "Your phone": "phone mobile iphone android", "You and a friend": "friend friends calls call calling", "Several Cheddars": "cheddars rooms speakers", "Languages and notes": "greek translation translate language languages notes", "Cheddar itself": "cheddar yourself settings privacy"}
 
 
 def _missing(a):
     """The keys of NEEDS that this Cheddar doesn't have now."""
     hands, friends = a.hands, a.friends.link.friends() if a.friends and a.friends.on else []
     there = {"camera": bool(a.house and a.house.watchers), "claude": bool(a.brain and a.brain.available), "friend": bool(friends), "windows": pc.WINDOWS,
+             "phone": bool(a.tools.phones and a.tools.phones.lines.known()),
              "spotify": bool(hands and hands.spotify.connected), "tv": bool(hands and hands.tv.known), "lights": bool(hands and hands.lights.known),
              "city": bool(a.store.get_state("city")), "owner": bool(a.store.get_state("owner", ""))}
     return {n for n in NEEDS if not there[n]}

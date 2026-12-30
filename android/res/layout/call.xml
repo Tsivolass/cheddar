@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/night"
+    android:fitsSystemWindows="true" android:gravity="center_horizontal" android:orientation="vertical" android:padding="24dp">
+    <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+    <ImageView android:layout_width="96dp" android:layout_height="96dp" android:importantForAccessibility="no" android:src="@drawable/cheese" />
+    <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:ellipsize="end" android:gravity="center"
+        android:maxLines="2" android:textColor="@color/white" android:textSize="34sp" />
+    <TextView android:id="@+id/words" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center" android:maxLines="6"
+        android:textColor="#C9CBD0" android:textSize="20sp" />
+    <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="2" />
+    <LinearLayout android:id="@+id/during" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/mute" style="@style/Round" android:background="@drawable/plain" android:text="@string/mute" />
+        <TextView android:id="@+id/loud" style="@style/Round" android:background="@drawable/plain" android:text="@string/loud" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/end" style="@style/Round" android:background="@drawable/red" android:text="@string/decline" />
+        <TextView android:id="@+id/answer" style="@style/Round" android:background="@drawable/green" android:text="@string/answer" />
+    </LinearLayout>
+</LinearLayout>

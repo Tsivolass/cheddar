@@ -12,3 +12,10 @@ dist/
 *.db-wal
 snapshots/
 camtest/
+cheddar/CheddarUnlock.exe
+cheddar/phone.apk
+*.ipa
+android/seen/
+android/signed.apk
+ios/seen/
+ios/Cheddar.app/

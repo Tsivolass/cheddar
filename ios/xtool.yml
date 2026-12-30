@@ -1,0 +1,4 @@
+version: 1
+bundleID: app.cheddar.phone
+infoPath: Info.plist
+iconPath: icon.png

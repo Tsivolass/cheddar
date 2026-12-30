@@ -275,6 +275,11 @@ button.go { background: var(--cheddar); border-color: var(--cheddar); color: #24
 
 /* Records, Rewind, and what I keep */
 :root { --work: light-dark(#257de0, #338ced); --game: light-dark(#f47230, #e76624); --video: light-dark(#00b894, #00a888); --phone: light-dark(#f2a600, #d28e05); --rest: light-dark(#b9b8b3, #6b6e73); }
+/* Browsers from before 2024 don't know light-dark(): the same colours once more. */
+@supports not (color: light-dark(#000, #fff)) {
+  :root { --page: #f6f4ef; --panel: #ffffff; --ink: #24262a; --quiet: #676a70; --line: #dedad0; --focus: #8a5c00; --gone: #a34a2a; --work: #257de0; --game: #f47230; --video: #00b894; --phone: #f2a600; --rest: #b9b8b3; }
+  @media (prefers-color-scheme: dark) { :root { --page: #191a1c; --panel: #232528; --ink: #ecebe7; --quiet: #a3a5a9; --line: #383b3f; --focus: #f5b83d; --gone: #e59a7c; --work: #338ced; --game: #e76624; --video: #00a888; --phone: #d28e05; --rest: #6b6e73; } }
+}
 .gap { margin-top: 22px; }
 .week { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 8px 12px; align-items: center; margin: 14px 0; font-variant-numeric: tabular-nums; }
 .week .bar { display: flex; gap: 2px; height: 22px; }
@@ -338,6 +343,9 @@ form.under { margin: 0 0 14px !important; }
 /* Tools: what I watch, and the step of a guide, to read from across a workbench */
 .lines .spot { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; }
 .step { font-size: clamp(24px, 6vw, 34px); line-height: 1.3; margin: 14px 0; overflow-wrap: anywhere; }
+button.big, .button.big { min-height: 52px; font-size: 18px; flex: 1; text-align: center; }
+.oncall { text-align: center; border-color: var(--cheddar); }
+.oncall h3 { font-size: 26px; margin: 10px 0 0; overflow-wrap: anywhere; }
 .main { background: var(--cheddar); border-color: var(--cheddar); color: #24262a; flex: 1; min-height: 52px; font-size: 18px; }
 
 /* pictures of a play test */
@@ -362,3 +370,43 @@ form.under { margin: 0 0 14px !important; }
 .state.ready { border-color: var(--cheddar); color: var(--ink); }
 #features-which { margin: 0; }
 #features-list h3 { margin: 22px 0 6px; }
+
+/* Games and projects, and earlier versions of files */
+.diff { overflow: auto; max-height: 320px; background: var(--page); border-radius: 6px; padding: 8px; font-size: 13px; }
+.diff span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .add { background: #2e7d3233; }
+.diff .gone { background: #c6282833; }
+.counts td:last-child { white-space: nowrap; }
+
+/* Photos to sort out */
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; list-style: none; padding: 0; margin: 8px 0; }
+.photos label { display: block; overflow-wrap: anywhere; cursor: pointer; font-size: 14px; }
+.photos img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--page); border-radius: 6px; display: block; }
+
+.cook-step { font-size: 24px; line-height: 1.4; }      /* read from across the kitchen */
+
+/* A friend's screen on the Tools page */
+.shared-screen { position: relative; overflow: auto; max-height: 80vh; }
+.shared-screen-page { position: relative; width: 100%; }
+.shared-screen img { display: block; width: 100%; cursor: crosshair; }
+.shared-screen.full .shared-screen-page { width: max-content; }
+.shared-screen.full img { width: auto; max-width: none; }
+.shared-screen.grey img { filter: grayscale(1) opacity(0.45); }
+.shared-screen > strong { position: absolute; top: 0.5rem; left: 0.5rem; background: #000; color: #fff; padding: 0 0.5rem; }
+.shared-screen > strong:empty { display: none; }
+.shared-screen-dot { position: absolute; width: 1.5rem; height: 1.5rem; margin: -0.75rem; border: 3px solid #ff7a00; border-radius: 50%; pointer-events: none; }
+
+.panel pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 6px 0; }
+
+/* Paths of files have no spaces to break at. */
+#trailer, #coach, #wherewas, #saves { overflow-wrap: anywhere; }
+#trailer-moments li > div { flex: 1 1 150px; }
+
+#furnish-frame { position: relative; margin-top: 10px; }
+#furnish-picture { display: block; width: 100%; border-radius: 8px; user-select: none; -webkit-touch-callout: none; }
+#furnish-frame.measured { touch-action: none; }
+#furnish-crop { width: fit-content; max-width: 100%; margin: 8px 0; }
+#furnish-crop img { display: block; width: auto; max-width: 100%; max-height: 320px; }
+fieldset { border: 0; padding: 0; margin: 12px 0 0; }
+fieldset .switch { display: flex; }
+#furnish-how { max-width: 100%; min-width: 0; }

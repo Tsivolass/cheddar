@@ -112,6 +112,149 @@
       <p class="hint">I keep one picture of each camera, on this computer, with faces hidden.</p>
     </section>
     <!-- end of household -->
+
+    <!-- cooking -->
+    <section id="cooking" class="panel" hidden>
+      <h2>Cook with me</h2>
+      <p>I read a recipe to you one step at a time and offer the timer. Say "let's cook the lentil soup", then "next", "repeat that" or "how much flour". "Watch the pan" tells you when the water boils, but it can't replace watching the stove.</p>
+      <div id="cooking-now" hidden>
+        <h3 id="cooking-name"></h3>
+        <p id="cooking-step" class="cook-step" aria-live="polite"></p>
+        <div class="row">
+          <button type="button" id="cooking-back">Back</button>
+          <button type="button" id="cooking-next">Next</button>
+          <button type="button" id="cooking-time" hidden></button>
+          <button type="button" id="cooking-stop">Stop cooking</button>
+        </div>
+        <ul id="cooking-timers" class="lines"></ul>
+        <div class="row">
+          <label for="cooking-people">People</label><input id="cooking-people" type="number" min="1" max="100" inputmode="numeric">
+          <label class="switch"><input type="checkbox" id="cooking-metric"><span>Grams and Celsius</span></label>
+        </div>
+        <ul id="cooking-ingredients" class="lines ticks"></ul>
+      </div>
+      <h3>Your recipes</h3>
+      <ul id="cooking-recipes" class="lines"></ul>
+      <p id="cooking-none" class="hint">No recipes yet.</p>
+      <details>
+        <summary>Add a recipe</summary>
+        <form id="cooking-link" class="row"><label for="cooking-url">Web address</label><input id="cooking-url" class="wide" inputmode="url" maxlength="500" required autocomplete="off" placeholder="www.example.com/lentil-soup"><button type="submit">Add</button></form>
+        <form id="cooking-paste" class="row"><label for="cooking-words">Paste it</label><textarea id="cooking-words" class="wide" rows="5" maxlength="20000" required></textarea><button type="submit">Add</button></form>
+        <div class="row" id="cooking-photo-row"><label for="cooking-photo">Photo of a page</label><input id="cooking-photo" type="file" accept="image/*"></div>
+        <p class="hint">A photo, and pages that don't mark their recipe, are read by Claude.</p>
+      </details>
+    </section>
+
+    <section id="chores" class="panel" hidden>
+      <h2>Whose turn is it</h2>
+      <p>The turn goes to whoever did the least in the last four weeks, counted by how heavy each job is. Days away count against nobody. Say "I did the dishes" or "whose turn is it to do the dishes".</p>
+      <ul id="chores-list" class="lines"></ul>
+      <p id="chores-points" class="hint"></p>
+      <form id="chores-form" class="row">
+        <label for="chores-name">Chore</label><input id="chores-name" maxlength="40" required autocomplete="off" placeholder="bathroom">
+        <label for="chores-people">Who</label><input id="chores-people" maxlength="200" autocomplete="off" placeholder="Tsiv, Maria">
+        <label for="chores-every">Every how many days (0: when needed)</label><input id="chores-every" type="number" min="0" max="365" value="0" inputmode="numeric">
+        <label for="chores-weight">Weight (1 to 10)</label><input id="chores-weight" type="number" min="1" max="10" value="1" inputmode="numeric">
+        <button type="submit">Add or change</button>
+      </form>
+      <label class="switch"><input type="checkbox" id="chores-reminder"><span>Say in the evening whose turn it is</span></label>
+      <div class="row"><button type="button" id="chores-undo">Take back the last one</button></div>
+    </section>
+
+    <section id="sleeplog" class="panel" hidden>
+      <h2>Sleep log</h2>
+      <p>I write down when you went to bed and got up, from what you say and from when the computer was used. Say "good night", "I'm up" and "how did I sleep". This is not medical advice.</p>
+      <label class="switch"><input type="checkbox" id="sleeplog-on"><span>Keep a sleep log</span></label>
+      <label class="switch" id="sleeplog-camera-row"><input type="checkbox" id="sleeplog-camera"><span>Also see on the bedroom camera whether somebody lies in bed. Only the times are kept, never a picture.</span></label>
+      <p id="sleeplog-last"></p>
+      <p id="sleeplog-average" class="hint"></p>
+      <p id="sleeplog-went" class="hint"></p>
+      <div id="sleeplog-chart"></div>
+      <ul id="sleeplog-nights" class="lines"></ul>
+      <div class="row"><button type="button" id="sleeplog-forget">Delete every night</button></div>
+    </section>
+
+    <section id="spares" class="panel" hidden>
+      <h2>Spare parts</h2>
+      <p>Which bulb, filter or battery things take, and when you changed it. Say "the bathroom lamp takes a GU10 bulb", "do we have a spare" or "I changed the vacuum filter today".</p>
+      <ul id="spares-list" class="lines"></ul>
+      <form id="spares-form" class="row">
+        <label for="spares-thing">Thing</label><input id="spares-thing" maxlength="60" required autocomplete="off" placeholder="bathroom lamp">
+        <label for="spares-part">It takes</label><input id="spares-part" maxlength="60" required autocomplete="off" placeholder="GU10 bulb">
+        <button type="submit">Add</button>
+      </form>
+      <div class="row" id="spares-label-row"><label for="spares-label">Photo of the label or the old part, for the thing above</label><input id="spares-label" type="file" accept="image/*"></div>
+    </section>
+    <!-- end of cooking -->
+
+    <!-- rooms -->
+    <section id="hunt" class="panel" hidden>
+      <h2>Lost something</h2>
+      <p>I look through every camera, then give you the places to try, the likeliest first, each with why. Say "help me find my keys", then "not there" or "found them in the car".</p>
+      <form id="hunt-form" class="row"><label for="hunt-name" class="hidden">What did you lose?</label><input id="hunt-name" maxlength="40" required autocomplete="off" placeholder="keys"><button type="submit">Look for it</button></form>
+      <p id="hunt-said" class="big-answer" role="status"></p>
+      <ol id="hunt-places" class="lines"></ol>
+      <div id="hunt-now" hidden>
+        <form id="hunt-found" class="row"><label for="hunt-where" class="hidden">Where you found it</label><input id="hunt-where" maxlength="80" autocomplete="off" placeholder="in the car"><button type="submit">Found it</button></form>
+        <div class="row"><button type="button" id="hunt-claude">Ask Claude to look</button></div>
+        <p class="hint">Asking Claude sends one picture from each camera, with faces hidden. I keep watching for it for the rest of the day.</p>
+      </div>
+    </section>
+
+    <section id="furnish" class="panel" hidden>
+      <h2>Furniture in your room</h2>
+      <p>See how big a sofa or a table would look in a photo of your room. Say "show this sofa in my room". It shows size and colour, but not the exact view: the photo of the furniture keeps its own angle.</p>
+      <p class="hint">It all stays on this computer, and faces are hidden before a photo is kept.</p>
+      <h3>1. The room</h3>
+      <div class="row"><button type="button" id="furnish-photo-go">Take or choose a photo</button><input id="furnish-photo" type="file" accept="image/*" hidden><span id="furnish-cameras" class="row"></span></div>
+      <p class="hint">Before you take it, put a sheet of A4 paper flat on the floor, where the furniture would stand. Take the photo from 2 or 3 metres.</p>
+      <div id="furnish-work" hidden>
+        <div id="furnish-frame" class="furnish"><img id="furnish-picture" alt="Your room with the furniture in it" draggable="false"></div>
+        <p id="furnish-help" class="hint" role="status"></p>
+        <h3>2. The size of the room</h3>
+        <div class="row"><label for="furnish-how">What do I measure with?</label><select id="furnish-how">
+          <option value="floor">A sheet of paper on the floor</option><option value="wall">A sheet of paper on the wall</option>
+          <option value="door">A door, all four corners</option><option value="door_straight">A door, top and bottom, phone held straight</option></select></div>
+        <div class="row" id="furnish-sheet-row"><label for="furnish-sheet">The sheet is</label><select id="furnish-sheet"><option value="a4">A4 paper</option><option value="card">a bank card</option></select></div>
+        <div class="row" id="furnish-door-row" hidden><label for="furnish-door">The door is this high, in cm</label><input id="furnish-door" inputmode="decimal" value="205" autocomplete="off"></div>
+        <div class="row"><button type="button" id="furnish-mark">Put the dots</button><button type="button" id="furnish-measure" hidden>Use these dots</button></div>
+        <h3>3. The furniture</h3>
+        <form id="furnish-shop" class="row"><label for="furnish-link" class="hidden">Address of a shop's page</label><input id="furnish-link" maxlength="1500" type="url" autocomplete="off" placeholder="Address of a shop's page"><button type="submit">Get the picture</button></form>
+        <div class="row"><button type="button" id="furnish-file-go">Choose a picture of furniture</button><input id="furnish-file" type="file" accept="image/*" hidden></div>
+        <div id="furnish-new" hidden>
+          <p class="hint">If the background isn't plain, drag a box around the furniture.</p>
+          <div id="furnish-crop" class="drawing"><img id="furnish-preview" alt="The picture of the furniture" draggable="false"></div>
+          <form id="furnish-add">
+            <div class="row"><label for="furnish-name">What is it?</label><input id="furnish-name" maxlength="40" required autocomplete="off" placeholder="sofa"></div>
+            <div class="row sizes"><label for="furnish-w">Width</label><input id="furnish-w" inputmode="decimal" required autocomplete="off"><label for="furnish-h">Height</label><input id="furnish-h" inputmode="decimal" required autocomplete="off"><label for="furnish-d">Depth</label><input id="furnish-d" inputmode="decimal" required autocomplete="off"><span>cm</span></div>
+            <div class="row"><button type="submit">Put it in the room</button></div>
+          </form>
+        </div>
+        <div id="furnish-placed" hidden>
+          <div class="row"><label for="furnish-piece">Move</label><select id="furnish-piece"></select><button type="button" id="furnish-remove" class="danger">Remove it</button></div>
+          <p class="hint">Touch or drag on the photo where its front should stand.</p>
+          <div class="row"><button type="button" id="furnish-space">Mark the space it has to fit</button><button type="button" id="furnish-fits" hidden>Does it fit?</button></div>
+          <p id="furnish-answer" class="big-answer" role="status"></p>
+        </div>
+        <div class="row"><a id="furnish-save" class="button" download="room.jpg">Save the picture</a><button type="button" id="furnish-clear" class="danger">Delete everything</button></div>
+      </div>
+    </section>
+
+    <section id="pretend" class="panel" hidden>
+      <h2>While you are away</h2>
+      <p>I put lights on and off as if somebody was home, after everybody has left. Say "pretend I'm home until Sunday", and "stop pretending" to end it.</p>
+      <p id="pretend-now" class="big-answer" role="status"></p>
+      <div class="row"><label for="pretend-until">Until (you can leave it empty)</label><input id="pretend-until" type="date"></div>
+      <div class="row"><button type="button" id="pretend-go">Pretend I'm home</button><button type="button" id="pretend-stop" hidden>Stop pretending</button></div>
+      <h3>Tonight</h3>
+      <ul id="pretend-tonight" class="lines"></ul>
+      <label class="switch"><input type="checkbox" id="pretend-learn"><span>Learn when the lights are on</span></label>
+      <p id="pretend-learned" class="hint"></p>
+      <fieldset id="pretend-lamps"><legend>Lights I may use</legend></fieldset>
+      <label class="switch" id="pretend-tv-row" hidden><input type="checkbox" id="pretend-tv"><span>Use the TV too</span></label>
+      <p class="hint">Nobody is told that you are away. It ends when I see somebody I know come home.</p>
+    </section>
+    <!-- end of rooms -->
     </div>
     <div id="this-computer" class="group" data-name="This computer" hidden>
     <!-- showing -->
@@ -190,6 +333,107 @@
       <p class="hint">It needs a graphics card with 6 GB of memory or more to be quick. Without one it still works, slowly. It starts with the first question and stops after ten minutes, so the card is free for games.</p>
     </section>
     <!-- end of offline -->
+
+    <!-- working -->
+    <section id="meeting" class="panel" hidden>
+      <h2>Meeting mode</h2>
+      <p>I pause what plays, keep quiet, put your private windows out of the way and open your notes. Say "meeting mode", and afterwards "meeting is over".</p>
+      <div class="row"><button type="button" id="meeting-switch">Start</button><span id="meeting-state" class="hint" role="status"></span></div>
+      <h3>Windows to hide</h3>
+      <form id="meeting-add" class="row"><label for="meeting-name">A program, or a word in a title</label><input id="meeting-name" minlength="3" maxlength="40" required autocomplete="off"><button type="submit">Add</button></form>
+      <div id="meeting-suggested" class="row"></div>
+      <ul id="meeting-list" class="lines"></ul>
+      <form id="meeting-notes-form" class="row"><label for="meeting-notes">Open for notes</label><input id="meeting-notes" class="wide" maxlength="300" autocomplete="off" placeholder="a new text file"><button type="submit">Save</button></form>
+      <p class="hint">Leave it empty for a new file in Documents, Cheddar, Notes. Or type a web address, the name of a program, or "none".</p>
+      <label class="switch"><input type="checkbox" id="meeting-auto"><span>Start by itself when a video meeting in my calendar begins</span></label>
+      <label class="switch"><input type="checkbox" id="meeting-written"><span>In a meeting, answer in writing only</span></label>
+      <p class="hint">Windows does not let me switch its own notifications off, so turn on "Do not disturb" yourself. Reminders and calls still reach your phone, if you have set it up.</p>
+    </section>
+
+    <section id="proofread" class="panel" hidden>
+      <h2>Before you send</h2>
+      <p>Select what you wrote and say "check this before I send it". I look for a missing attachment, gaps left to fill, a wrong date and secrets, and then ask Claude if you have a key. You can also paste a text here.</p>
+      <form id="proofread-form"><div class="fields"><label for="proofread-text">Your text</label><textarea id="proofread-text" rows="4" maxlength="6000" required></textarea></div><div class="row"><button type="submit" id="proofread-go">Check it</button></div></form>
+      <div id="proofread-found" hidden>
+        <ul id="proofread-problems" class="lines"></ul>
+        <div id="proofread-new" hidden>
+          <h3>With the changes</h3>
+          <pre id="proofread-corrected"></pre>
+          <div class="row"><button type="button" id="proofread-copy">Copy</button></div>
+        </div>
+      </div>
+      <p class="hint">I never press send, and I don't keep your text.</p>
+    </section>
+
+    <section id="inbox" class="panel" hidden>
+      <h2>Your inbox in a minute</h2>
+      <p>I read your unread mail from the last three days and tell you who needs you. Nothing is marked as read and nothing is sent. Say "what needs me in my inbox".</p>
+      <form id="mail-form">
+        <div class="row"><label for="mail-address">Mail address</label><input id="mail-address" type="email" class="wide" maxlength="200" required autocomplete="off"></div>
+        <div class="row"><label for="mail-password">App password</label><input id="mail-password" type="password" maxlength="200" required autocomplete="new-password"></div>
+        <div class="row"><label for="mail-host">Mail server</label><input id="mail-host" maxlength="200" autocomplete="off" autocapitalize="none" placeholder="only if it isn't Gmail, iCloud or Yahoo"><button type="submit" id="mail-save">Connect</button></div>
+        <p class="hint">An app password is a second password just for this. Make one for <a id="mail-gmail" target="_blank" rel="noreferrer">Gmail</a>, <a id="mail-icloud" target="_blank" rel="noreferrer">iCloud</a> or <a id="mail-yahoo" target="_blank" rel="noreferrer">Yahoo</a>. Outlook and Hotmail no longer allow this.</p>
+      </form>
+      <div id="mail-there" hidden>
+        <div class="row"><button type="button" id="mail-look">What needs me?</button><button type="button" id="mail-off">Disconnect</button><span id="mail-who" class="hint"></span></div>
+        <p id="mail-said" class="hint" role="status"></p>
+        <ul id="mail-list" class="lines"></ul>
+        <p class="hint">With a Claude key, short pieces of at most twelve mails go to Claude. Without one, everything stays on this computer and I guess.</p>
+      </div>
+    </section>
+
+    <section id="password" class="panel" hidden>
+      <h2>Has my password leaked?</h2>
+      <p>Type it below, never say it out loud. It stays in this browser: only five letters of its fingerprint are sent, which many other passwords share.</p>
+      <form id="password-form" class="row"><label for="password-words">Password</label><input id="password-words" type="password" maxlength="200" required autocomplete="off" autocapitalize="none" spellcheck="false"><button type="submit" id="password-go">Check</button></form>
+      <p id="password-answer" class="big-answer" role="status"></p>
+      <p id="password-insecure" class="note" hidden>This only works when the page is opened on the computer that runs me, or with a safe https address.</p>
+    </section>
+    <!-- end of working -->
+
+    <!-- undoing -->
+    <section id="file-history" class="panel" hidden>
+      <h2>Undo for your files</h2>
+      <p>I keep earlier versions of the files in your folders, so you can get one back after a change or a delete. Say "bring back essay.docx as it was this morning" or "what did I change today".</p>
+      <label class="switch"><input type="checkbox" id="undo-on"><span>Keep old versions of my files</span></label>
+      <p id="undo-state" role="status"></p>
+      <ul id="undo-folders" class="lines"></ul>
+      <form id="undo-add" class="row"><label for="undo-folder">Add a folder</label><input id="undo-folder" class="wide" maxlength="1000" autocomplete="off" required placeholder="C:\Users\you\Documents"><button type="submit">Add</button></form>
+      <div class="row"><label for="undo-limit">Room for copies, in GB</label><input id="undo-limit" type="number" min="1" max="500" inputmode="numeric"><button type="button" id="undo-clear" class="danger">Delete the old versions</button></div>
+      <h3>Changed files</h3>
+      <form id="undo-search" class="row" role="search"><label for="undo-words">Find a file</label><input id="undo-words" class="wide" type="search" maxlength="100" autocomplete="off"></form>
+      <label class="switch"><input type="checkbox" id="undo-all"><span>Show the last 14 days, not only today</span></label>
+      <ul id="undo-list" class="lines"></ul>
+      <p id="undo-none" class="hint" hidden></p>
+      <div id="undo-file" hidden>
+        <h3 id="undo-name"></h3>
+        <ul id="undo-versions" class="lines"></ul>
+        <pre id="undo-diff" class="diff" hidden></pre>
+      </div>
+      <p class="hint">I look for changes every few minutes, so two saves close together can leave one version. Files over 50 MB, files with passwords in their name and files that are only online are left out. The copies stay on this computer, are not in backups, and go after 14 days.</p>
+    </section>
+
+    <section id="photo-sort" class="panel" hidden>
+      <h2>Sort photos</h2>
+      <p>I look for copies, look-alikes, blurry and dark pictures. Nothing is removed until you tick it and say so. Say "sort my photos" or "find duplicate photos".</p>
+      <form id="photo-form" class="row"><label for="photo-folder">Folder</label><input id="photo-folder" class="wide" maxlength="1000" autocomplete="off" placeholder="Pictures"><button type="submit">Look</button><button type="button" id="photo-stop" hidden>Stop</button></form>
+      <p id="photo-state" role="status"></p>
+      <div id="photo-groups"></div>
+      <div class="row" id="photo-actions" hidden><button type="button" id="photo-delete" class="danger">Remove the ticked ones</button><span id="photo-count" class="hint"></span></div>
+      <p class="hint">Only exact copies are ticked for you. Removed photos go to the recycle bin. Where there is none, they go to a folder called "Cheddar removed" next to them. This happens on your computer only.</p>
+    </section>
+    <!-- end of undoing -->
+
+    <!-- unlocking -->
+    <section id="unlocking" class="panel" hidden>
+      <h2>Unlock this computer</h2>
+      <p>Open the lock screen from your phone, before you sit down. Press Unlock here or on the Control page, or type "unlock my computer".</p>
+      <p id="unlock-state" role="status"></p>
+      <div class="row"><button type="button" id="unlock-now" class="main" hidden>Unlock it now</button><button type="button" id="unlock-setup" hidden>Set it up</button><button type="button" id="unlock-away" class="danger" hidden>Forget the password</button></div>
+      <p class="hint">A window opens on this computer, and you type or paste your Windows password or PIN there, once. Windows keeps it encrypted, and I never see it. Whoever has your unlocked phone can then open this computer.</p>
+      <label class="switch" id="unlock-voice-row" hidden><input type="checkbox" id="unlock-voice"><span>Also by voice, when I see my owner's face. Somebody could show me a photo of it, so leave this off if that worries you.</span></label>
+    </section>
+    <!-- end of unlocking -->
     </div>
     <div id="games" class="group" data-name="Games and projects" hidden>
     <!-- recording -->
@@ -291,6 +535,116 @@
       <p class="hint">Of a browser I only remember the window, not the page. This works on Windows.</p>
     </section>
     <!-- end of playing -->
+
+    <!-- making -->
+    <section id="broke" class="panel" hidden>
+      <h2>What did I break?</h2>
+      <p>I compare what changed since your game last worked with the errors in Unity. Say "what did I break" or "what made my game slower".</p>
+      <div class="row"><label class="switch">Project <select id="broke-project"></select></label><label class="switch">Since <select id="broke-since"><option value="">it last worked</option><option value="today">this morning</option><option value="yesterday">yesterday</option><option value="this week">a week ago</option></select></label></div>
+      <div class="row"><button type="button" id="broke-go">What did I break?</button><button type="button" id="broke-slow">What made it slower?</button><button type="button" id="broke-works">It works now</button></div>
+      <p id="broke-answer" class="answer" role="status"></p>
+      <p id="broke-how" class="hint"></p>
+      <ul id="broke-files" class="lines"></ul>
+      <div class="row"><button type="button" id="broke-explain" hidden>Explain it</button></div>
+      <p id="broke-explained" class="answer"></p>
+      <p class="hint">I only read your project. "Explain it" sends the changed lines and the errors to Claude.</p>
+    </section>
+
+    <section id="missing" class="panel" hidden>
+      <h2>Missing pieces</h2>
+      <p>I look through your scenes and prefabs for missing scripts, materials, sounds and colliders. Say "what's missing in my scene".</p>
+      <div class="row"><label class="switch">Project <select id="missing-project"></select></label><button type="button" id="missing-go">Check it</button></div>
+      <p id="missing-answer" class="answer" role="status"></p>
+      <ul id="missing-list" class="lines"></ul>
+      <p class="hint">What your scripts set while the game runs can show up here although it is fine.</p>
+    </section>
+
+    <section id="translate" class="panel" hidden>
+      <h2>Translate my game</h2>
+      <p>I find the texts of your game, have Claude translate them from English, and mark the ones that may not fit. Say "translate my game into Greek".</p>
+      <div class="row"><label class="switch">Project <select id="texts-project"></select></label><button type="button" id="texts-find">Find the texts</button></div>
+      <p id="texts-state" class="hint" role="status"></p>
+      <div id="texts-some" hidden>
+        <fieldset id="texts-languages" class="row"><legend>Translate into</legend></fieldset>
+        <label for="texts-glossary">Names to keep, one on each line. For your own word write: mana = μάνα</label>
+        <textarea id="texts-glossary" rows="3" maxlength="4000"></textarea>
+        <div class="row"><button type="button" id="texts-go">Translate</button></div>
+        <div id="texts-done" hidden>
+          <div class="row"><label class="switch">Show <select id="texts-language" aria-label="Language to show"></select></label><label class="switch"><input type="checkbox" id="texts-problems"><span>Only the ones to look at</span></label></div>
+          <ul id="texts-list" class="lines"></ul>
+          <div class="row"><button type="button" id="texts-before">Earlier</button><span id="texts-count" class="hint"></span><button type="button" id="texts-after">More</button></div>
+          <div class="row"><button type="button" id="texts-write">Save for Unity</button><a id="texts-download" class="button" href="/texts.csv" download="Cheddar texts.csv">Download the file</a></div>
+          <p class="hint">In Unity, open your string table and choose Import, CSV. I never write into your project.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="balance" class="panel" hidden>
+      <h2>Balance tester</h2>
+      <p>I start your built game many times at night and count how often the level is won and what it's lost to. Say "test my level tonight".</p>
+      <p class="hint">I can't play a game by myself. Your game says how to play it, with a small file in your project.</p>
+      <div class="row"><button type="button" id="balance-helper">Save the helper file</button></div>
+      <form id="balance-form">
+        <div class="row"><label for="balance-exe">The game's .exe</label><input id="balance-exe" class="wide" list="balance-games" maxlength="500" autocomplete="off" required><datalist id="balance-games"></datalist></div>
+        <div class="row"><label for="balance-level">Level (the scene's name)</label><input id="balance-level" maxlength="80" autocomplete="off" placeholder="the first one"></div>
+        <div class="row"><label class="switch">Runs <input id="balance-runs" type="number" min="1" max="500" required></label><label class="switch">At most minutes <input id="balance-minutes" type="number" min="1" max="240" required></label><button type="submit">Save</button></div>
+      </form>
+      <div class="row"><button type="button" id="balance-night">Test it tonight</button><button type="button" id="balance-now">Test it now</button><button type="button" id="balance-stop" class="danger" hidden>Stop</button></div>
+      <p id="balance-state" class="answer" role="status"></p>
+      <ul id="balance-results" class="lines"></ul>
+    </section>
+    <!-- end of making -->
+
+    <!-- replays -->
+    <section id="trailer" class="panel" hidden>
+      <h2>Trailer</h2>
+      <p>I pick the loudest and busiest moments of your clips and cut them into one video, on the beat of your music. Say "make a 30 second trailer".</p>
+      <form id="trailer-form">
+        <div class="row"><label for="trailer-length">Seconds</label><input id="trailer-length" type="number" min="10" max="180" required>
+          <label for="trailer-fps">Pictures a second</label><select id="trailer-fps"><option value="0">as the videos</option><option value="30">30</option><option value="60">60</option></select></div>
+        <div class="row"><label for="trailer-title">Title at the start and end</label><input id="trailer-title" class="wide" maxlength="80" autocomplete="off" placeholder="Leave empty for none"></div>
+        <div class="row"><label for="trailer-music">Music file</label><input id="trailer-music" class="wide" maxlength="500" autocomplete="off" placeholder="C:\Users\you\Music\song.mp3"></div>
+        <div class="row"><button type="button" id="trailer-find">Find the moments</button><button type="submit" id="trailer-make">Make the trailer</button><button type="button" id="trailer-stop" hidden>Stop</button><button type="button" id="trailer-show" hidden>Open the folder</button></div>
+      </form>
+      <p id="trailer-state" role="status"></p>
+      <ul id="trailer-moments" class="lines"></ul>
+      <form id="trailer-add" class="row"><label for="trailer-path">Another video</label><input id="trailer-path" class="wide" maxlength="500" required autocomplete="off" placeholder="The whole path of the file"><button type="submit">Add</button></form>
+      <ul id="trailer-files" class="lines"></ul>
+      <p class="hint">I use as many of the strongest ticked moments as fit, in the order you see. Untick one to leave it out, or move it up and down. I never write over a file, and I wait while a game runs.</p>
+    </section>
+
+    <section id="coach" class="panel" hidden>
+      <h2>Coach</h2>
+      <p>Say "what did I do wrong" after a clip. I name up to three mistakes and what to do instead.</p>
+      <form id="coach-form" class="row"><label for="coach-clip">Clip</label><select id="coach-clip"></select><button type="submit" id="coach-go">Look at it</button></form>
+      <p id="coach-state" role="status"></p>
+      <p id="coach-habit"></p>
+      <div id="coach-list"></div>
+      <div class="row"><button type="button" id="coach-forget" class="danger" hidden>Delete all advice</button></div>
+      <p class="hint">Up to 12 small pictures from the clip go to Claude, with faces hidden, only when you ask. It costs a few cents each time, at most 10 times a day. Not during a match against others.</p>
+    </section>
+
+    <section id="wherewas" class="panel" hidden>
+      <h2>Where was I?</h2>
+      <p>Back in a game after weeks? Say "where was I in Elden Ring". While you play you can say "note for this game: the key is in the tower".</p>
+      <label class="switch"><input type="checkbox" id="where-on"><span>Keep the last 3 pictures of each game</span></label>
+      <p id="where-state" role="status"></p>
+      <form id="where-form" class="row"><label for="where-game">Game</label><input id="where-game" maxlength="80" required autocomplete="off"><label for="where-words">Note</label><input id="where-words" class="wide" maxlength="300" required autocomplete="off"><button type="submit">Add the note</button></form>
+      <div id="where-list"></div>
+      <p class="hint">The pictures are taken every few minutes, with faces hidden, and stay on this computer. When you ask, Claude looks at them if you have a key.</p>
+    </section>
+
+    <section id="saves" class="panel" hidden>
+      <h2>Saves of your games</h2>
+      <p>I keep copies of your saves, so that a broken or lost one can come back. Say "back up my saves" or "bring back my save from yesterday".</p>
+      <label class="switch"><input type="checkbox" id="saves-all"><span>Copy the saves of all games by myself when they change</span></label>
+      <p id="saves-where" class="hint"></p>
+      <p id="saves-none" class="hint" hidden>I don't see the saves of any game yet. Play one with this switched on, or choose its folder below.</p>
+      <div id="saves-list"></div>
+      <form id="saves-form" class="row"><label for="saves-name">Game</label><input id="saves-name" maxlength="80" required autocomplete="off"><label for="saves-folder">Folder of its saves</label><input id="saves-folder" class="wide" maxlength="500" required autocomplete="off"><button type="submit">Use this folder</button></form>
+      <p class="hint">Close a game before you bring a save back. Steam Cloud may put its own copy back; if it does, switch Steam Cloud off for that game and try again.</p>
+    </section>
+    <!-- end of replays -->
     </div>
     <div id="my-things" class="group" data-name="Things and shopping" hidden>
     <!-- belongings -->
@@ -474,6 +828,60 @@
       <div id="call-notes-list"></div>
     </section>
     <!-- end of talking -->
+
+    <!-- living -->
+    <section id="my-life" class="panel" hidden>
+      <h2>Ask my life</h2>
+      <p>One question over what I already keep: your calendar, papers, notes, loans, payments, parcels and more. Say "when did I last see the dentist" or "how much did I pay for the internet in March".</p>
+      <form id="life-form" class="row"><label for="life-words" class="hidden">Question</label><input id="life-words" class="wide" type="search" maxlength="300" required autocomplete="off" placeholder="When did I buy my headphones?"><button type="submit">Ask</button></form>
+      <div id="life-found" class="outcome" role="status" hidden><h3 id="life-say"></h3><ul id="life-lines" class="lines"></ul></div>
+      <p class="hint">I only answer from what I find, and say where from. If my own search isn't clear, I send Claude your question and a few short lines. Payments, medicine, who was here and your computer time never leave this computer.</p>
+    </section>
+
+    <section id="decide" class="panel" hidden>
+      <h2>Decide with me</h2>
+      <p>I ask at most three short questions and then say what I'd do and why. Say "help me decide" or "should I buy the desk or the chair".</p>
+      <form id="decide-form" class="row"><label for="decide-choice">What are you deciding?</label><input id="decide-choice" class="wide" maxlength="200" required autocomplete="off" placeholder="the desk or the chair"><button type="submit">Start</button></form>
+      <div id="decide-now" class="outcome" role="status" hidden>
+        <p id="decide-say" class="step"></p>
+        <form id="decide-answer" class="row"><label for="decide-words" class="hidden">Your answer</label><input id="decide-words" class="wide" maxlength="300" required autocomplete="off"><button type="submit">Answer</button><button type="button" id="decide-stop">Stop</button></form>
+        <div id="decide-after" class="row"><button type="button" id="decide-keep">Keep it</button><button type="button" id="decide-remind">Ask me in a month how it went</button></div>
+      </div>
+      <div id="decide-waiting"></div>
+      <details id="decide-old" hidden><summary>Kept decisions</summary><ul id="decide-kept" class="lines"></ul></details>
+      <label class="switch"><input type="checkbox" id="decide-knows"><span>Let Claude use what I told you about myself when you help me decide</span></label>
+      <p class="hint">With a Claude key, Claude writes the questions and the advice. Without one I compare the two by what matters most to you.</p>
+    </section>
+
+    <section id="trips" class="panel" hidden>
+      <h2>Trips</h2>
+      <p>Your tickets and bookings in the order of the days, and when to leave. Say "I'm leaving for Athens on Friday", "what time is my train" or "is everything ready for my trip".</p>
+      <div id="trip-list"></div>
+      <p id="trip-none" class="hint" hidden>No trip coming up.</p>
+      <p><a id="trip-copy" href="/trip.html" hidden>Open the copy that works without internet</a></p>
+      <h3>Add a ticket or a booking</h3>
+      <div id="trip-read">
+        <div class="row"><button type="button" id="trip-photo-go">Photo of it</button><input id="trip-photo" type="file" accept="image/*" hidden><button type="button" id="trip-file-go">PDF file</button><input id="trip-file" type="file" accept="application/pdf,.pdf" hidden></div>
+        <form id="trip-paste" class="fields"><label for="trip-words">Or paste the mail</label><textarea id="trip-words" rows="3" maxlength="20000" required></textarea><div class="row"><button type="submit">Read it</button></div></form>
+      </div>
+      <details><summary>Type it in</summary>
+        <form id="trip-form">
+          <div class="row"><label for="trip-kind">Kind</label><select id="trip-kind"><option value="train">train</option><option value="flight">flight</option><option value="ferry">ferry</option><option value="bus">bus</option><option value="hotel">hotel</option><option value="other">other</option></select></div>
+          <div class="row"><label for="trip-from">From</label><input id="trip-from" maxlength="80" autocomplete="off"><label for="trip-to">To</label><input id="trip-to" maxlength="80" autocomplete="off"></div>
+          <div class="row"><label for="trip-start">Leaves or check-in</label><input id="trip-start" type="datetime-local" required><label for="trip-end">Arrives or check-out</label><input id="trip-end" type="datetime-local"></div>
+          <div class="row"><label for="trip-code">Booking code</label><input id="trip-code" maxlength="40" autocomplete="off"><label for="trip-seat">Seat</label><input id="trip-seat" maxlength="20" autocomplete="off"></div>
+          <div class="row"><label for="trip-name">Name or number</label><input id="trip-name" maxlength="80" autocomplete="off"><label for="trip-address">Address</label><input id="trip-address" class="wide" maxlength="200" autocomplete="off"></div>
+          <div class="row"><button type="submit">Add</button></div>
+        </form>
+      </details>
+      <details><summary>Getting there</summary>
+        <form id="trip-way" class="row"><label for="trip-place">It takes this long to get to</label><input id="trip-place" maxlength="60" required autocomplete="off" placeholder="airport"><label for="trip-minutes">Minutes</label><input id="trip-minutes" type="number" min="0" max="1440" required><button type="submit">Save</button></form>
+        <p id="trip-ways" class="hint"></p>
+        <div id="trip-buffers" class="row"></div>
+        <p class="hint">How long before it goes you want to be there.</p>
+      </details>
+    </section>
+    <!-- end of living -->
     </div>
     <div id="together" class="group" data-name="Together" hidden>
     <!-- sharing -->
@@ -559,6 +967,72 @@
       </div>
     </section>
     <!-- end of nearby -->
+
+    <!-- jointly -->
+    <section id="screen" class="panel" hidden>
+      <h2>A friend's screen</h2>
+      <p>What a friend shows you from their computer. Tap the picture to point at something: a ring shows up on their screen. You can't click or type there.</p>
+      <p id="screen-now" class="big-answer" role="status"></p>
+      <div id="screen-ask" class="row" hidden><button type="button" id="screen-yes">Yes, show me</button><button type="button" id="screen-no">No</button></div>
+      <div id="screen-frame" class="shared-screen" hidden>
+        <div class="shared-screen-page"><img id="screen-picture" alt="The screen of your friend"><span id="screen-dot" class="shared-screen-dot" hidden></span></div>
+        <strong id="screen-over"></strong>
+      </div>
+      <div id="screen-buttons" class="row" hidden><button type="button" id="screen-size">Actual size</button><button type="button" id="screen-stop" class="danger">Stop showing</button></div>
+    </section>
+
+    <section id="show-screen" class="panel" hidden>
+      <h2>Show my screen</h2>
+      <p>Show a friend one window or one screen of this computer. They say yes first, and they can only look and point. Say "show Fame this window" or "show Fame my screen", and "stop showing" to end.</p>
+      <p id="show-now" class="big-answer" role="status"></p>
+      <div class="row"><button type="button" id="show-stop" class="danger" hidden>Stop showing</button></div>
+      <form id="show-form" hidden>
+        <div class="row"><label for="show-friend">To</label><select id="show-friend"></select></div>
+        <div class="row"><label for="show-what">What</label><select id="show-what" class="wide"></select></div>
+        <div class="row"><button type="submit">Show it</button></div>
+      </form>
+    </section>
+
+    <section id="our-music" class="panel" hidden>
+      <h2>Listen together</h2>
+      <p>The same song at the same moment in both homes, with one queue. Each home plays it on its own Spotify, so you both need Premium. Say "listen together with Fame", "add a song to our queue" or "skip this one".</p>
+      <p id="music-now" class="big-answer" role="status"></p>
+      <p id="music-apart" class="hint"></p>
+      <ul id="music-next" class="lines" aria-label="What comes next"></ul>
+      <div id="music-doing" class="row" hidden><button type="button" id="music-play">Pause</button><button type="button" id="music-skip">Skip this one</button><button type="button" id="music-stop" class="danger">Stop listening together</button></div>
+      <form id="music-add" class="row" hidden><label for="music-song" class="hidden">Song</label><input id="music-song" class="wide" maxlength="100" required autocomplete="off" placeholder="a song, maybe with by and the artist"><button type="submit">Add to our queue</button></form>
+      <form id="music-ask" hidden>
+        <div class="row"><label for="music-friend">With</label><select id="music-friend"></select></div>
+        <div class="row"><label for="music-first">First song, if you like</label><input id="music-first" class="wide" maxlength="100" autocomplete="off"></div>
+        <div class="row"><button type="submit">Ask them</button></div>
+      </form>
+    </section>
+    <!-- end of jointly -->
+
+    <!-- ringing -->
+    <section id="myphone" class="panel" hidden>
+      <h2>My phone</h2>
+      <p>I can call your phone and you can call me, home, or a friend, over Tailscale and without anybody else in between. Say "call my phone", or "call me at 7 and say get up".</p>
+      <ul id="handsets" class="lines"></ul>
+      <p id="no-handsets" class="hint" hidden>No phone is connected yet.</p>
+      <label class="switch"><input type="checkbox" id="ring-friends"><span>When a friend calls, my phone rings too</span></label>
+      <label class="switch"><input type="checkbox" id="ring-guard"><span>Call me when the guard sees somebody</span></label>
+      <details id="phone-how"><summary>Connect a phone</summary>
+        <p id="phone-first" class="note" hidden>First let your phones open this page: Settings, Phones.</p>
+        <h3>Android</h3>
+        <ol>
+          <li>Open this page on the phone, and press <a href="/phone">Phone</a>.</li>
+          <li>Press Get the app. Android asks whether this browser may install apps: allow it.</li>
+          <li>Open the app once, and allow the microphone and the notifications.</li>
+          <li>Go back to the page and press Connect the app.</li>
+        </ol>
+        <h3>iPhone</h3>
+        <p>Apple only lets an app in through a computer. <a id="iphone-how" target="_blank" rel="noreferrer">The steps are here</a>. With a free Apple account it has to be put on again every 7 days.</p>
+        <h3>Without an app</h3>
+        <p>Open <a href="/phone">Phone</a> in the phone's browser. It rings while that page is open. When it is closed, you get a message instead if alerts are on for that phone, and pressing it answers.</p>
+      </details>
+    </section>
+    <!-- end of ringing -->
     </div>
 
     <div id="everything" class="group" data-name="All features" hidden>
@@ -593,6 +1067,16 @@
 <script src="/tools-household.js"></script>
 <script src="/tools-costs.js"></script>
 <script src="/tools-sharing.js"></script>
+<script src="/tools-making.js"></script>
+<script src="/tools-replays.js"></script>
+<script src="/tools-working.js"></script>
+<script src="/tools-undoing.js"></script>
+<script src="/tools-cooking.js"></script>
+<script src="/tools-rooms.js"></script>
+<script src="/tools-living.js"></script>
+<script src="/tools-jointly.js"></script>
+<script src="/tools-ringing.js"></script>
+<script src="/tools-unlocking.js"></script>
 <script src="/tools-features.js"></script>
 </body>
 </html>

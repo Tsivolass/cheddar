@@ -98,6 +98,7 @@ class Alerts:
         self._lock = threading.Lock()
         self._last = {}
         self._timer = None
+        self.also = lambda kind, message: None      # hears of it as well, such as what calls the owner's phone
 
     # -- phones ----------------------------------------------------------------------------------
 
@@ -167,6 +168,7 @@ class Alerts:
                 self._timer.daemon = True
                 self._timer.start()
         else:
+            self.also(kind, message)
             threading.Thread(target=self.tell, args=(kind, message, page), name="alert", daemon=True).start()
 
     def _if_out(self):

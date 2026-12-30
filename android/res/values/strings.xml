@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start">Open Cheddar\'s page in this phone\'s browser, press Phone, and then Connect the app.</string>
+    <string name="start_again">This phone was removed from Cheddar. To connect it again, open Cheddar\'s page in this phone\'s browser, press Phone, and then Connect the app.</string>
+    <string name="connect_title">Connect with this Cheddar?</string>
+    <string name="connect_text">%1$s\n\nOnly press Connect if that is your own computer. It can ring this phone then.</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">Cancel</string>
+    <string name="lost">I can\'t open Cheddar\'s page. Is Tailscale on, here and at home?</string>
+    <string name="again">Try again</string>
+    <string name="fix">Fix it</string>
+    <string name="need_microphone">I need the microphone for calls.</string>
+    <string name="need_notifications">I can\'t ring without notifications.</string>
+    <string name="need_screen">I can\'t show a call while the phone is locked.</string>
+    <string name="need_battery">Android will put me to sleep, and then nothing rings.</string>
+    <string name="calls_you">is calling you</string>
+    <string name="calling">Calling</string>
+    <string name="connecting">Connecting</string>
+    <string name="answer">Answer</string>
+    <string name="decline">Decline</string>
+    <string name="hang_up">Hang up</string>
+    <string name="mute">Mute</string>
+    <string name="muted">Muted</string>
+    <string name="loud">Speaker</string>
+</resources>

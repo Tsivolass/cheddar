@@ -63,6 +63,9 @@ class Desk(Computer):
     def _hand_over(self, target):
         self.opened.append(target)
 
+    def idle(self):
+        return None         # not what the real computer says, on which this runs
+
 
 class Neighbour(Home):
     """A home that has the parts of `nearby`."""

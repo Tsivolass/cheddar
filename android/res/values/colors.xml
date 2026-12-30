@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#F5F4EF</color>
+    <color name="ground_icon">#F5F4EF</color>
+    <color name="ink">#24262A</color>
+    <color name="soft">#65686E</color>
+    <color name="cheddar">#F5B83D</color>
+    <color name="green">#2F7D4F</color>
+    <color name="red">#A8432D</color>
+    <color name="white">#FFFFFF</color>
+    <color name="plain">#33FFFFFF</color>
+    <color name="night">#24262A</color>
+</resources>

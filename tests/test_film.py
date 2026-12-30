@@ -1,6 +1,7 @@
 """The same film in two homes, over real local sockets. The players are pretended, but run in real time."""
 
 import re
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -317,3 +318,21 @@ def test_the_tv_as_a_player():
         assert player.now() == now
     with pytest.raises(CheddarError, match="on the TV"):
         players.find(tv, "tv")
+
+
+def test_windows_only_waits_on_some_threads(monkeypatch):
+    """"wait() cannot block a single-threaded apartment": then another thread waits."""
+    here = threading.get_ident()
+
+    class Work:
+        def wait(self, seconds):
+            if threading.get_ident() == here:
+                raise RuntimeError("wait() cannot block a single-threaded apartment")
+            return 1
+
+        def get_results(self):
+            return "found"
+    monkeypatch.setitem(sys.modules, "winrt.windows.foundation", SimpleNamespace(AsyncStatus=SimpleNamespace(COMPLETED=1)))
+    for name in ("winrt", "winrt.windows"):
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace())
+    assert players.Windows._done(Work()) == "found"

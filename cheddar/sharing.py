@@ -309,7 +309,7 @@ def add(a, kit):
     def tell(words):
         kit.announce(words, quiet=kit.quiet() or kit.playing())
     a.tools.board = Board(tools.Shelf(a.store, "board"), a.friends, tell, kit.note, kit.quiet)
-    a.tools.film = Film(a.friends, lambda on=None: players.find(a.hands and a.hands.tv, on), lambda question, yes, no: tools.offer(a, kit, question, yes, no), kit.announce,
+    a.tools.film = Film(a.friends, lambda on=None: players.find(a.hands and a.hands.tv, on), lambda question, yes, no: tools.offer(a, tools.awake(a, kit), question, yes, no), kit.announce,
                         lambda page: a.hands and a.hands.computer.visit(page))
     a.tools.film.browser = handover.Browser()
     return [a.tools.board, a.tools.film]

@@ -27,6 +27,7 @@ TRAVEL = 30             # minutes on the way, unless somebody chose something el
 SOON = 10               # minutes before one without a place
 NOTICE = 20             # minutes before having to leave
 DAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+VIDEO = re.compile(r"zoom\.us/|teams\.(?:microsoft|live)\.com/|meet\.google\.com/|webex\.com/", re.I)
 # Outlook has its own names for time zones.
 WINDOWS_ZONES = {"gtb standard time": "Europe/Athens", "e. europe standard time": "Europe/Chisinau", "fle standard time": "Europe/Kiev", "gmt standard time": "Europe/London",
                  "w. europe standard time": "Europe/Berlin", "romance standard time": "Europe/Paris", "central europe standard time": "Europe/Budapest",
@@ -193,7 +194,8 @@ def _occurrences(e, changed, horizon, now):
         if ends < now - timedelta(days=31):
             continue
         out.append({"title": _plain(e.get("SUMMARY", ("something",))[0])[:120] or "something", "place": _plain(e.get("LOCATION", ("",))[0])[:120],
-                    "start": begins.timestamp(), "end": ends.timestamp(), "all_day": all_day})
+                    "start": begins.timestamp(), "end": ends.timestamp(), "all_day": all_day,
+                    "video": any(VIDEO.search(e.get(k, ("",))[0]) for k in ("LOCATION", "DESCRIPTION", "URL", "X-GOOGLE-CONFERENCE"))})
     return out
 
 
@@ -277,8 +279,8 @@ class Agenda:
 
     def add(self, title, at, place="", all_day=False):
         row = {"id": secrets.token_hex(4), "title": title, "at": at, "place": place, "all_day": all_day}
-        old = self.clock() - 86400
-        self.store.set_state("entries", [*(r for r in self.store.get_state("entries", []) if r["at"] > old), row][-300:])
+        old = self.clock() - 370 * 86400        # so that "when did I last see the dentist" has an answer
+        self.store.set_state("entries", [*(r for r in self.store.get_state("entries", []) if r["at"] > old), row][-1000:])
         return row
 
     def remove(self, number):
@@ -289,7 +291,7 @@ class Agenda:
 
     def between(self, start, end):
         """Everything that is on between two moments, soonest first."""
-        own = [{"title": r["title"], "place": r["place"], "start": r["at"], "end": r["at"] + (86400 if r["all_day"] else 3600), "all_day": r["all_day"], "id": r["id"]}
+        own = [{"title": r["title"], "place": r["place"], "start": r["at"], "end": r["at"] + (86400 if r["all_day"] else 3600), "all_day": r["all_day"], "id": r["id"], "video": bool(VIDEO.search(r["place"]))}
                for r in self.store.get_state("entries", [])]
         return sorted((e for e in [*self.online, *own] if e["start"] < end and (e["start"] >= start or e["end"] > start)), key=lambda e: (e["start"], not e["all_day"]))
 

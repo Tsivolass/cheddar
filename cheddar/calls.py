@@ -109,6 +109,8 @@ class Call:
         self.muted = self.leaving = False       # leaving: I just told them that it ends
         self.began, self.answered = time.time(), None
         self.wire = self.pictures = self.speaker = self.watcher = None
+        self.handset = None     # the line to a phone, if somebody talks there instead of in this room
+        self.also_ringing = None        # the line to the phones that ring together with this room
         self.linked, self.unsent = threading.Event(), []        # is there a line yet, and what happened before that
         self.echo, self.level, self.step = Echo(), Level(), InStep()
         self.playing = 0.0                      # how loud the friend was just now
@@ -119,6 +121,11 @@ class Call:
     @property
     def name(self):
         return self.friend["name"]
+
+    @property
+    def with_phone(self):
+        """Is one of the two sides a phone? Then there are no pictures."""
+        return bool(self.handset or self.friend.get("phone"))
 
 
 class Calls:
@@ -134,6 +141,7 @@ class Calls:
         self.also = lambda t, voice: None       # also(t, voice): what else can be said during a call, set by `follow`
         self.awaited = "", 0.0, False           # (friend id, until when, with pictures): the friend goes on from another computer of theirs
         self.words = None       # translates calls and takes notes of them (oncall.py)
+        self.phones = lambda call: None     # rings the owner's phones as well and returns the line to them (ringing.py)
         link.ring = self.ring
 
     @staticmethod
@@ -148,14 +156,15 @@ class Calls:
 
     # -- calling somebody ---------------------------------------------------------------------------
 
-    def start(self, friend, video=False):
-        """Call a friend, one of `link.friends()`. Returns what to say."""
-        if self.voice() is None:
+    def start(self, friend, video=False, handset=None):
+        """Call a friend, one of `link.friends()`, from this room or from a `handset`. Returns what to say."""
+        if self.voice() is None and not handset:
             raise CheddarError("I need a microphone on this computer for calls. You can choose one on my Settings page.")
         with self.lock:
             if self.call:
                 raise CheddarError(f"You're on a call with {self.call.name} already.")
             call = self.call = Call(friend, secrets.token_hex(16), True, video)
+            call.handset = handset
         name = friend["name"]
         try:
             status, wire = self.link.call(friend["id"], {"id": call.id, "kind": "ring", "video": video})
@@ -175,7 +184,64 @@ class Calls:
         self._go(self._listen, call)
         self._go(self._send, call)
         self._go(self._wait, call)
+        if handset:
+            self._go(self._from_handset, call)
         return f"Calling {name}."
+
+    # -- phones: a call between one and this room, or between one and a friend -----------------------------------
+
+    def phone(self, line, name, outgoing):
+        """A call between this room and a phone: `line` is the Ringing to it. Returns what to say."""
+        if self.voice() is None:
+            raise CheddarError("There is no microphone here to talk through." if outgoing else "The computer at home has no microphone, so you can't talk through it.")
+        with self.lock:
+            if self.call:
+                raise CheddarError(f"You're on a call with {self.call.name} already." if outgoing else "They are on another call.")
+            call = self.call = Call({"id": "", "name": name, "phone": True}, line.id, outgoing, False)
+        self._connected(call, line)
+        self._go(self._listen, call)
+        self._go(self._send, call)
+        self._go(self._wait if outgoing else self._announce, call)
+        return f"Calling {name[:1].lower()}{name[1:]}." if name.startswith("Your ") else f"Calling {name}."
+
+    def _from_handset(self, call):
+        """What comes from the phone, for the friend."""
+        line = call.handset
+        try:
+            while call.state != "over":
+                kind, data = line.receive()
+                if kind == b"A" and call.state == "talking" and not call.muted:
+                    with call.some:
+                        call.out.append(data)
+                        call.some.notify()
+                elif kind == b"E" and json.loads(data).get("event") == "end":
+                    break
+        except OSError:
+            pass
+        if self.call is call:
+            try:
+                self.hang_up()
+            except CheddarError:
+                pass            # the friend was faster
+
+    def _ring_phones(self, call, line):
+        """The phones ring together with this room. Whoever is first has the call."""
+        try:
+            while call.state == "ringing":
+                kind, data = line.receive()
+                event = json.loads(data).get("event") if kind == b"E" else ""
+                if event == "answer":
+                    with self.lock:
+                        if call.state != "ringing":
+                            return
+                        call.state, call.handset = "answering", line
+                    self._talk(call)
+                    self._event(call, "answer")
+                    return self._from_handset(call)
+                if event in ("decline", "end"):
+                    return self.decline()
+        except (OSError, CheddarError):
+            pass            # somebody was faster, or it stopped
 
     def _drop(self, call):
         with self.lock:
@@ -205,9 +271,11 @@ class Calls:
         time.sleep(2.0)     # "Calling Fame" comes first
         while call.state == "calling":
             if time.time() - call.began > RING_FOR:
+                self._event(call, "end")
                 self._over(call, f"{call.name} isn't answering.")
                 return
-            self.chime(WAIT)
+            if not call.handset:
+                self.chime(WAIT)
             time.sleep(AGAIN - 2)
 
     # -- being called ---------------------------------------------------------------------------------
@@ -226,7 +294,7 @@ class Calls:
                 if not goes_on:
                     self.tell(f"{friend['name']} tried to call you.", quiet=True)
                 return "busy", None
-            if self.voice() is None:
+            if self.voice() is None and not self.phones(None):
                 self._missed(friend["name"])
                 return "no_mic", None
             if not self.awake() and not goes_on:
@@ -265,7 +333,12 @@ class Calls:
         if not call.linked.wait(LINKED_IN):     # their computer went away just now
             return self._over(call, "")
         words = f"{call.name} is {'video calling' if call.asked_for_video else 'calling'}."
-        self.alert(words)
+        if not call.with_phone:
+            call.also_ringing = self.phones(call)
+            if call.also_ringing:
+                self._go(self._ring_phones, call, call.also_ringing)
+            else:
+                self.alert(words)
         self.chime(RING)
         if call.state == "ringing":
             self.tell(f"{words} Say answer to answer, or decline to decline.")
@@ -305,6 +378,8 @@ class Calls:
             if not call or call.state != "ringing":
                 raise CheddarError("Nobody is calling.")
             call.state = "answering"
+        if call.also_ringing:
+            call.also_ringing.close("Answered at home.")
         try:
             self._talk(call)
         except CheddarError as error:
@@ -326,6 +401,9 @@ class Calls:
 
     def _talk(self, call):
         """Connect the microphone and the speaker."""
+        if call.handset:
+            call.answered, call.state = time.time(), "talking"
+            return call.handset.answered()
         voice = self.voice()
         if voice is None:
             raise CheddarError("My microphone is gone, so I can't take the call.")
@@ -334,8 +412,10 @@ class Calls:
         call.to_speaker, call.from_speaker = Resampler(RATE, call.speaker.rate), Resampler(call.speaker.rate)
         voice.on_call(self.heard, lambda samples, rate: call.speaker.playing.mix(Resampler(rate, call.speaker.rate)(samples)))
         call.answered, call.state = time.time(), "talking"      # only now, so that the first word isn't lost
+        if call.friend.get("phone"):
+            return call.wire.answered()
         self._event(call, "board")
-        if self.words:
+        if self.words and not call.with_phone:
             self.words.begins(call)
         if call.asked_for_video:
             try:
@@ -346,7 +426,7 @@ class Calls:
     def heard(self, sound):
         """The microphone heard this. Sends it on, and returns it without the friend's voice in it, for me to listen to."""
         call = self.call
-        if not call or call.state != "talking" or not call.speaker:
+        if not call or call.state != "talking" or not call.speaker:     # nobody is on the line, or not from this room
             return sound
         played = call.from_speaker(call.speaker.playing.just_played())
         near, played = call.step(sound, played)
@@ -380,7 +460,7 @@ class Calls:
             self._lost(call)
 
     def _still_allowed(self, call):
-        return any(f["id"] == call.friend["id"] and f["share"]["calls"] for f in self.link.friends())
+        return call.friend.get("phone") or any(f["id"] == call.friend["id"] and f["share"]["calls"] for f in self.link.friends())
 
     def _event(self, call, event, **more):
         call.leaving = call.leaving or event in ("end", "decline")
@@ -399,7 +479,9 @@ class Calls:
         try:
             while call.state != "over":
                 kind, data = call.wire.receive()
-                if kind == b"A" and call.state == "talking" and len(data) % 2 == 0:
+                if kind == b"A" and call.state == "talking" and call.handset:
+                    call.handset.send(b"A", data)
+                elif kind == b"A" and call.state == "talking" and len(data) % 2 == 0:
                     sound = np.frombuffer(data, "<i2").astype(np.float32) / 32768
                     call.speaker.playing.add(call.to_speaker(sound))
                     if self.words:
@@ -426,7 +508,7 @@ class Calls:
             self._freeze_mine(call)
         elif event in ("still", "stroke", "wipe", "thaw") and call.state == "talking":
             self._board_event(call, event, given)
-        elif self.words:
+        elif self.words and not call.with_phone:
             self.words.event(call, event, given)
         if event == "end":
             words = "" if call.state == "talking" else f"{call.name} isn't answering." if call.outgoing else ""
@@ -441,7 +523,8 @@ class Calls:
             except CheddarError as error:
                 self._event(call, "end")
                 return self._over(call, str(error))
-            self._go(self._dial_pictures, call)
+            if not call.with_phone:
+                self._go(self._dial_pictures, call)
 
     # -- pictures ---------------------------------------------------------------------------------------------
 
@@ -626,17 +709,24 @@ class Calls:
         with call.some:
             call.some.notify_all()
         voice = self.voice()
-        if voice:
+        if voice and not call.handset:
             voice.on_call(None)
-        if self.words:
+        if self.words and not call.handset:
             self.words.ends(call)
+        for line in (call.handset, call.also_ringing):
+            if line:
+                line.close(words)
         for thing in (call.speaker, call.pictures, call.wire):
             if thing:
                 try:
                     thing.finish() if thing is call.wire else thing.close()
                 except Exception:       # a sound card that is gone already
                     log.debug("closing a call", exc_info=True)
-        if before == "ringing" and missed:
+        if call.handset:
+            return
+        if before == "ringing" and missed and call.friend.get("phone"):
+            self.tell(f"You missed a call from {call.name}.", quiet=True)
+        elif before == "ringing" and missed:
             self._missed(call.name)
         elif words:
             self.tell(words)
@@ -661,7 +751,7 @@ class Calls:
             return self.answer(not understood[1]) if understood[0] == "answer" else self.decline()
         if HANG_UP.fullmatch(t):
             return self.hang_up()
-        if call.state != "talking":
+        if call.state != "talking" or call.handset:     # on a phone, they talk somewhere else
             return None
         if UNMUTE.fullmatch(t):
             return self.mute(False)
@@ -698,6 +788,8 @@ class Calls:
     def film(self, on):
         if not self.call:
             raise CheddarError("There is no call.")
+        if self.call.with_phone:
+            raise CheddarError("There are no pictures on a call with a phone.")
         self.call.camera = on
         return f"{self.call.name} can see you now." if on else "Your camera is off."
 

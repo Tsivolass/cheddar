@@ -18,6 +18,7 @@ from .brain import save_key
 from .camera import decode_jpeg, encode_jpeg, redact
 from .detect import FURNITURE, NAMES, crop
 from .link import SWITCHES
+from .shared_faces import APART
 from .store import NO_IDEA, NOT_A_THING, GhostModeError, box_of, in_view
 from .watcher import draw_box
 
@@ -653,18 +654,22 @@ def alerts_test(app, data):
 def settings(app, query):
     from .everyday import manner
     faces, friends, brain, bypassed = app.store.faces(), app.assistant.friends, app.assistant.brain, app.assistant.bypassed()
+    own, kept_apart, names = app.store.own_faces(), set(app.store.get_state(APART, [])), {f["id"]: f["name"] for f in friends.link.friends()} if friends else {}
+    elsewhere = {}
+    for r in app.store.shared_faces():
+        elsewhere.setdefault(r["name"], set()).add(names.get(r["friend"], "a friend"))
     link = {"on": False, "text": "", "listening": False, "friends": [], "asked": []}
     if friends:
         status = friends.link.status()
         link = {
             "on": friends.on, "text": status["text"], "listening": status["listening"],
             "friends": [{"id": f["id"], "name": f["name"], "share": f["share"], "since": text.humanize(f["since"]),
-                         "learn": f["learn"], "own": f["own"], "called": f["called"], "lesson": friends.lessons.get(f["id"], "")}
+                         "faces_said": friends.faces.said.get(f["id"], ""), "learn": f["learn"], "own": f["own"], "called": f["called"], "lesson": friends.lessons.get(f["id"], "")}
                         for f in friends.link.friends()],
             "asked": [{"friend": a["friend"], "what": a["what"], "when": text.humanize(a["at"]), "answered": a["answered"]}
                       for a in friends.link.asked()]}
     return {
-        "faces": [{"name": text.capitalize(n), "looks": len(v), "bypass": n in bypassed, "until": app.assistant._until(bypassed[n]) if bypassed.get(n) else ""} for n, v in faces.items()],
+        "faces": [{"name": text.capitalize(n), "looks": len(v), "own": len(own.get(n, ())), "from": sorted(elsewhere.get(n, ())), "shared": n not in kept_apart, "bypass": n in bypassed, "until": app.assistant._until(bypassed[n]) if bypassed.get(n) else ""} for n, v in faces.items()],
         "faces_ready": bool(app.house and app.house.faces), "guard": bool(app.store.get_state("guard", False)),
         "friends": link, "voice": app.local_voice is not None, "version": __version__, "folder": str(app.store.folder.resolve()),
         "rooms": [r.name for r in app.house.rooms] if app.house else [],
@@ -752,6 +757,15 @@ def learn_face(app, data):
 @write("/api/face/forget")
 def forget_face(app, data):
     return {"text": app.assistant.forget_face(_text(data, "name"))}
+
+
+@write("/api/face/share")
+def share_face(app, data):
+    """May the other Cheddars know this person too, and this one learn about them from the others?"""
+    if app.assistant.friends is None:
+        raise Refused(409, "I can't do that in this mode.")
+    app.assistant.friends.faces.share(_text(data, "name"), bool(_switch(data, "on")))
+    return {}
 
 
 @write("/api/face/bypass")

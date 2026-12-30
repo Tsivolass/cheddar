@@ -12,6 +12,7 @@ import time
 
 from . import CheddarError, actions, pc, text, training
 from .link import Link, _route
+from .shared_faces import SharedFaces
 from .store import GhostModeError, in_view
 from .text import STRONG
 
@@ -27,7 +28,9 @@ class Friends:
         self.notes = None    # notes(friend, words) takes the notes of a call, set by the program
         self.asleep = lambda: False      # is it a bad moment to speak up?
         self.lessons = {}   # friend id: how learning from them is going, in words
+        self.faces = SharedFaces(store, self.link, lambda: self.house and self.house.faces_changed())
         self._learning = threading.Lock()
+        self._faces = threading.Lock()
         self._stopping = threading.Event()
 
     @property
@@ -68,19 +71,38 @@ class Friends:
             self._give_back(row["id"])  # with another meaning of their names, everything has to be learned afresh
         if row["learn"] and (switches.get("learn") or switches.get("own") is not None):
             self.learn_soon(row["id"])
+        if switches.get("faces") is False:
+            self.faces.give_back(row["id"])
+        elif switches.get("faces"):
+            threading.Thread(target=self.know_faces, args=(row,), name="faces", daemon=True).start()
         return row
+
+    def know_faces(self, friend):
+        """The people that this friend's Cheddar knows, if both share faces."""
+        with self._faces:
+            if not any(f["id"] == friend["id"] and f["share"]["faces"] for f in self.link.friends()):
+                return
+            try:
+                self.faces.learn(friend)
+            except CheddarError as error:
+                self.faces.said[friend["id"]] = str(error)
+            except Exception as error:      # a closed memory while stopping, a full disk
+                self.faces.said[friend["id"]] = f"That didn't work ({type(error).__name__})."
+            if not any(f["id"] == friend["id"] and f["share"]["faces"] for f in self.link.friends()):      # switched off, or removed, in the meantime
+                self.faces.give_back(friend["id"])
 
     def remove(self, friend):
         row = next((f for f in self.link.friends() if friend in (f["id"], f["name"])), None)
         name = self.link.remove(friend)
         if row:
             self._give_back(row["id"])
+            self.faces.give_back(row["id"])
         return name
 
     def forget(self):
         """Everything is to be forgotten, so don't fetch it again."""
         for f in self.link.friends():
-            self.link.set_sharing(f["id"], learn=False)
+            self.link.set_sharing(f["id"], learn=False, faces=False)
         self.lessons.clear()
 
     def _give_back(self, friend_id):
@@ -95,6 +117,8 @@ class Friends:
                 self.introduce(f["id"])
                 if f["learn"] and not stopping.is_set():
                     self.learn(f["id"])
+                if f["share"]["faces"] and not stopping.is_set():
+                    self.know_faces(f)
             stopping.wait(LEARN_EVERY)
 
     def learn_soon(self, friend_id):

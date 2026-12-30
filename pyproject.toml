@@ -38,7 +38,7 @@ packages = ["cheddar"]
 version = { attr = "cheddar.__version__" }
 
 [tool.setuptools.package-data]
-cheddar = ["web/*", "words.npz", "voices.npy", "print.ttf", "print-bold.ttf", "print-licence.txt"]
+cheddar = ["web/*", "words.npz", "voices.npy", "print.ttf", "print-bold.ttf", "print-licence.txt", "CheddarUnlock.exe", "phone.apk"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

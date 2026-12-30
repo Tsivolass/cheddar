@@ -421,6 +421,6 @@ def test_everything_is_put_together(store):
     for p in parts:
         p.start()
     more.stop(parts)
-    assert not any(p.thread and p.thread.is_alive() for p in parts)
+    assert not any(getattr(p, "thread", None) and p.thread.is_alive() for p in parts)
     assert not (a.screens.on or a.desk.on or store.get_state("rewind", False) or store.get_state("posture", False))
 

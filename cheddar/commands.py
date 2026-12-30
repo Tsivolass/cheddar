@@ -228,6 +228,8 @@ class Assistant:
         said_on_call = self.calls and self.calls.handle(t, voice)
         if said_on_call:
             return Reply(said_on_call, silent=said_on_call == calls.ON_THE_LINE)
+        if self.tools.sleep and self.tools.sleep.on and self.is_owner(voice):
+            self.tools.sleep.heard(t)       # "good night" and "I'm up" count for the sleep log, whatever answers them
         rang = self.routines and self.routines.heard()
         if rang and re.fullmatch(r"(?:okay|ok|stop|enough|cancel|quiet|silence|shut up|thanks|thank you|i(?:'m| am) (?:up|awake)|yes|got it|turn (?:it|the alarm|the timer) off|turn off the (?:alarm|timer)|stop (?:it|the (?:alarm|timer)))", t):
             return Reply("Okay.")
@@ -969,7 +971,7 @@ class Assistant:
             elif not name or text.same_exact(name, wanted):
                 self._may_look_like(voice, wanted)
                 reply = self.learn_face(wanted)
-                done = len(self.store.faces().get(wanted, ())) >= 3
+                done = len(self.store.own_faces().get(wanted, ())) >= 3
                 self.pending = None if done else ("face", time.time() + 60, (wanted, asker))
                 return reply
         if not name:
@@ -1037,6 +1039,20 @@ class Assistant:
             return f"I don't know {who}'s face."
         hiding = " I'm also hiding it in the pictures I've kept, which can take a few minutes." if self.house and self.house.faces else ""
         return f"Okay, I've forgotten {who}'s face, and that they were ever here.{hiding}"
+
+    @route(r"(?P<no>do not |don't |stop |never )?(?:share|sharing) (?P<name>my|[^\W\d]+'s) face(?: with (?:anybody|anyone|the others|my other cheddars|other cheddars|(?:my )?friends))?")
+    def _share_face(self, voice, name, no=None):
+        self._need_the_owner(voice, "choose whose face I share")
+        if self.friends is None:
+            return "I can't do that in this mode."
+        name = self.store.get_state("owner", "") if name == "my" else name[:-2]
+        known = next((n for n in {*self.store.faces(), *self.friends.faces.apart()} if text.same_exact(n, name)), None)
+        if not known:
+            return f"I don't know {text.capitalize(name)}'s face." if name else "I don't know which face is yours yet."
+        self.friends.faces.share(known, not no)
+        if no:
+            return f"Okay. {text.capitalize(known)}'s face stays on this computer."
+        return f"Okay. Cheddars that share faces with this one may know {text.capitalize(known)} too."
 
     @route(r"whose faces do you know", r"(?:what|which) faces do you know", r"list faces")
     def _faces(self, voice):
