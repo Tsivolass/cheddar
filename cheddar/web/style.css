@@ -362,3 +362,14 @@ form.under { margin: 0 0 14px !important; }
 .state.ready { border-color: var(--cheddar); color: var(--ink); }
 #features-which { margin: 0; }
 #features-list h3 { margin: 22px 0 6px; }
+
+/* A friend's screen on the Tools page */
+.shared-screen { position: relative; overflow: auto; max-height: 80vh; }
+.shared-screen-page { position: relative; width: 100%; }
+.shared-screen img { display: block; width: 100%; cursor: crosshair; }
+.shared-screen.full .shared-screen-page { width: max-content; }
+.shared-screen.full img { width: auto; max-width: none; }
+.shared-screen.grey img { filter: grayscale(1) opacity(0.45); }
+.shared-screen > strong { position: absolute; top: 0.5rem; left: 0.5rem; background: #000; color: #fff; padding: 0 0.5rem; }
+.shared-screen > strong:empty { display: none; }
+.shared-screen-dot { position: absolute; width: 1.5rem; height: 1.5rem; margin: -0.75rem; border: 3px solid #ff7a00; border-radius: 50%; pointer-events: none; }

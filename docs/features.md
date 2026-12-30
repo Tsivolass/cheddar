@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-113 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+115 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -161,6 +161,8 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Spoken messages** | Says it out loud over there. | “tell Fame dinner is ready” | Another Cheddar that is linked with this one |
 | **At your friend's** | Who is home, and where a thing is, if they allow it. | “is Fame home”, “is my drill at Fame's” | Another Cheddar that is linked with this one |
 | **Watch together** | The same film at the same second in both homes. | “watch Dune with Fame” | Another Cheddar that is linked with this one, Windows |
+| **Show your screen** | Shows a friend one window or screen. They can point, not click. | “show Fame my screen”, “show Fame this window”, “stop showing” | Another Cheddar that is linked with this one, Windows |
+| **Listen together** | The same song at the same moment in both homes, with one queue. | “listen together with Fame”, “play some jazz for us both”, “add Hotel California to our queue”, “what's next in our queue”, “skip this one”, “stop listening together” | Another Cheddar that is linked with this one, Spotify |
 | **Draw on one picture** | During a video call, both of you draw on what the camera sees. The button is on the Home page. |  | Another Cheddar that is linked with this one, a camera |
 | **Share what it learned** | Your Cheddars learn from each other what things look like. The switch is in Settings, under Friends. |  | Another Cheddar that is linked with this one |
 | **Safe copy** | A locked copy of its memory at a friend's or on your other computer. | “is my safe copy up to date”, “make a safe copy” | Another Cheddar that is linked with this one |
