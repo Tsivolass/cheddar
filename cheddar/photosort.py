@@ -76,7 +76,8 @@ def find(folder, stop=lambda: False):
             if ending in PHOTOS:
                 stems[stem][0].append({"path": path, "size": info.st_size, "mtime": info.st_mtime, "ending": ending})
             elif ending in RAW or ending in NOTES or ending in VIDEOS and info.st_size <= CLIP:
-                stems[os.path.splitext(stem)[0] if ending in NOTES else stem][1].append(path)      # IMG_1.jpg.xmp too
+                inner = os.path.splitext(stem)
+                stems[inner[0] if ending in NOTES and inner[1][1:] in PHOTOS | RAW else stem][1].append(path)      # IMG_1.jpg.xmp too
         for mains, extras in stems.values():
             out += [{**main, "extras": extras} for main in mains]
     return out[:MOST], away, len(out) >= MOST
@@ -331,7 +332,8 @@ class Sorter:
                         recycle.take(extra)
             for g in self.groups:
                 g["photos"] = [p for p in g["photos"] if not p.get("gone")]
-                g["exact"] = sum("twin" in p for p in g["photos"])
+                if g["kind"] == "same" and len(g["photos"]) > 1:
+                    g.update(self._group(g["photos"]))      # which one is kept, if that one went
             self.groups = [g for g in self.groups if len(g["photos"]) > (g["kind"] == "same")]
         verb = "is" if len(gone) == 1 else "are"
         where = f"{verb} in the recycle bin" if places == {"bin"} else f"{verb} in a folder called {recycle.ASIDE}"

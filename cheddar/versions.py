@@ -300,7 +300,8 @@ class Versions:
         without it, so that it has appeared since."""
         try:
             before = os.stat(long(path), follow_symlinks=False)
-            if not stat.S_ISREG(before.st_mode) or before.st_size > LARGE:
+            # reading a file that is only online would download it
+            if not stat.S_ISREG(before.st_mode) or before.st_size > LARGE or getattr(before, "st_file_attributes", 0) & gather.AWAY:
                 return None
             with open(long(path), "rb") as file:
                 data = file.read(LARGE + 1)
@@ -312,6 +313,8 @@ class Versions:
         sha, now = hashlib.sha256(data).hexdigest(), self.clock()
         with self.lock:
             self._open()
+            if not must and not any(_under(path, r) for r in self.folders()):
+                return None         # its folder was taken off the list a moment ago
             if not self._keep_blob(data, sha, must):
                 self.full = True
                 return None
@@ -372,6 +375,7 @@ class Versions:
                 if file.gone and file.gone < old:
                     self._drop_file(file.id)
             self._make_room(0)
+            self._clean_opened()
 
     def _drop_file(self, number):
         for version in self.versions(number):
@@ -505,6 +509,12 @@ class Versions:
         while not self.stopping.is_set():
             self.step()
             self.wake.wait(LATELY)
+
+    def _clean_opened(self):
+        """The copies that were opened to look at go after a day."""
+        for old in (self.folder / "open").glob("*"):
+            if self.clock() - old.stat().st_mtime > 86400:
+                _writable_again(os.remove, str(old), None)
 
     # -- asking ----------------------------------------------------------------------------------------------------------
 
@@ -689,17 +699,17 @@ class Versions:
             ending += ".txt"
         place = self.folder / "open"
         place.mkdir(exist_ok=True)
-        for old in place.iterdir():
-            if self.clock() - old.stat().st_mtime > 86400:
-                _writable_again(os.remove, str(old), None)
+        self._clean_opened()
         copy = place / f"{stem[:80]} from {datetime.fromtimestamp(version.at):%d-%m %H.%M} v{version.id}{ending}"
         if not copy.exists():
             Path(long(copy)).write_bytes(data)
+            os.utime(long(copy), (self.clock(), self.clock()))
             os.chmod(long(copy), stat.S_IRUSR)
         return str(copy)
 
 
 def _under(path, folder):
+    """Does it lie in that folder, however the letters are written there?"""
     path, folder = os.path.normcase(path), os.path.normcase(os.path.join(folder, ""))
     return path.startswith(folder)
 
@@ -717,4 +727,4 @@ def _background():
     """Low priority for reading and writing, so that nothing else waits for it."""
     if os.name == "nt":
         import ctypes
-        ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), 0x00010000)
+        ctypes.windll.kernel32.SetThreadPriority(ctypes.c_void_p(-2), 0x00010000)        # -2: this thread

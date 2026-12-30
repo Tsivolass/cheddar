@@ -1,6 +1,7 @@
 """Earlier versions of files, and sorting photos: with real files, real pictures that are made up here, and a clock of its own."""
 
 import os
+import stat
 import sys
 import time
 from datetime import datetime
@@ -339,7 +340,7 @@ def test_opening_a_copy_starts_nothing(kept, home):
     kept.look()
     ids = {f.name: kept.versions(f.id)[0].id for f in kept.all()}
     copy = Path(kept.open_copy(ids[script.name]))
-    assert copy.suffix == ".txt" and copy.read_text() == "del everything" and not os.access(copy, os.W_OK) or os.getuid() == 0
+    assert copy.suffix == ".txt" and copy.read_text() == "del everything" and not copy.stat().st_mode & stat.S_IWUSR
     with pytest.raises(CheddarError, match="could start something"):
         kept.open_copy(ids[binary.name])
     kept.stop()
@@ -479,13 +480,15 @@ def test_a_stranger_and_forgetting(able, home, store):
 OTHERS = ["bring back my keys", "what changed since this morning", "what changed", "undo that", "undo it", "put everything back", "bring back the music",
           "what did i do today", "sort my downloads", "clean up my pictures folder", "find photos of my dog", "delete the note about the photos", "restore the volume",
           "bring me back to the call", "go back to 5 pm", "turn off the lights", "what did i say", "go back to the last song", "put back the lid", "find my passport",
-          "put the keys back", "set the volume to 30", "restore the volume to 5", "bring it back", "go back to 5 pm", "bring back the keys from yesterday"]
+          "put the keys back", "set the volume to 30", "restore the volume to 5", "bring it back", "go back to 5 pm", "bring back the keys from yesterday",
+          "restore my memory", "bring back my memory", "get my memory back", "restore the backup", "bring back the safe copy"]
 
 
 @pytest.mark.parametrize("said", OTHERS)
 def test_other_sentences_stay_what_they_were(able, home, said):
     switched_on(able, home)
-    put(home / "Documents" / "car keys.txt", "x", today(9))
+    for name in ("car keys.txt", "memory.txt", "backup.zip"):
+        put(home / "Documents" / name, "x", today(9))
     able.tools.versions.pass_()
     for pattern, function in undoing.EARLY:
         match = pattern.fullmatch(said)
@@ -649,6 +652,25 @@ def test_the_video_stays_while_a_photo_of_that_name_does(sorted_folder):
     jpg = next(p["id"] for p in s.photos if p["path"].endswith("IMG_2.jpg"))
     s.delete(s.number, [jpg])
     assert (pictures / "IMG_2.mov").is_file()
+
+
+def test_when_the_kept_one_goes_another_is_kept(store, home):
+    for name in ("a.jpg", "a (2).jpg", "a (3).jpg"):
+        saved(home / "Pictures" / name, scene(1))
+    s = Sorter(store, Computer(home))
+    s.begin(str(home / "Pictures"))
+    s.thread.join(60)
+    keeper = s.groups[0]["photos"][0]
+    assert os.path.basename(keeper["path"]) == "a.jpg" and len(s.ticked()[0]) == 2
+    s.delete(s.number, [keeper["id"]])
+    assert len(s.ticked()[0]) == 1, "of the two that are left, one stays"
+    assert s.delete(s.number, s.ticked()[0])[0] == 1 and len(list((home / "Pictures").glob("*.jpg"))) == 1
+
+
+def test_a_folder_taken_off_during_a_walk(kept, home, store):
+    f = put(home / "Documents" / "a.txt", "x", today(9))
+    store.set_state("undo folders", [])
+    assert kept.capture(str(f)) is None and not kept.all()
 
 
 def test_stopping_and_games(store, home):
