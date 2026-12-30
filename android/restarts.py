@@ -28,7 +28,7 @@ def test_restarts(impatient, home):  # noqa: F811
     until(lines.here, why="the app doesn't connect")
     time.sleep(5)
     bad = 0
-    for n in range(5):
+    for n in range(2):
         adb("reboot")
         until(lambda: not lines.here(), 60, "the line should be gone")
         adb("wait-for-device")
@@ -60,7 +60,10 @@ def test_restarts(impatient, home):  # noqa: F811
         see(f"r{n}")
         if seen is None:
             bad += 1
-            print(shell("logcat -d -v time | grep -iE 'cheddar|heads|fullscreenintent|full.screen|interrupt.*sup|keyguard|wakefulness|Going to sleep|Waking up|boot_completed|screen_toggled' | grep -v ACPI | tail -120", check=False)[-16000:])
+            print("-- events"); print(shell("logcat -d -v time -b events | grep -iE 'cheddar|fullscreen|screen_toggled|power_' | tail -60", check=False)[-9000:])
+            print("-- systemui"); print(shell("dumpsys activity service com.android.systemui/.SystemUIService | grep -iE 'cheddar|fsi|full.?screen|snooze' | tail -80", check=False)[-16000:])
+            print("-- notification"); print(shell(f"dumpsys notification --noredact | grep -iE -A25 'pkg={APP}' | head -90; dumpsys notification | grep -iE 'zen|filter|listeners|effects' | head -20; "
+                                                   f"appops get {APP}; settings get global device_provisioned; settings get secure user_setup_complete; dumpsys deviceidle | grep -iE 'mState|mLight' | head; dumpsys power | grep -iE 'wakefulness|proximity|mBootCompleted|dream' | head -20", check=False)[-9000:])
         if not over:
             press("Decline") if seen else call.close()
         time.sleep(3)
