@@ -38,6 +38,7 @@
     <string name="calls_you">is calling you</string>
     <string name="calling">Calling</string>
     <string name="connecting">Connecting</string>
+    <string name="again">Connecting again</string>
     <string name="answer">Answer</string>
     <string name="decline">Decline</string>
     <string name="hang_up">Hang up</string>

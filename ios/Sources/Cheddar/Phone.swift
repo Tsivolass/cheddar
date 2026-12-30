@@ -9,6 +9,7 @@ struct Call: Equatable {
     let uuid = UUID()
     var id: String, name: String, words: String, loud: Bool, state: State
     var since = Date(), muted = false, speaker = false, ours = false        // ours: this phone made the call
+    var away = false        // the line broke off, and I'm trying to get it back
 }
 
 /// The phone itself: holds the line, and gives calls to iOS, which shows them like any other call.
@@ -26,7 +27,7 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     private let provider: CXProvider, desk = CXCallController(), awake = Awake()
     private var line: Line?, sound: Sound?, alarm: AVAudioPlayer?
     private var active = false          // iOS has given us the sound
-    private var pings: Timer?
+    private var pings: Timer?, patience: Timer?
     private let place = Where(), car = Car()
     private var guarded: Bool?          // nil until Cheddar has said it
     private var wish: (host: String, at: Date)?         // what a widget wants, for when the line is there
@@ -60,7 +61,11 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
             guard let self else { return }
             self.online = connected
             self.status = connected ? "Connected. This phone rings when Cheddar calls." : why
-            if connected { self.place.connected(); Later.send { self.line?.tell($0, $1) ?? false } } else { self.over("The connection broke off.") }
+            if connected { self.place.connected(); Later.send { self.line?.tell($0, $1) ?? false } } else { self.broken() }
+        }
+        new.call = { [weak self] in
+            guard let now = self?.call, now.state != .ringing else { return nil }
+            return now.id
         }
         new.event = { [weak self] in self?.happened($0) }
         new.sound = { [weak self] in self?.sound?.add($0) }
@@ -176,15 +181,18 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     // MARK: what Cheddar says
 
     private func happened(_ what: [String: Any]) {
+        note("heard \(what["event"] ?? "")")
         let id = what["id"] as? String ?? "", words = what["words"] as? String ?? "", text = what["text"] as? String ?? ""
         switch what["event"] as? String {
         case "ring":
             guard call == nil else { line?.tell("decline", ["id": id]); return }
             ring(Call(id: id, name: what["name"] as? String ?? "Cheddar", words: words, loud: what["loud"] as? Bool ?? false, state: .ringing))
         case "calling":
-            if call == nil { line?.tell("end", ["id": id]) } else { call?.id = id }
+            if call == nil { line?.tell("end", ["id": id]) } else { call?.id = id; back() }
         case "talking":
             guard let now = call, now.id == id else { return }
+            back()
+            if now.state == .talking { return }     // it goes on after a break
             call?.state = .talking
             call?.since = Date()
             if now.ours { provider.reportOutgoingCall(with: now.uuid, connectedAt: nil) }
@@ -246,7 +254,15 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
 
     // MARK: what the person wants
 
+    /// For ios/check.py.
+    private func note(_ words: String) {
+        #if targetEnvironment(simulator)
+        NSLog("line: %@, call %@", words, call.map { "\($0.state) \($0.id)" } ?? "none")
+        #endif
+    }
+
     func dial(_ to: String, _ name: String) {
+        note("dial")
         guard call == nil, line != nil else { return }
         said = ""
         let new = Call(id: "", name: name, words: "", loud: false, state: .calling, ours: true)
@@ -285,6 +301,7 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     }
 
     private func ended() {
+        note("ended " + Thread.callStackSymbols.dropFirst().prefix(6).joined(separator: " | "))
         guard let now = call else { return }
         if !now.id.isEmpty { line?.tell(now.state == .ringing ? "decline" : "end", ["id": now.id]) }
         close()
@@ -321,8 +338,24 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
         }
     }
 
+    /// The line broke off. That happens to every phone now and then, so a call waits for it a little.
+    private func broken() {
+        guard let now = call else { return }
+        if now.state == .ringing { return over("The connection broke off.") }        // it rings again when I'm back
+        guard !now.away else { return }
+        call?.away = true
+        patience?.invalidate()
+        patience = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in self?.over("The connection broke off.") }
+    }
+
+    private func back() {
+        patience?.invalidate()
+        call?.away = false
+    }
+
     private func close() {
         alarm = nil
+        patience?.invalidate()
         pings?.invalidate()
         sound?.close()
         sound = nil
@@ -337,9 +370,7 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     /// It ended over there.
     private func over(_ words: String) {
         guard let now = call else { return }
-        #if targetEnvironment(simulator)
-        NSLog("line says it is over: %@", words)
-        #endif
+        note("over: " + words)
         let missed = now.state == .ringing && words.isEmpty && !now.loud
         said = words
         provider.reportCall(with: now.uuid, endedAt: nil, reason: missed ? .unanswered : .remoteEnded)

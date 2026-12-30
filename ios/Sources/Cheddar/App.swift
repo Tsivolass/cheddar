@@ -85,6 +85,7 @@ struct Talk: View {
             Text(call.name).font(.system(size: 34, weight: .semibold)).multilineTextAlignment(.center)
             Group {
                 switch call.state {
+                case _ where call.away: Text("Connecting again")
                 case .ringing: Text(call.words.isEmpty ? "is calling you" : call.words)
                 case .calling: Text("Calling")
                 case .connecting: Text("Connecting")

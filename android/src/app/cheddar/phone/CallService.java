@@ -270,10 +270,34 @@ public final class CallService extends Service implements Line.Ears {
                 where.connected();
                 late();
             }
-            if (!yes) finish("The connection broke off.");
+            if (!yes) broken();
             if (here == this && call == null) stay();
             show();
         });
+    }
+
+    @Override
+    public String call() {
+        Call now = call;
+        return now == null || now.state == Call.RINGING ? null : now.id;
+    }
+
+    private final Runnable gaveUp = () -> finish("The connection broke off.");
+
+    /** The line broke off. That happens to every phone now and then, so a call waits for it a little. */
+    private void broken() {
+        Call now = call;
+        if (now == null || now.away) return;
+        if (now.state == Call.RINGING) finish("The connection broke off.");     // it rings again when the line is back
+        else {
+            now.away = true;
+            main.postDelayed(gaveUp, 20_000);
+        }
+    }
+
+    private void back(Call now) {
+        now.away = false;
+        main.removeCallbacks(gaveUp);
     }
 
     @Override
@@ -301,7 +325,10 @@ public final class CallService extends Service implements Line.Ears {
                 break;
             case "calling":
                 if (now == null) line.tell("end", "id", id);        // hung up already
-                else now.id = id;
+                else {
+                    now.id = id;
+                    back(now);
+                }
                 break;
             case "talking":
                 if (now != null && id.equals(now.id)) talk(now);
@@ -399,7 +426,11 @@ public final class CallService extends Service implements Line.Ears {
     }
 
     private void talk(Call now) {
-        if (now.state == Call.TALKING) return;
+        back(now);
+        if (now.state == Call.TALKING) {        // it goes on after a break
+            line.talking(true);
+            return;
+        }
         now.state = Call.TALKING;
         now.since = SystemClock.elapsedRealtime();
         try {
@@ -455,6 +486,7 @@ public final class CallService extends Service implements Line.Ears {
         android.util.Log.i("Cheddar", "a call is over, state " + now.state + ". " + words);
         boolean missed = now.state == Call.RINGING && now.end.isEmpty() && words.isEmpty() && !now.loud;
         call = null;
+        main.removeCallbacks(gaveUp);
         now.end = words.isEmpty() ? "Call ended." : words;
         now.state = Call.OVER;
         if (sound != null) sound.close();

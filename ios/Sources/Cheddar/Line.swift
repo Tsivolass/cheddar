@@ -6,6 +6,7 @@ final class Line {
     var event: ([String: Any]) -> Void = { _ in }
     var sound: (Data) -> Void = { _ in }
     var changed: (Bool, String) -> Void = { _, _ in }      // connected, or why not
+    var call: () -> String? = { nil }       // the call that I'm in. Cheddar lets it go on when I'm back
 
     private let pairing: Pairing
     private let session: URLSession
@@ -83,7 +84,7 @@ final class Line {
 
     private func look() {
         let silent = Date().timeIntervalSince(heard)
-        if task != nil && silent > (open ? (talking ? 15 : 300) : 20) { lost(nil, "silent") }
+        if task != nil && silent > (open ? (talking ? 9 : 300) : call() == nil ? 20 : 6) { lost(nil, "silent") }
     }
 
     private func connect() {
@@ -100,7 +101,8 @@ final class Line {
     }
 
     private var hello: String {
-        let what: [String: Any] = ["event": "hello", "id": pairing.id, "name": Phone.model, "app": "iphone"]
+        var what: [String: Any] = ["event": "hello", "id": pairing.id, "name": Phone.model, "app": "iphone", "stays": true]
+        what["call"] = call()
         return String(data: (try? JSONSerialization.data(withJSONObject: what)) ?? Data(), encoding: .utf8) ?? ""
     }
 
@@ -164,6 +166,6 @@ final class Line {
             self.waiting = false
             if self.task == nil { self.connect() }
         }
-        wait = min(120, wait * 2)
+        wait = call() == nil ? min(120, wait * 2) : 1
     }
 }

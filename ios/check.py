@@ -8,6 +8,7 @@ import base64
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -36,14 +37,6 @@ def see(name):
     picture = cv2.imread(str(file))
     if picture is not None:         # small, into the log too
         print("PIC", name, base64.b64encode(cv2.imencode(".jpg", cv2.resize(picture, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 60])[1]).decode())
-
-
-def stuck():
-    """What the app's main thread is doing just now. A simulated app is a program of this Mac."""
-    pid = subprocess.run(["pgrep", "-nx", "Cheddar"], capture_output=True, text=True).stdout.strip()
-    said = subprocess.run(["sample", pid, "1", "-mayDie"], capture_output=True, text=True, timeout=60).stdout
-    main = said[said.find("Call graph:"):].split("Thread_", 2)
-    print("SAMPLE", pid, "\n".join(("Thread_" + main[1]).splitlines()[:70]) if len(main) > 1 else said[-500:])
 
 
 def until(what, seconds=60, why="it never happened"):
@@ -101,16 +94,29 @@ def test_the_app(home):  # noqa: F811
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
 
     print("-- the phone calls home")
+    ends, began = home.tsiv.calls._over, time.time()
+
+    def over(call, words, *more, **much):
+        print(f"{time.time() - began:.1f} s: the call is over:", repr(words), "".join(traceback.format_stack(limit=5)[:-1]))
+        return ends(call, words, *more, **much)
+    home.tsiv.calls._over = over
     simctl("launch", "--terminate-running-process", "booted", APP, "-dial", "home", "-network", "YES")
     until(lambda: home.tsiv.calls.call, why="the phone's call doesn't arrive")
     see("5-calling")
-    stuck()
-    print("answer:", home.a.handle("answer").text)
+    print(f"{time.time() - began:.1f} s: answer:", home.a.handle("answer").text)
     time.sleep(9)       # in the meantime the phone thinks that its network has changed
     see("6-talking")
-    stuck()
-    print(simctl("spawn", "booted", "log", "show", "--last", "1m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "line "', check=False)[-3000:])
+    print(f"{time.time() - began:.1f} s", simctl("spawn", "booted", "log", "show", "--last", "2m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "line "', check=False)[-6000:])
     lasted = bool(home.tsiv.calls.call)
+    if lasted:
+        print("-- the line breaks off in the middle of it")
+        call, line = home.tsiv.calls.call, lines.here()[0]
+        line.socket.close()         # as when the phone goes from one network to another
+        until(lambda: lines.here() and lines.here()[0] is not line, 20, "it doesn't come back")
+        count = home.tsiv.speakers[-1].playing.count
+        until(lambda: home.tsiv.speakers[-1].playing.count > count + 8000, 20, "nothing is heard after the line broke off")
+        assert home.tsiv.calls.call is call, "it isn't the same call"
+        see("6-again")
     home.a.handle("hang up")
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
     print("the call lasted" if lasted else "THE CALL ENDED BY ITSELF")
@@ -130,9 +136,15 @@ def test_the_app(home):  # noqa: F811
     assert abs(spot.lat - 38) < 0.01 and abs(spot.lon - 23) < 0.01
     assert places.save("home") == "Okay, this is home."
     until(lambda: here().place == "home", 30, "it isn't at home")
-    simctl("location", "booted", "start", "--speed=300", "--interval=1", "38.0,23.0", "38.0,23.05")        # four kilometres, in a hurry
+    steps = iter(range(1, 6))
+
+    def left():         # four kilometres, step by step. `simctl location start` moves nothing here
+        step = next(steps, 5)
+        simctl("location", "booted", "set", f"38.0,{23 + step / 100}")
+        time.sleep(5)
+        return not here().place
     try:
-        until(lambda: not here().place, 120, "it doesn't leave")
+        until(left, 180, "it doesn't leave")
     finally:
         print(places.spots, simctl("spawn", "booted", "log", "show", "--last", "4m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "position"', check=False)[-3000:])
 
