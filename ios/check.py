@@ -113,8 +113,9 @@ def test_the_app(home):  # noqa: F811
         call, line = home.tsiv.calls.call, lines.here()[0]
         line.socket.close()         # as when the phone goes from one network to another
         until(lambda: lines.here() and lines.here()[0] is not line, 20, "it doesn't come back")
-        count = home.tsiv.speakers[-1].playing.count
-        until(lambda: home.tsiv.speakers[-1].playing.count > count + 8000, 20, "nothing is heard after the line broke off")
+        heard = []
+        home.tsiv.speakers[-1].playing.add = heard.append
+        until(lambda: len(heard) > 20, 20, "nothing is heard after the line broke off")
         assert home.tsiv.calls.call is call, "it isn't the same call"
         see("6-again")
     home.a.handle("hang up")

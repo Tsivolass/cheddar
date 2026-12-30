@@ -433,9 +433,10 @@ def test_a_call_goes_on_when_the_phone_comes_back(home, monkeypatch, how):
     monkeypatch.setattr(handset, "SILENCE", 12)
     phone = lasting(home, talking["id"])
     assert soon(lambda: phone.got("talking"))["id"] == talking["id"]
-    before = home.tsiv.speakers[0].playing.count
+    heard = []
+    home.tsiv.speakers[-1].playing.add = heard.append
     phone.send(BLOCK, 2)
-    soon(lambda: home.tsiv.speakers[0].playing.count > before)
+    soon(lambda: heard)
     home.tsiv.voice.say(np.random.default_rng(1).normal(0, 0.1, 16000).astype(np.float32))
     soon(lambda: len(phone.sound) > 8000)
     phone.tell("end", id=talking["id"])
