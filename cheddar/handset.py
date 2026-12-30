@@ -324,7 +324,7 @@ class Lines:
             line = self.open.pop(number, None)
         if line:
             line.tell("removed")
-            line.socket.close()
+            self._drop(line)
 
     def forget(self):
         for number in list(self.known()):
@@ -372,6 +372,14 @@ class Lines:
                 if line.call:
                     line.call.left(line)
 
+    @staticmethod
+    def _drop(line):
+        """End a line from here, and its call. On Windows, the thread that listens to it doesn't notice that."""
+        line.gone = True
+        line.socket.close()
+        if line.call:
+            line.call.left(line)
+
     def _hello(self, socket):
         said = _parsed(socket.receive())
         number, app = said.get("id"), said.get("app")
@@ -384,8 +392,8 @@ class Lines:
         with self.lock:
             old, self.open[number] = self.open.get(number), line
         threading.Thread(target=line.pass_on, name="phone", daemon=True).start()
-        if old:
-            old.socket.close()      # the phone went from Wi-Fi to the mobile network, and the old line hasn't noticed yet
+        if old:                 # the phone went from Wi-Fi to the mobile network, and the old line hasn't noticed yet
+            self._drop(old)
         line.tell("welcome", name=name, people=self.people())
         call = self.ringing
         if call and not call.over:

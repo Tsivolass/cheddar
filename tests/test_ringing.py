@@ -382,8 +382,12 @@ def test_pieces_pings_and_long_messages(home):
     assert soon(lambda: phone.got("stop"))
 
 
-def test_from_wifi_to_the_mobile_network(home):
-    """The phone connects anew before the old line is known to be dead. It is one phone, and the call it had is over."""
+@pytest.mark.parametrize("wakes", [True, False])
+def test_from_wifi_to_the_mobile_network(home, monkeypatch, wakes):
+    """The phone connects anew before the old line is known to be dead. It is one phone, and the call it had is over.
+    On Windows, whoever reads from a connection doesn't notice that it was closed here."""
+    if not wakes:
+        monkeypatch.setattr(handset.Socket, "close", lambda self: self.connection.shutdown(1))
     old = home.phone()
     home.a.handle("call my phone")
     old.press("answer")
