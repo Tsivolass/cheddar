@@ -1,0 +1,18 @@
+# Only while 3.1.9 is being built: tries things that need a real Windows machine.
+name: try
+on:
+  push:
+    branches: [claude/cheddar-core-build-8wty31]
+permissions:
+  contents: read
+jobs:
+  unlock:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /optimize /platform:x64 /out:cheddar\CheddarUnlock.exe /win32icon:windows\cheddar.ico /win32manifest:windows\app.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Security.dll windows\Unlock.cs
+          if ($LASTEXITCODE) { throw "It doesn't compile" }
+      - run: windows\check_unlock.ps1 cheddar\CheddarUnlock.exe
