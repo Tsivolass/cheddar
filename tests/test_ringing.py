@@ -314,6 +314,9 @@ def test_find_my_phone_rings_loudly(home):
         phone.events.clear()
         assert home.a.handle(said).text == "It's ringing."
         assert soon(lambda: phone.got("ring"))["loud"]
+        phone.tell("ping")          # it does that by itself now and then, and isn't found yet
+        time.sleep(0.3)
+        assert not phone.got("stop")
         phone.press("answer")
         soon(lambda: phone.got("stop"))
 

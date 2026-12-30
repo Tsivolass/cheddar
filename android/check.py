@@ -78,6 +78,12 @@ def press(words, seconds=40):
     shell(f"input tap {x} {y}")
 
 
+def allow():
+    """What a person says yes to when they open the app for the first time."""
+    for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
+        shell(f"pm grant {APP} android.permission.{permission}")
+
+
 @pytest.fixture(autouse=True)
 def impatient(monkeypatch):
     """Cheddar asks a phone every two minutes whether it is still there, for its battery, and waits five. Not here."""
@@ -93,8 +99,7 @@ def test_the_app(impatient, home):  # noqa: F811
     file.write_bytes(urllib.request.urlopen(f"http://127.0.0.1:{app.port}/cheddar.apk", timeout=60).read())
     adb("uninstall", APP, check=False)
     print(adb("install", str(file)))
-    for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
-        shell(f"pm grant {APP} android.permission.{permission}")
+    allow()
     shell(f"cmd deviceidle whitelist +{APP}")
 
     print(shell(f"am start -W -a android.intent.action.VIEW -d 'cheddar://pair?host=10.0.2.2:{app.port}&key={app.key}'"))
@@ -177,6 +182,7 @@ def test_the_app(impatient, home):  # noqa: F811
     adb("wait-for-device")
     until(lambda: shell("getprop sys.boot_completed", check=False).strip() == "1", 240, "the phone doesn't start")
     until(lines.here, 180, "after a new start it doesn't connect by itself")
+    allow()     # Android takes a while to save this, and has forgotten it if the phone starts anew before. Without it the screen stays dark
     shell("input keyevent SLEEP")
     time.sleep(3)
     assert "ring" in home.a.handle("find my phone").text.lower()

@@ -2,6 +2,9 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.10
+- "Find my phone" rings until you pick it up or 45 seconds are over. It sometimes stopped early.
+
 ## 3.1.9
 - "Call my phone": your phone rings like a real call, and it can call home. An app for Android, one for iPhone, or just the browser. [How](docs/phone.md)
 - Unlock this computer from your phone. You type your password once into its own window, and I never see it.
