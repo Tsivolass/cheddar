@@ -40,7 +40,8 @@ def until(what, seconds=40, why="it never happened"):
             return found
         time.sleep(0.3)
     see("failed")
-    print(adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "ActivityManager:W", "ActivityTaskManager:I", "chromium:I", "*:S", check=False)[-6000:])
+    print(shell("dumpsys activity activities | grep -A12 -i 'cheddar' | head -60; dumpsys window windows | grep -i 'Window #' | head -20; cat /sdcard/ui.xml | head -c 3000", check=False))
+    print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "ActivityManager:W", "WindowManager:W", "ActivityTaskManager:I", "chromium:I", "*:S", check=False)[-6000:])
     raise AssertionError(why)
 
 
@@ -73,7 +74,7 @@ def test_the_app(home):  # noqa: F811
         shell(f"pm grant {APP} android.permission.{permission}")
     shell(f"cmd deviceidle whitelist +{APP}")
 
-    shell(f"am start -W -a android.intent.action.VIEW -d 'cheddar://pair?host=10.0.2.2:{app.port}&key={app.key}'")
+    print(shell(f"am start -W -a android.intent.action.VIEW -d 'cheddar://pair?host=10.0.2.2:{app.port}&key={app.key}'"))
     until(lambda: where("Connect"), 60, "it doesn't ask")
     see("1-pair")
     assert not lines.here()

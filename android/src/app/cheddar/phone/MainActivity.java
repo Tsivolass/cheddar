@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private final Runnable look = this::show;
     private WebView page;
     private String at = "";         // the host that the page shows
+    private android.app.AlertDialog question;
     private Intent dial;            // to call once the microphone is allowed
     private PermissionRequest wanted;
     private ValueCallback<Uri[]> files;
@@ -78,6 +79,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (question != null) question.dismiss();
         page.destroy();
         super.onDestroy();
     }
@@ -100,18 +102,20 @@ public final class MainActivity extends Activity {
     // -- connecting --------------------------------------------------------------------------------------------------
 
     private void open(Intent intent) {
+        setIntent(intent);          // Android can start this screen anew while the question is there: then it asks again
         Uri link = intent.getData();
-        intent.setData(null);       // or turning the phone would ask again
         if (link != null && "cheddar".equals(link.getScheme()) && "pair".equals(link.getHost())) {
             String host = link.getQueryParameter("host"), key = link.getQueryParameter("key");
             if (Pairing.good(host, key)) {
                 // Any page can hold such a link, so somebody has to say yes to the address.
-                new android.app.AlertDialog.Builder(this).setTitle(R.string.connect_title).setMessage(getString(R.string.connect_text, host))
+                if (question != null) question.dismiss();
+                question = new android.app.AlertDialog.Builder(this).setTitle(R.string.connect_title).setMessage(getString(R.string.connect_text, host))
                         .setPositiveButton(R.string.connect, (d, w) -> {
+                            intent.setData(null);
                             CallService.pair(this, host, key);
                             open();
                             ask();
-                        }).setNegativeButton(R.string.cancel, null).show();
+                        }).setNegativeButton(R.string.cancel, (d, w) -> intent.setData(null)).setOnCancelListener(d -> intent.setData(null)).show();
             }
         }
         open();
