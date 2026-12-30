@@ -51,7 +51,7 @@ def show(app, data):
     if kind not in ("screen", "window") or not number.isdecimal():
         raise Refused(400, "Choose what to show.")
     try:
-        return {"words": mine.start(friend, kind, int(number), sure=data.get("sure") is True)}
+        return {"words": mine.offer(friend, kind, int(number), sure=data.get("sure") is True)}
     except Private:
         return {"private": True}
     except CheddarError as error:
