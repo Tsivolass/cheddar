@@ -381,7 +381,7 @@ class Conversation:
         return wanted() and play() or 0.0
 
     def _say_and_listen(self, text, expect_answer):
-        meeting = self.assistant.tools.meeting
+        meeting = getattr(self.assistant.tools, "meeting", None)
         if meeting and meeting.writes_only:
             text = ""      # the reply is written down already
         left = text and self.speak(text) or 0.0
