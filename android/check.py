@@ -14,10 +14,12 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tests"))
 
+from cheddar import handset  # noqa: E402
 from conftest import store  # noqa: E402, F401
 from test_calls import two  # noqa: E402, F401
 from test_ringing import BLOCK, home, soon  # noqa: E402, F401
@@ -76,8 +78,16 @@ def press(words, seconds=40):
     shell(f"input tap {x} {y}")
 
 
-def test_the_app(home):  # noqa: F811
+@pytest.fixture(autouse=True)
+def impatient(monkeypatch):
+    """Cheddar asks a phone every two minutes whether it is still there, for its battery, and waits five. Not here."""
+    monkeypatch.setattr(handset, "ALIVE", 8)
+    monkeypatch.setattr(handset, "GONE", 25)
+
+
+def test_the_app(impatient, home):  # noqa: F811
     app, lines = home.app, home.phones.lines
+    lines.start()       # from now on it asks
     app.open_at("10.0.2.2")
     file = HERE / "signed.apk"
     file.write_bytes(urllib.request.urlopen(f"http://127.0.0.1:{app.port}/cheddar.apk", timeout=60).read())
