@@ -4,12 +4,16 @@ Needs an emulator that runs, `adb`, and cheddar/phone.apk:  pytest -s android/ch
 Pictures of what the screen showed are left in android/seen/.
 """
 
+import base64
 import re
 import subprocess
 import sys
 import time
 import urllib.request
 from pathlib import Path
+
+import cv2
+import numpy as np
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tests"))
@@ -42,13 +46,18 @@ def until(what, seconds=40, why="it never happened"):
     see("failed")
     print(shell("dumpsys activity activities | grep -A12 -i 'cheddar' | head -60; dumpsys window windows | grep -i 'Window #' | head -20; cat /sdcard/ui.xml | head -c 3000", check=False))
     print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "ActivityManager:W", "WindowManager:W", "ActivityTaskManager:I", "chromium:I", "Cheddar:V", "AudioRecord:V", "AudioTrack:W", "*:S", check=False)[-3000:])
-    print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "Cheddar:V", "*:S", check=False)[-5000:])
+    print(adb("logcat", "-d", "AndroidRuntime:E", "Cheddar:V", "*:S", check=False)[-5000:])
+    print(shell("logcat -d | grep -i 'interrupt\\|fullscreen\\|full screen\\|wakefulness\\|waking\\|CallActivity\\|heads.\\?up' | tail -60; dumpsys power | grep -i 'wakefulness=\\|mHolding'; dumpsys notification | grep -i 'zen\\|mInterruptionFilter' | head", check=False)[-9000:])
     raise AssertionError(why)
 
 
 def see(name):
     (HERE / "seen").mkdir(exist_ok=True)
-    (HERE / "seen" / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    png = adb("exec-out", "screencap", "-p", binary=True)
+    (HERE / "seen" / f"{name}.png").write_bytes(png)
+    picture = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+    if picture is not None:         # small, into the log too
+        print("PIC", name, base64.b64encode(cv2.imencode(".jpg", cv2.resize(picture, None, fx=0.3, fy=0.3, interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 60])[1]).decode())
 
 
 def where(words):

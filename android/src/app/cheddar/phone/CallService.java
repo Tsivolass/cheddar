@@ -31,6 +31,7 @@ public final class CallService extends Service implements Line.Ears {
     static final String ANSWER = "answer", END = "end", CHECK = "check";
     private static final int STAYS = 1, RINGS = 2, MISSED = 3;
     private static final long CHECK_EVERY = 15 * 60_000;
+    private static final long DARK = 2_000;          // so long the screen may take to light up
 
     static volatile CallService here;           // null while it isn't running
     static volatile String status = "Not connected yet.";
@@ -263,7 +264,22 @@ public final class CallService extends Service implements Line.Ears {
         } else {
             note.addAction(new Notification.Action.Builder(null, "Decline", end).build()).addAction(new Notification.Action.Builder(null, "Answer", answer).build());
         }
-        getSystemService(NotificationManager.class).notify(RINGS, note.build());
+        Notification shown = note.build();
+        getSystemService(NotificationManager.class).notify(RINGS, shown);
+        main.postDelayed(() -> light(next, shown, 5), DARK);
+    }
+
+    /** Android opens the call over the lock screen by itself. Now and then it doesn't, when it is busy: then it rings in the dark, so ask again. */
+    private void light(Call ringing, Notification shown, int times) {
+        if (call != ringing || ringing.state != Call.RINGING || times == 0 || getSystemService(PowerManager.class).isInteractive()) return;
+        android.util.Log.i("Cheddar", "the screen is still dark, so I ask again");
+        NotificationManager notes = getSystemService(NotificationManager.class);
+        notes.cancel(RINGS);        // a changed one doesn't open the screen, only a new one
+        main.postDelayed(() -> {
+            if (call != ringing || ringing.state != Call.RINGING) return;
+            notes.notify(RINGS, shown);
+            main.postDelayed(() -> light(ringing, shown, times - 1), DARK);
+        }, 300);
     }
 
     private void quiet() {
