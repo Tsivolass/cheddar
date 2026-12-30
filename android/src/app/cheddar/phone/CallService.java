@@ -300,6 +300,7 @@ public final class CallService extends Service implements Line.Ears {
             stay();
             sound = new Sound(this, block -> line.sound(block));
         } catch (RuntimeException e) {      // no permission, or another app has the microphone
+            android.util.Log.w("Cheddar", "no sound", e);
             line.tell("end", "id", now.id);
             finish("I can't use the microphone. " + (e instanceof IllegalStateException ? e.getMessage() : "Allow it in the app's settings."));
             return;
@@ -345,6 +346,7 @@ public final class CallService extends Service implements Line.Ears {
         quiet();
         Call now = call;
         if (now == null) return;
+        android.util.Log.i("Cheddar", "a call is over, state " + now.state + ". " + words);
         boolean missed = now.state == Call.RINGING && now.end.isEmpty() && words.isEmpty() && !now.loud;
         call = null;
         now.end = words.isEmpty() ? "Call ended." : words;

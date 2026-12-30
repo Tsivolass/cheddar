@@ -41,7 +41,7 @@ def until(what, seconds=40, why="it never happened"):
         time.sleep(0.3)
     see("failed")
     print(shell("dumpsys activity activities | grep -A12 -i 'cheddar' | head -60; dumpsys window windows | grep -i 'Window #' | head -20; cat /sdcard/ui.xml | head -c 3000", check=False))
-    print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "ActivityManager:W", "WindowManager:W", "ActivityTaskManager:I", "chromium:I", "*:S", check=False)[-6000:])
+    print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "ActivityManager:W", "WindowManager:W", "ActivityTaskManager:I", "chromium:I", "Cheddar:V", "AudioRecord:V", "AudioTrack:W", "*:S", check=False)[-6000:])
     raise AssertionError(why)
 
 
@@ -96,7 +96,9 @@ def test_the_app(home):  # noqa: F811
     see("3-ringing")
     press("Answer")
     call = until(lambda: home.tsiv.calls.call, why="there is no call")
-    until(lambda: home.tsiv.speakers, why="nobody talks")
+    time.sleep(1)
+    see("3-answered")
+    until(lambda: home.tsiv.speakers, 15, "nobody talks")
     time.sleep(3)
     see("4-talking")
     print("-- sound, both ways")

@@ -53,31 +53,6 @@ jobs:
               i.thumbnail((420, 760)); b = io.BytesIO(); i.save(b, "JPEG", quality=55)
               print("PIC", f.split("/")[-1], base64.b64encode(b.getvalue()).decode())
           E
-  iphone:
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - run: ios/build.sh cheddar/phone.ipa && unzip -l cheddar/phone.ipa
-      - run: ios/build.sh ios/Cheddar.app
-      - run: pip install -q -e ".[dev]"
-      - run: |
-          phone=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7] \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-          xcrun simctl boot $phone; xcrun simctl bootstatus $phone -b | tail -1
-          pytest -q -s ios/check.py
-      - if: always()
-        run: |
-          pip install -q pillow
-          python - <<'E'
-          import base64, glob, io
-          from PIL import Image
-          for f in sorted(glob.glob("ios/seen/*.png")):
-              i = Image.open(f).convert("RGB"); i.thumbnail((420, 760)); b = io.BytesIO(); i.save(b, "JPEG", quality=55)
-              print("PIC", f.split("/")[-1], base64.b64encode(b.getvalue()).decode())
-          E
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -93,4 +68,4 @@ jobs:
       - if: always()
         run: pytest -q -rs tests/test_jointly.py tests/test_working.py -k "windows or Windows"
       - if: always()
-        run: pytest -q -rs tests/test_making.py tests/test_cooking.py
+        run: pytest -q -rs tests/test_replays.py

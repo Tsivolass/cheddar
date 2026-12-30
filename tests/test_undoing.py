@@ -639,7 +639,8 @@ def test_taking_them_away(sorted_folder):
     (pictures / "moved.jpg").rename(pictures / "beach.jpg")
     gone, where, left = s.delete(s.number, [ids["beach (2).jpg"], ids["raw.jpg"] if "raw.jpg" in ids else ids["shaky.jpg"], 999])
     assert gone == 2 and left == 0
-    assert (pictures / "2024" / recycle.ASIDE / "beach (2).jpg").is_file() and (pictures / "beach.jpg").is_file()
+    assert (pictures / "beach.jpg").is_file() and not (pictures / "2024" / "beach (2).jpg").exists()
+    assert (pictures / "2024" / recycle.ASIDE / "beach (2).jpg").is_file() or "bin" in where        # Windows has a real one
     assert (pictures / recycle.ASIDE / "raw.jpg").is_file() and (pictures / recycle.ASIDE / "raw.CR2").is_file(), "its raw file goes with it"
     assert not s.ticked()[0] or all("beach (2)" not in s.get(i)["path"] for i in s.ticked()[0])
 

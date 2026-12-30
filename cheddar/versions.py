@@ -301,7 +301,7 @@ class Versions:
         try:
             before = os.stat(long(path), follow_symlinks=False)
             # reading a file that is only online would download it
-            if not stat.S_ISREG(before.st_mode) or before.st_size > LARGE or getattr(before, "st_file_attributes", 0) & gather.AWAY:
+            if not stat.S_ISREG(before.st_mode) or before.st_size > LARGE or (getattr(before, "st_file_attributes", 0) or 0) & gather.AWAY:
                 return None
             with open(long(path), "rb") as file:
                 data = file.read(LARGE + 1)
