@@ -78,3 +78,19 @@ jobs:
               i = Image.open(f).convert("RGB"); i.thumbnail((420, 760)); b = io.BytesIO(); i.save(b, "JPEG", quality=55)
               print("PIC", f.split("/")[-1], base64.b64encode(b.getvalue()).decode())
           E
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -q -e ".[dev]"
+      - run: pytest -q -rs tests/test_undoing.py
+      - if: always()
+        run: pytest -q -rs tests/test_jointly.py tests/test_working.py -k "windows or Windows"
+      - if: always()
+        run: pytest -q -rs tests/test_making.py tests/test_cooking.py
