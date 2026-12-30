@@ -117,7 +117,7 @@ def checks(words, today, lines=()):
         out.append("Did you attach the file?")
     found = PLACEHOLDER.search(words)
     if found:
-        out.append(f"{found[0]} still needs filling in.")
+        out.append(f"{found[0][:40]} still needs filling in.")
     elif NO_NAME.search(words):
         out.append("The greeting has no name.")
     out += wrong_days(words, today)

@@ -258,6 +258,7 @@ class Inbox:
         part.touch(mode=0o600)
         part.write_text(json.dumps(account), "utf-8")
         part.replace(self._file)
+        self.last, self.chosen, self.answered = None, None, (None, [])
 
     def forget(self):
         self._file.unlink(missing_ok=True)
@@ -271,7 +272,10 @@ class Inbox:
         since = datetime.fromtimestamp(self.clock() - DAYS * 86400)
         box = self._open(account)
         try:
-            known = _written_to(box)
+            try:
+                known = _written_to(box)
+            except imaplib.IMAP4.error:        # a folder that can't be opened only makes the guess poorer
+                known = set()
             if box.select("INBOX", readonly=True)[0] != "OK":
                 raise CheddarError("I couldn't open your inbox.")
             _, data = box.uid("SEARCH", "UNSEEN", "SINCE", f"{since.day}-{MONTHS[since.month - 1]}-{since.year}")
@@ -355,4 +359,4 @@ def in_words(found):
     if not found["claude"]:
         start = f"I think {start[0].lower() + start[1:]}"
     words = f"{start}: {', '.join(named)}."
-    return words + (f"\nThe other {n - 3} are on my Tools page." if n > 3 else "")
+    return words + ("\nThe rest is on my Tools page." if n > 3 else "")

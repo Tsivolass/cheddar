@@ -232,25 +232,35 @@ class Meeting:
 
     # -- by itself
 
-    def tick(self):
-        if self.store.ghost:
-            return
-        now, row = self.clock(), self.state
-        if row:
-            if row["until"] and now >= row["until"] + OVER and not in_a_meeting(*self.screen.front()):
-                self.tell(self.end())
-            return
-        agenda = self.agenda()
+    def _begun(self):
+        """The video meeting of the calendar that has just begun and that I haven't taken note of, or None."""
+        agenda, now = self.agenda(), self.clock()
         if not agenda or not self.by_itself:
-            return
+            return None
         seen = self.store.get_state("meeting seen", [])
         for event in agenda.between(now - BEGINS, now + 1):
             key = [event["title"], event["start"]]
             if event.get("video") and not event["all_day"] and event["start"] <= now < event["start"] + BEGINS and key not in seen:
                 self.store.set_state("meeting seen", [*seen, key][-20:])
-                self.begin(until=max(event["end"], event["start"]))
+                return event
+        return None
+
+    def tick(self):
+        if self.store.ghost:
+            return
+        event, row = self._begun(), self.state
+        until = event and max(event["end"], event["start"])
+        if not row:
+            if event:
+                self.begin(until)
                 self.note("cheddar: Meeting mode, because an appointment with a video link has begun.")
-                return
+        elif row["until"]:          # one that began by itself. What somebody asked for, only they end
+            if event:               # the next one follows on
+                with self.lock:
+                    if self.on:
+                        self.store.set_state("meeting", {**self.state, "until": max(until, row["until"])})
+            elif self.clock() >= row["until"] + OVER and not in_a_meeting(*self.screen.front()):
+                self.tell(self.end())
 
     def forget(self):
         self.end()

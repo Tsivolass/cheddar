@@ -31,7 +31,7 @@
     $("proofread-found").hidden = !check;
     if (check) {
       const problems = check.problems.concat(check.trouble ? [check.trouble] : []);
-      keyed($("proofread-problems"), problems.length ? problems : ["I found nothing."], (p) => p, (p) => el("li", {}, p));
+      keyed($("proofread-problems"), problems.length ? problems : ["I found nothing."], (p) => p, (p) => el("li", {}, el("div", {}, p)));
       $("proofread-new").hidden = !check.corrected;
       setText($("proofread-corrected"), check.corrected);
     }
@@ -40,7 +40,7 @@
     $("mail-there").hidden = !mail.address;
     setText($("mail-who"), mail.address);
     const found = mail.found;
-    setText($("mail-said"), !found ? "" : found.trouble || (found.rows.length ? (mail.claude ? "" : "My guess, without Claude.") : "I see nothing that needs you."));
+    setText($("mail-said"), !found ? "" : found.trouble || (found.rows.length ? (found.claude ? "" : "My guess, without Claude.") : "I see nothing that needs you."));
     keyed($("mail-list"), found ? found.rows : [], (r) => r.id, () => el("li", {},
       el("div", {}, el("strong"), el("span", { className: "hint" }), el("pre")),
       button("Copy", (event) => copy(event.target.closest("li").item.draft)),

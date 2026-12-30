@@ -22,7 +22,7 @@ def working(app, query):
                     "notes": meeting.notes, "byItself": meeting.by_itself, "writesOnly": app.assistant.store.get_state("meeting writes only", True)},
         "check": check and {"problems": check["problems"], "corrected": check["corrected"], "trouble": check["trouble"]},
         "mail": {"address": account["address"] if account else "", "claude": bool(app.assistant.brain and app.assistant.brain.available), "chosen": mail.chosen,
-                 "found": found and {"trouble": found["trouble"], "unread": found["unread"],
+                 "found": found and {"claude": found["claude"], "trouble": found["trouble"], "unread": found["unread"],
                                      "rows": [{"id": r["id"], "name": r["name"], "subject": r["subject"], "what": r["what"], "until": r["until"], "draft": r["draft"],
                                                "link": reply_link(r)} for r in found["rows"]]}}}
 

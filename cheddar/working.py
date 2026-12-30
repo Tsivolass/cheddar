@@ -1,6 +1,6 @@
 """The computer at work: meeting mode, a look over a text before it's sent, what needs you in the inbox, and leaked passwords."""
 
-from . import atdesk, inbox, leaked, pc, proofread, text
+from . import CheddarError, atdesk, inbox, leaked, pc, proofread, text
 from .commands import ROUTES, Reply
 from .meeting import Meeting
 from .tools import sentences
@@ -15,7 +15,7 @@ _TEXT = r"(?:this|that|it|(?:my|the|this) (?:message|mail|e-?mail|text|reply))"
 def _part(self, name):
     found = getattr(self.tools, name)
     if found is None:
-        raise atdesk.CheddarError("I can't do that in this mode.")
+        raise CheddarError("I can't do that in this mode.")
     return found
 
 
@@ -55,7 +55,7 @@ def _meeting_show(self, voice, name):
     return "Okay." if meeting.show_again(atdesk.as_said(self, name)) else "That isn't on the list."
 
 
-@early(r"what (?:do you|will you|does meeting mode) (?:hide|minimi[sz]e)(?: (?:in|during|for) (?:my )?meetings?)?", claude=True)
+@early(r"what (?:do you|will you|does meeting mode) (?:hide|minimi[sz]e)(?: (?:in|during|for) (?:my )?meetings?)?")
 def _meeting_list(self, voice):
     meeting = _part(self, "meeting")
     self._known_voice(voice, "tell what is private")
@@ -88,8 +88,10 @@ def _fix_text(self, voice):
     if not last:
         return None
     self._need_owner(voice, "type")
-    if not last["corrected"] or not last["window"]:
+    if not last["corrected"]:
         return Reply("I have nothing to change in it.")
+    if not last["window"]:
+        return Reply("It's on my Tools page, with a Copy button.")
 
     def yes():
         reader.fix()
@@ -99,6 +101,7 @@ def _fix_text(self, voice):
 
 
 # -- the inbox -------------------------------------------------------------------------------------------------------------------------------
+# Not for Claude to use (no claude=True): what it says has words of strangers in it, and Claude can do things.
 
 
 def _set_up_mail(self):
@@ -112,7 +115,7 @@ def _set_up_mail(self):
 @early(rf"(?:what|who) (?:needs|wants|is waiting for) me (?:in|from) (?:my |the )?{_MAIL}", rf"what (?:needs|wants) (?:me|my attention) in (?:my |the )?{_MAIL}",
        rf"(?:is there )?(?:anything|something|what is|what's) (?:important|urgent|new) (?:in|on) (?:my |the )?{_MAIL}",
        rf"(?:read|check|go through|sum up|summari[sz]e)(?: me)? (?:my |the )(?:important |new |unread )?{_MAIL}", rf"do i have (?:any )?(?:important|new|unread) {_MAIL}",
-       r"(?:my )?inbox in a minute", claude=True)
+       r"(?:my )?inbox in a minute")
 def _inbox(self, voice):
     if self.tools.inbox is None:
         return None
@@ -122,7 +125,7 @@ def _inbox(self, voice):
     return Reply(inbox.in_words(self.tools.inbox.look()), private=True)
 
 
-@early(r"(?:draft|prepare)(?: me)? (?:an? |the )?(?:answer|reply|response) (?:to|for) (?P<who>.+?)", claude=True)
+@early(r"(?:draft|prepare)(?: me)? (?:an? |the )?(?:answer|reply|response) (?:to|for) (?P<who>.+?)")
 def _draft(self, voice, who):
     if self.tools.inbox is None:
         return None

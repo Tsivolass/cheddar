@@ -173,6 +173,31 @@ def test_it_starts_and_ends_by_itself(able):
     assert not m.on                                             # the same appointment doesn't start it twice
 
 
+def test_a_meeting_somebody_asked_for_is_not_started_again(able, store):
+    m = able.tools.meeting
+    store.set_state("meeting by itself", True)
+    events = []
+    able.agenda = SimpleNamespace(between=lambda s, e: events)
+    m.begin()
+    events.append({"title": "x", "start": NOW, "end": NOW + 60, "all_day": False, "video": True})
+    m.tick()
+    m.end()
+    m.tick()
+    assert not m.on
+
+
+def test_one_video_meeting_after_another(able, store):
+    m = able.tools.meeting
+    store.set_state("meeting by itself", True)
+    events = [{"title": "a", "start": NOW, "end": NOW + 600, "all_day": False, "video": True}]
+    able.agenda = SimpleNamespace(between=lambda s, e: events)
+    m.tick()
+    able.now[0] = NOW + 600
+    events.append({"title": "b", "start": NOW + 600, "end": NOW + 4000, "all_day": False, "video": True})
+    m.tick()
+    assert m.state["until"] == NOW + 4000
+
+
 def test_appointments_that_do_not_start_it(able, store):
     m = able.tools.meeting
     store.set_state("meeting by itself", True)
@@ -616,6 +641,11 @@ def test_when_claude_fails(able, server, brain):  # noqa: F811
     assert reply.spoken.startswith("I think two need you") and able.tools.inbox.last["trouble"]
 
 
+def test_claude_with_tools_cannot_read_the_mail(able):
+    from cheddar import atdesk
+    assert not {"_inbox", "_draft", "_check_text", "_fix_text"} & atdesk.ALLOWED
+
+
 def test_the_inbox_is_guarded(able, server, store):
     assert able.handle("what needs me in my inbox").text == "Connect your mail on my Tools page first." and able.shown[-1] == "tools#inbox"
     connected(able, server)
@@ -677,7 +707,7 @@ def test_asking_about_a_password(able, said):
 
 
 def test_other_words_stay(able):
-    for said in ("check my password manager", "what is the wifi password", "is the window open", "add passport to the packing list"):
+    for said in ("check my password manager", "what is the wifi password", "is the password for the wifi safe", "my password is not working", "is the window open", "add passport to the packing list"):
         assert leaked.hidden(said) == said and able.route_of(said) not in ("_password", "_password_said"), said
 
 

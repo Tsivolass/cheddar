@@ -13,9 +13,9 @@ BIGGEST = 4 << 20
 _WORD = r"(?:pass ?word|passcode|passphrase|κωδικ[οό]ς?)"
 _BAD = r"(?:leaked|hacked|pwned|breached|compromised|stolen|exposed|safe|secure)"
 # What gives the password away: it stands between the word "password" and what is asked about it, or after "check my password".
-SAID = (rf"(?:has|have|is|was|check|test)(?: if| whether)?(?: my| the| this)? {_WORD}(?: is)? (?!been )(?P<a>.+?) (?:(?:has |been |was |ever )*){_BAD}(?: .*)?",
+SAID = (rf"(?:has|have|is|was|check|test)(?: if| whether)?(?: my| the| this)? {_WORD}(?: is)? (?!been |for |of |on )(?P<a>.+?) (?:(?:has |been |was |ever )*){_BAD}(?: .*)?",
         rf"(?:check|test) (?:my |the |this )?{_WORD}(?: is)? (?P<b>(?!for |leak|safety|manager|strength).+)",
-        rf"my {_WORD} is (?P<c>.+)")
+        rf"my {_WORD} is (?!not |wrong|incorrect|too )(?P<c>.+)")
 _SAID = [re.compile(p, re.I) for p in SAID]
 # What may stand there without being a password: "has my password ever been leaked".
 _NOTHING = re.compile(rf"(?:(?:ever|been|was|has|is|got|already|online|anywhere|{_BAD})\b ?)*", re.I)
