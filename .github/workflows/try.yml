@@ -11,8 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3]
+        waits: ["no", "yes", "yes "]
     runs-on: ubuntu-latest
+    env:
+      WAITS: ${{ matrix.waits }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

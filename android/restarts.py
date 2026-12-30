@@ -1,5 +1,6 @@
 """Temporary: starts the phone anew again and again, rings it, and writes down what it does each second."""
 
+import os
 import re
 import threading
 import time
@@ -28,7 +29,14 @@ def test_restarts(impatient, home):  # noqa: F811
     until(lines.here, why="the app doesn't connect")
     time.sleep(5)
     bad = 0
-    for n in range(2):
+    kept = "/data/misc_de/0/apexdata/com.android.permission/runtime-permissions.xml"
+    adb("root")
+    adb("wait-for-device")
+    began = time.time()
+    if os.environ["WAITS"].strip() == "yes":
+        until(lambda: shell(f"grep -c {APP} {kept}", check=False).strip() not in ("", "0"), 600, "it never keeps them")
+    print("saved:", shell(f"grep -c {APP} {kept}; ls -l {kept}; date", check=False), f"after {time.time() - began:.0f} s")
+    for n in range(3):
         adb("reboot")
         until(lambda: not lines.here(), 60, "the line should be gone")
         adb("wait-for-device")
@@ -36,6 +44,7 @@ def test_restarts(impatient, home):  # noqa: F811
         booted = time.time()
         until(lines.here, 180, "after a new start it doesn't connect by itself")
         print(f"== {n}: connected {time.time() - booted:.1f} s after the start")
+        print(shell(f"dumpsys package {APP} | grep -E 'POST_NOTIFICATIONS: granted|RECORD_AUDIO: granted'", check=False))
         shell("input keyevent SLEEP")
         time.sleep(3)
         began, seen, over = time.time(), None, []
