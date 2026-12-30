@@ -45,7 +45,9 @@ final class Where: NSObject, CLLocationManagerDelegate {
             running = true
             anchor = nil
             exact(true)
-            places.allowsBackgroundLocationUpdates = true
+            let trial = UserDefaults.standard.string(forKey: "trial") ?? ""
+            if trial == "b" { places.desiredAccuracy = kCLLocationAccuracyBest }
+            if trial != "k" { places.allowsBackgroundLocationUpdates = true }
             places.startUpdatingLocation()
             heart?.invalidate()
             heart = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -53,7 +55,7 @@ final class Where: NSObject, CLLocationManagerDelegate {
                 if self.moves, self.anchor != nil, -self.since.timeIntervalSinceNow > Where.settled { self.exact(false) }
                 if -self.sent.timeIntervalSinceNow > Where.silence { self.now() }
             }
-            places.startMonitoringSignificantLocationChanges()      // this wakes me even if iOS has closed me
+            if trial != "s" { places.startMonitoringSignificantLocationChanges() }      // this wakes me even if iOS has closed me
         }
     }
 
@@ -68,6 +70,8 @@ final class Where: NSObject, CLLocationManagerDelegate {
     func now() {
         guard running else { return }
         wanted = true
+        if UserDefaults.standard.string(forKey: "trial") == "r" { places.stopUpdatingLocation(); places.startUpdatingLocation() }
+        if UserDefaults.standard.string(forKey: "trial") == "q" { places.requestLocation() }
         // Every change comes by itself, and a phone that lies still gets none: then it is where it was. Starting anew would only bring the last one again.
         DispatchQueue.main.asyncAfter(deadline: .now() + Where.patience) { [weak self] in
             guard let self, self.running, self.wanted, let last = self.last else { return }
@@ -85,6 +89,7 @@ final class Where: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations found: [CLLocation]) {
+        NSLog("position raw %d %.3f running %d", found.count, found.last?.coordinate.longitude ?? 0, running ? 1 : 0)
         guard let here = found.last, here.horizontalAccuracy >= 0, running else { return }
         last = here
         if anchor.map({ here.distance(from: $0) > 100 + here.horizontalAccuracy }) ?? true {
