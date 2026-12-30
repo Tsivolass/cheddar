@@ -129,7 +129,7 @@ public final class MainActivity extends Activity {
         }
         boolean photo = known && !old && action.equals(PHOTO);
         if (opened && photo) page.evaluateJavascript("location.hash = '#photo'", null);
-        else if (!opened || link != null) open(photo ? "#photo" : "");
+        else if (!opened) open(photo ? "#photo" : "");
         if (known) ask();
     }
 
