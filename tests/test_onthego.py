@@ -278,9 +278,9 @@ def test_where_did_i_leave_it(g):
     assert g.w.say("where did I leave my jacket") != "" and "photo" not in g.w.say("where did I leave my jacket")
     now = __import__("time").time()
     g.a.tools.pocket.photos.add({"note": "", "name": "black jacket", "place": "Daphne's"})
-    g.w.now.t = now + 3 * 3600
+    g.w.now.t = now + 3 * 3600 + 60
     g.w.ways.add({"from": "home", "to": "Daphne's", "minutes": 20, "began": now + 3600})
-    assert g.w.say("where did I leave my jacket") == "You took a photo of it at Daphne's 2 hours ago. Since then you were at Daphne's."
+    assert g.w.say("where did I leave my jacket") == "You took a photo of it at Daphne's 3 hours ago. Since then you were at Daphne's."
 
 
 def test_files_from_the_phone(g, tmp_path, monkeypatch):
@@ -334,7 +334,9 @@ def test_the_tvs_arrows(pretend_tv):  # noqa: F811
     assert tv._remote is None
 
 
-def test_the_page(web, tmp_path):  # noqa: F811
+def test_the_page(web, tmp_path, monkeypatch):  # noqa: F811
+    from cheddar import onthego
+    monkeypatch.setattr(onthego.pc, "WINDOWS", False)       # on a real one, the mouse would move
     for part in tools.load():
         if part.__name__.endswith("pocket"):
             part.add(web.a, tools.Kit(lambda *a, **k: None, lambda *a: None, lambda: None, None, lambda *a: None, lambda: False, lambda: False))

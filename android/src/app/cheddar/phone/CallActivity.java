@@ -114,10 +114,10 @@ public final class CallActivity extends Activity {
         int state = call.state;
         ((TextView) findViewById(R.id.name)).setText(call.name);
         String words = call.words.isEmpty() ? getString(R.string.calls_you) : call.words;
-        if (state == Call.CALLING) words = getString(call.away ? R.string.again : R.string.calling);
+        if (state == Call.CALLING) words = getString(call.away ? R.string.connecting_again : R.string.calling);
         else if (state == Call.CONNECTING) words = getString(R.string.connecting);
         else if (state == Call.OVER) words = call.end;
-        else if (call.away) words = getString(R.string.again);
+        else if (call.away) words = getString(R.string.connecting_again);
         else if (state == Call.TALKING) {
             long s = (SystemClock.elapsedRealtime() - call.since) / 1000;
             words = String.format("%d:%02d", s / 60, s % 60);
