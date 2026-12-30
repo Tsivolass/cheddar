@@ -25,6 +25,7 @@ import cv2
 import numpy as np
 
 from . import api, control, everyday, records, tools  # noqa: F401  (each adds what the pages can ask for)
+from . import CheddarError
 from .camera import decode_jpeg, encode_jpeg
 from .alerts import Alerts
 from .detect import FURNITURE
@@ -43,6 +44,7 @@ PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html
          "/rewind": ("rewind.html", "text/html"), "/rewind.js": ("rewind.js", "text/javascript"), "/records": ("records.html", "text/html"), "/records.js": ("records.js", "text/javascript"),
          "/tools": ("tools.html", "text/html"), "/tools.js": ("tools.js", "text/javascript"),
          **{f"/tools-{name}.js": (f"tools-{name}.js", "text/javascript") for name in tools.MODULES},
+         "/phone": ("phone.html", "text/html"), "/phone.js": ("phone.js", "text/javascript"), "/line.js": ("line.js", "text/javascript"),
          "/typing.js": ("typing.js", "text/javascript"), "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
          "/shared.js": ("shared.js", "text/javascript"), "/memory.js": ("memory.js", "text/javascript"),
          "/settings.js": ("settings.js", "text/javascript"), "/app.js": ("app.js", "text/javascript"),
@@ -269,6 +271,8 @@ class App:
 
     def start(self):
         app = self
+        if self.assistant.tools.phones:
+            self.assistant.tools.phones.connect(self)
 
         class Handler(_Handler):
             pass
@@ -328,15 +332,19 @@ class App:
     def browser_listening(self):
         return time.time() - self.browser_seen < 3
 
-    def speak_in_browser(self, words):
-        """Queue speech for the page. Returns its length in seconds."""
-        if self.quiet:
-            return 0.0
+    def sound_of(self, words):
+        """(samples, rate) of my voice saying this."""
         with self.mouth_lock:
             if self.mouth is None:
                 from .voice import Mouth
                 self.mouth = Mouth()
-            samples, rate = self.mouth.say(words)
+            return self.mouth.say(words)
+
+    def speak_in_browser(self, words):
+        """Queue speech for the page. Returns its length in seconds."""
+        if self.quiet:
+            return 0.0
+        samples, rate = self.sound_of(words)
         name = secrets.token_hex(8)
         with self.lock:
             self.speech[name] = wav(samples, rate)
@@ -470,6 +478,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._allowed(query):
             return self._error(403, "Open the exact address Cheddar printed when it started.")
         path = url.path
+        if path == "/api/line":
+            return self._line()
         if path in PAGES:
             extra = []
             if "key" in query:
@@ -568,6 +578,19 @@ class _Handler(BaseHTTPRequestHandler):
         if action is None:
             return self._error(404, "There is nothing here.")
         action(body)
+
+    def _line(self):
+        """A phone that stays connected, so that it can ring (handset.py)."""
+        origin = self.headers.get("Origin")
+        if origin and urlsplit(origin).netloc != self.headers.get("Host"):      # some other website, in a browser at this computer
+            return self._error(403, "Not allowed.")
+        phones = self.app.assistant.tools.phones
+        if phones is None:
+            return self._error(409, "I can't do that in this mode.")
+        try:
+            phones.lines.serve(self)
+        except CheddarError as error:
+            self._error(400, str(error))
 
     def _json(self, body):
         try:

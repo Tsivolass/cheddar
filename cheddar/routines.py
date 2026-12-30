@@ -39,6 +39,7 @@ _PARTS = {"in the morning": ("05:00", "12:00"), "in the afternoon": ("12:00", "1
 _SAY = r"(?:say|announce|tell me(?: that)?|remind me(?: to| about| that| of)?|send me (?:a )?(?:message|alert|notification)(?: saying| that says| that)?|message me(?: that)?)"
 _OWN = (rf"(?:{_SAY}|greet|welcome|say hello|(?:give|read) me|brief me|do the|start the|(?:turn|switch) (?:on|off) (?:the )?guard|(?:turn|switch) (?:the )?guard|guard|"
         r"what|who|where|will it|is it going)")
+_RING = r"(?:(?:call|phone) me(?: up)?(?: on my (?:phone|mobile|cell))?|(?:call|ring) my (?:phone|mobile|cell))"
 _AND = r"(?:,? and then |,? then |, and |,? and |, )"
 # Questions a rule may ask. All of them only read what is remembered.
 ASKABLE = {"_time", "_status", "_where", "_happened", "_who_was_here", "_anyone", "_dust", "_weather", "_friend_home", "_friend_thing", "_room", "_inside", "_person"}
@@ -149,6 +150,9 @@ class Routines:
         if not t:
             return None
         places = self.assistant.hands.places() if self.assistant.hands else {}
+        ring = re.match(_RING + ",? (?:and|to) ", t) and self._step(t, places)     # what I say on the phone may have an "and" in it
+        if ring:
+            return ring
         for piece in re.finditer(_AND, t) if re.search(rf"(?:^|{_AND}){_OWN}\b", t) else ():
             left, right = self._step(t[:piece.start()], places), None
             if left:
@@ -182,6 +186,11 @@ class Routines:
         remember = re.fullmatch(r"(?:tell me|remind me) (?P<how>to|not to) (?P<x>.+)", t)
         if remember:
             return [{"say": f"Don't forget to {flip(remember['x'])}." if remember["how"] == "to" else f"Remember not to {flip(remember['x'])}."}]
+        ring = re.fullmatch(_RING + r"(?:,? (?:and|to) (?:(?P<how>remind me (?:to|about|that|of)|(?:tell|remind) me(?: that)?|say)(?: that)? (?P<x>.+)|wake me(?: up)?))?", t)
+        if ring:
+            how, x = ring["how"] or "", ring["x"]
+            return [{"call": "Good morning. Time to get up." if not x and "wake" in t else "You asked me to call you." if not x else
+                     self._reminder(how, x) if re.match("remind me ", how) else text.capitalize(x if how == "say" else flip(x)) + "."}]
         message = re.fullmatch(r"send me (?:a )?(?:message|alert|notification)(?: saying| that says| that)? (?P<x>.+)|message me (?:that )?(?P<y>.+)", t)
         if message:
             return [{"alert": text.capitalize(flip(message["x"] or message["y"])) + "."}]
@@ -284,6 +293,7 @@ class Routines:
         t = t.strip(" .,!?").lower()
         if re.match(r"remind me (?:to take|to bring|about) .+ (?:when|if|before) (?:i|we) (?:leave|go out|go)\b", t):
             return None     # that is about seeing it left behind, not about a rule
+        t = re.sub(r"^wake me(?: up)?(?P<a>.*?) (?:by|with|on) (?:a |my |the )?(?:phone(?: call)?|call)\b", r"call me and wake me up\g<a>", t)
         now = datetime.fromtimestamp(self.clock())
         made = self._timer(t, now)
         if made:
@@ -313,7 +323,7 @@ class Routines:
             steps = self.steps(rest)
             if steps and isinstance(moment, dict):
                 return {"sort": "rule", "when": moment, "steps": steps, "window": {}, "said": t}
-            if steps and all(s.keys() & {"act", "say", "alert", "guard", "repeat", "desk"} for s in steps):
+            if steps and all(s.keys() & {"act", "say", "alert", "call", "guard", "repeat", "desk"} for s in steps):
                 sort = "reminder" if "say" in steps[0] and rest.startswith("remind") else "later"
                 return {"sort": sort, "when": {"kind": "once", "at": moment.timestamp()}, "steps": steps, "window": {}, "said": rest}
         if problem:
@@ -367,6 +377,13 @@ class Routines:
                 if isinstance(moment, dict):
                     return {"sort": "rule", "when": moment, "steps": [{"say": say}], "window": {}, "said": t}
                 return make("reminder", moment, say, said=f"remind me {middle['how']} {middle['x']}")
+        # "call me in 20 minutes and say get up"
+        ring = re.fullmatch(rf"(?P<ring>{_RING}) (?P<when>{when.OFTEN}|{when.ONCE}),? (?P<x>(?:and|to) .+)", t)
+        steps = ring and self._step(f"{ring['ring']} {ring['x']}", {})
+        for moment, _ in when.split("x " + ring["when"], now) if steps else ():
+            if isinstance(moment, dict):
+                return {"sort": "rule", "when": moment, "steps": steps, "window": {}, "said": t}
+            return {"sort": "later", "when": {"kind": "once", "at": moment.timestamp()}, "steps": steps, "window": {}, "said": t}
         return None
 
     # -- saying what there is ------------------------------------------------------------------------------------------------------
@@ -441,6 +458,8 @@ class Routines:
                 out.append(self._act_words(step["act"]))
             elif "say" in step:
                 out.append(f'say "{step["say"].rstrip(".")}"')
+            elif "call" in step:
+                out.append(f'call your phone and say "{step["call"].rstrip(".")}"')
             elif "alert" in step:
                 out.append(f'send your phone "{step["alert"].rstrip(".")}"')
             elif "repeat" in step:
@@ -828,6 +847,15 @@ class Routines:
             return step["say"]
         if "alert" in step:
             self.alert(step["alert"])
+            return ""
+        if "call" in step:
+            if not self.assistant.tools.phones:
+                raise CheddarError("I can't do that in this mode.")
+            try:
+                self.assistant.tools.phones.tell(step["call"])
+            except CheddarError:
+                self.alert(step["call"])
+                return step["call"]     # no phone to ring, so at least here
             return ""
         if "ask" in step:
             return self.assistant.handle(step["ask"]).spoken

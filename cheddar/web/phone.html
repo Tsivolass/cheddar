@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone - Cheddar</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Cheddar</h1>
+  <nav aria-label="Pages"><a href="/">Home</a><a href="/memory">Memory</a><a href="/control">Control</a><a href="/records">Records</a><a href="/tools">Tools</a><a href="/settings">Settings</a></nav>
+</header>
+<div class="page narrow-page">
+  <h2>Phone</h2>
+  <p id="cannot" class="note" hidden></p>
+  <section id="ringing" class="panel oncall" hidden>
+    <h3 id="who"></h3>
+    <p id="how" role="status" aria-live="assertive"></p>
+    <div class="row"><button type="button" id="answer" class="big" aria-pressed="true">Answer</button><button type="button" id="mute" class="big" aria-pressed="false">Mute</button><button type="button" id="end" class="big danger">Decline</button></div>
+  </section>
+  <section id="people" class="panel" hidden>
+    <h3>Call</h3>
+    <div id="numbers" class="row"></div>
+    <p id="status" class="hint" role="status">Connecting</p>
+  </section>
+  <section id="app" class="panel" hidden>
+    <h3>Cheddar's app</h3>
+    <p id="app-words"></p>
+    <div class="row"><a id="app-get" class="button" href="/cheddar.apk" download="Cheddar.apk" hidden>Get the app</a><a id="app-pair" class="button" hidden>Connect the app</a></div>
+    <p class="hint">Once connected, the app rings like a phone, also when this page is closed and the screen is off.</p>
+  </section>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/phone.js"></script>
+</body>
+</html>

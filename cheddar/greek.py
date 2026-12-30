@@ -65,6 +65,9 @@ PATTERNS = [
      lambda m: f"add {' and '.join(FOOD[f] for f in re.findall(_foods, m['what']))} to the shopping list"),
     (re.compile(r"(?:ανοιξε|αναψε|βαλε) (?:το |την |τον )?(?P<app>youtube|spotify|netflix|discord|steam|google|chrome|unity|facebook|instagram|whatsapp|gmail)"), lambda m: f"open {m['app']}"),
     (re.compile(r"(?:κλεισε) (?:το |την |τον )?(?P<app>youtube|spotify|netflix|discord|steam|chrome|unity|whatsapp)"), lambda m: f"close {m['app']}"),
+    (re.compile(r"(?:καλεσε|παρε(?: τηλεφωνο)?|χτυπα|κανε να χτυπησει)(?: στο| το)? (?P<w>κινητο|τηλεφωνο) μου"), lambda m: "call my phone"),
+    (re.compile(r"(?:βρεσ|που ειναι) το (?:κινητο|τηλεφωνο) μου"), lambda m: "find my phone"),
+    (re.compile(rf"(?:παρε|καλεσε) με (?:τηλεφωνο )?στισ (?P<n>{_N})"), lambda m: f"call me at {_count(m['n'])}"),
     (re.compile(r"(?P<v>βιντεοκλησ\w+ (?:με |σε |στον |στην |στο )?(?:τον |την |το )?|καλεσε με βιντεο (?:τον |την |το )?)(?P<a>\w+)|(?:καλεσε|παρε(?: τηλεφωνο)?|τηλεφωνησε(?: σε| στον| στην)?) (?:τον |την |το )?(?P<b>\w+)"),
      lambda m: f"{'video call' if m['v'] else 'call'} {latin(m['a'] or m['b'])}"),
 ]

@@ -6,11 +6,12 @@ A test says every example to Cheddar, so a feature that isn't here, or a sentenc
 from dataclasses import dataclass
 
 NEEDS = {"camera": "a camera", "claude": "a Claude key", "friend": "another Cheddar that is linked with this one", "windows": "Windows", "spotify": "Spotify",
-         "tv": "your LG TV", "lights": "your lights", "city": "your town", "owner": "your face"}
+         "tv": "your LG TV", "lights": "your lights", "city": "your town", "owner": "your face", "phone": "your phone, connected"}
 # Where to get it: a sentence, and the page.
 HOW = {"camera": ("Add a camera on the Settings page.", "settings#cameras"), "claude": ("Put in a key on the Settings page.", "settings#claude"), "friend": ("Link it on the Settings page, under Friends.", "settings#friends"),
        "windows": ("This only works on Windows.", ""), "spotify": ("Connect it on the Control page.", "control"),
        "tv": ("Connect it on the Control page.", "control"), "lights": ("Connect them on the Control page.", "control"), "city": ("Say: my city is Athens.", "control"),
+       "phone": ("Connect it on the Tools page, under My phone.", "tools#myphone"),
        "owner": ("Say: remember my face. Then choose yourself in Settings, under People I know.", "settings#faces")}
 
 
@@ -142,6 +143,14 @@ TOPICS = {
         _f("What you pay for", "Finds subscriptions in your papers and in a file from your bank.", "what am I paying for"),
         _f("Price watch", "Tells you when something gets cheap enough.", "tell me when the PS5 drops below 400 euros / what prices are you watching", better="Finding a shop by itself needs a Claude key."),
         _f("Parcels", "Follows ACS, ELTA, Box Now, Speedex and others.", "track 1234567890 with ACS / where is my parcel"),
+    ],
+    "Your phone": [
+        _f("Call my phone", "Your phone rings, and you talk with this room.", "call my phone", "phone"),
+        _f("Cheddar calls you", "At a time, or when something happens, and says what you want to hear. You can talk to it on the phone.",
+           "call me at 7 and say get up / call me in 10 minutes / call me when somebody I don't know comes in", "phone"),
+        _f("Call from your phone", "Your phone can call home, a friend, or Cheddar itself. The buttons are on the page called Phone.", "", "phone"),
+        _f("Friends on your phone", "When a friend calls your home, your phone rings too.", "", "phone friend"),
+        _f("Find my phone", "Lets it ring loudly.", "ring my phone / find my phone", "phone"),
     ],
     "You and a friend": [
         _f("Calls", "Voice and video between your two Cheddars.", "call Fame / video call Fame / answer / decline / hang up", "friend"),

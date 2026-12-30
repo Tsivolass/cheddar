@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-114 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+119 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -153,6 +153,16 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **What you pay for** | Finds subscriptions in your papers and in a file from your bank. | “what am I paying for” |  |
 | **Price watch** | Tells you when something gets cheap enough. Finding a shop by itself needs a Claude key. | “tell me when the PS5 drops below 400 euros”, “what prices are you watching” |  |
 | **Parcels** | Follows ACS, ELTA, Box Now, Speedex and others. | “track 1234567890 with ACS”, “where is my parcel” |  |
+
+## Your phone
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Call my phone** | Your phone rings, and you talk with this room. | “call my phone” | Your phone, connected |
+| **Cheddar calls you** | At a time, or when something happens, and says what you want to hear. You can talk to it on the phone. | “call me at 7 and say get up”, “call me in 10 minutes”, “call me when somebody I don't know comes in” | Your phone, connected |
+| **Call from your phone** | Your phone can call home, a friend, or Cheddar itself. The buttons are on the page called Phone. |  | Your phone, connected |
+| **Friends on your phone** | When a friend calls your home, your phone rings too. |  | Your phone, connected, another Cheddar that is linked with this one |
+| **Find my phone** | Lets it ring loudly. | “ring my phone”, “find my phone” | Your phone, connected |
 
 ## You and a friend
 
