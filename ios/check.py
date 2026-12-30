@@ -4,6 +4,7 @@ Needs a simulator that runs, and the app for it:  ios/build.sh ios/Cheddar.app &
 The simulator has no real calls (CallKit), so how iOS shows them can only be tried on an iPhone. Pictures are left in ios/seen/.
 """
 
+import base64
 import subprocess
 import sys
 import time
@@ -11,6 +12,8 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tests"))
+
+import cv2  # noqa: E402
 
 from cheddar import CheddarError, pocket  # noqa: E402
 from conftest import store  # noqa: E402, F401
@@ -28,7 +31,11 @@ def simctl(*words, check=True):
 
 def see(name):
     (HERE / "seen").mkdir(exist_ok=True)
-    simctl("io", "booted", "screenshot", str(HERE / "seen" / f"{name}.png"))
+    file = HERE / "seen" / f"{name}.png"
+    simctl("io", "booted", "screenshot", str(file))
+    picture = cv2.imread(str(file))
+    if picture is not None:         # small, into the log too
+        print("PIC", name, base64.b64encode(cv2.imencode(".jpg", cv2.resize(picture, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 60])[1]).decode())
 
 
 def until(what, seconds=60, why="it never happened"):
@@ -92,7 +99,8 @@ def test_the_app(home):  # noqa: F811
     home.a.handle("answer")
     time.sleep(9)       # in the meantime the phone thinks that its network has changed
     see("6-talking")
-    assert home.tsiv.calls.call, "another network ends the call"
+    print(simctl("spawn", "booted", "log", "show", "--last", "1m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "line "', check=False)[-3000:])
+    assert home.tsiv.calls.call, "the call ends by itself"
     home.a.handle("hang up")
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
 

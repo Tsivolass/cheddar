@@ -313,6 +313,9 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
             sound = try Sound { [weak self] in self?.line?.send($0) }
             sound?.muted = now.muted
         } catch {
+            #if targetEnvironment(simulator)
+            NSLog("line has no sound: %@", "\(error)")
+            #endif
             said = "I can't use the microphone. Allow it in Settings, under Cheddar."
             end()
         }
@@ -334,6 +337,9 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     /// It ended over there.
     private func over(_ words: String) {
         guard let now = call else { return }
+        #if targetEnvironment(simulator)
+        NSLog("line says it is over: %@", words)
+        #endif
         let missed = now.state == .ringing && words.isEmpty && !now.loud
         said = words
         provider.reportCall(with: now.uuid, endedAt: nil, reason: missed ? .unanswered : .remoteEnded)

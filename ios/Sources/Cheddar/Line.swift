@@ -47,7 +47,7 @@ final class Line {
     func again() {
         guard !stopped else { return }
         wait = 1
-        lost(nil)
+        lost(nil, "again")
     }
 
     /// iOS says this for every little thing, also while a call is starting, and through Tailscale a connection mostly outlives another network. So ask first whether it still works.
@@ -83,7 +83,7 @@ final class Line {
 
     private func look() {
         let silent = Date().timeIntervalSince(heard)
-        if task != nil && silent > (open ? (talking ? 15 : 300) : 20) { lost(nil) }
+        if task != nil && silent > (open ? (talking ? 15 : 300) : 20) { lost(nil, "silent") }
     }
 
     private func connect() {
@@ -109,8 +109,8 @@ final class Line {
             DispatchQueue.main.async {
                 guard let self, self.task === mine else { return }
                 switch result {
-                case .failure:
-                    self.lost((mine.response as? HTTPURLResponse)?.statusCode)
+                case .failure(let problem):
+                    self.lost((mine.response as? HTTPURLResponse)?.statusCode, "\(problem)")
                     return
                 case .success(.data(let data)):
                     self.heard = Date()
@@ -144,7 +144,10 @@ final class Line {
         }
     }
 
-    private func lost(_ status: Int?) {
+    private func lost(_ status: Int?, _ reason: String = "") {
+        #if targetEnvironment(simulator)
+        NSLog("line lost: open %d, talking %d, silent %.0f s, %@", open ? 1 : 0, talking ? 1 : 0, Date().timeIntervalSince(heard), reason)       // for ios/check.py
+        #endif
         let old = task
         task = nil
         open = false
