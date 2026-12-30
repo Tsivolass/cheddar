@@ -1,0 +1,37 @@
+# Temporary: why a call isn't on the screen after a new start of the phone.
+name: try
+on:
+  push:
+    branches: [claude/cheddar-core-build-8wty31]
+permissions:
+  contents: read
+jobs:
+  android-phone:
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: android/build.sh cheddar/phone.apk
+      - run: pip install -e ".[dev]"
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $ANDROID_AVD_HOME
+          sdk=$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | $sdk/sdkmanager --install emulator platform-tools "system-images;android-34;google_apis;x86_64" > /dev/null
+          echo no | $sdk/avdmanager create avd -n phone -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          export PATH=$PATH:$ANDROID_HOME/platform-tools
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          for speed in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $speed 0; done
+          pytest -q -s android/restarts.py
