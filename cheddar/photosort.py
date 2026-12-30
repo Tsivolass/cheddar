@@ -196,7 +196,7 @@ class Sorter:
         except Exception as error:      # the names of files stay out of the log
             log.error("sorting photos failed: %s", type(error).__name__)
             self.state = "failed"
-            self.tell("I couldn't finish looking through your photos.")
+            self.tell(self.in_words())
         finally:
             shutil.rmtree(spare, ignore_errors=True)
 
@@ -291,6 +291,8 @@ class Sorter:
         if self.state in ("looking", "comparing"):
             return (f"I've looked at {self.done:,} of {self.total:,} photos." if self.state == "looking" and self.total else
                     "I'm comparing them now." if self.state == "comparing" else "I'm looking for your photos.")
+        if self.state == "failed":
+            return "I couldn't finish looking through your photos."
         if not self.done_once:
             return "I haven't looked through your photos yet. Say: sort my photos."
         with self.lock:

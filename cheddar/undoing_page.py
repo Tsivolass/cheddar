@@ -120,7 +120,7 @@ def photos(app, query):
                  "size": f"{p['w']} x {p['h']}" if "w" in p else "", "when": moment(p["taken"], s.clock()), "tick": "twin" in p,
                  "extras": [os.path.basename(e) for e in p["extras"]]} for p in rows]})
         total = sum(len(g["photos"]) for g in s.groups)
-    return {"busy": s.busy(), "words": s.in_words() if s.done_once or s.busy() else "", "done": s.done, "total": s.total, "number": s.number,
+    return {"busy": s.busy(), "words": s.in_words() if s.state not in ("idle", "stopped") else "", "done": s.done, "total": s.total, "number": s.number,
             "folder": s.folder, "full": s.full, "away": s.away, "groups": groups, "more": total - shown}
 
 

@@ -488,7 +488,13 @@ class Versions:
                 self.trouble, self.next = ("The disk is full." if getattr(error, "errno", 0) == 28 else "Something went wrong while I copied your files."), time.monotonic() + AGAIN
 
     def start(self):
-        if not self.on or self.thread and self.thread.is_alive():
+        if not self.on:
+            try:
+                self.prune()        # copies grow old while it is off, too
+            except Exception as error:
+                log.error("tidying old versions failed: %s", type(error).__name__)
+            return
+        if self.thread and self.thread.is_alive():
             return
         self.stopping.clear()
         self.thread = threading.Thread(target=self._run, name="old versions", daemon=True)

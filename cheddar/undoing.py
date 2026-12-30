@@ -261,7 +261,6 @@ def add(a, kit):
     computer = a.hands.computer if a.hands else pc.Computer()
     a.tools.show = kit.show
     a.tools.versions = Versions(a.store, computer, kit.playing)
-    a.tools.versions.prune()
 
     def tell(words):
         if not kit.playing():
