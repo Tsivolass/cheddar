@@ -63,10 +63,12 @@ def see(name):
 
 def where(words):
     """The middle of what says these words on the screen."""
-    shell("uiautomator dump /sdcard/ui.xml", check=False)
-    for text, a, b, c, d in re.findall(r' text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/ui.xml", check=False)):
-        if text.casefold() == words.casefold():
-            return (int(a) + int(c)) // 2, (int(b) + int(d)) // 2
+    for windows in ("", "--windows "):      # the one in front, then all of them: a call while the phone is used is a banner over it
+        shell(f"rm -f /sdcard/ui.xml; uiautomator dump {windows}/sdcard/ui.xml", check=False)
+        found = re.findall(r' text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/ui.xml", check=False))
+        for text, a, b, c, d in reversed(found):        # the last one: Home is also at the top of the page
+            if text.casefold() == words.casefold():
+                return (int(a) + int(c)) // 2, (int(b) + int(d)) // 2
 
 
 def press(words, seconds=40):
@@ -128,9 +130,11 @@ def test_the_app(home):  # noqa: F811
     press("Hang up")
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
 
-    print("-- decline")
+    print("-- decline, while the phone is used")
     time.sleep(3)
     home.a.handle("call my phone")
+    until(lambda: where("Decline"), why="no banner")
+    see("5-banner")
     press("Decline")
     until(lambda: home.tsiv.calls.call is None, why="declining doesn't end it")
 
