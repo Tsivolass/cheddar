@@ -399,10 +399,9 @@ static class Unlock
                 Thread.Sleep(400);
             }
             if (Front() != "Winlogon" || !Sessions.Locked(session)) return 4;
-            Press(0x08);
+            Press(0x20);        // Space: it lifts the picture as well, and presses OK if "the password is incorrect" is still there from before
             Thread.Sleep(1500);     // until the box is there
             Front();
-            for (int i = 0; i < 3; i++) Press(0x08);
             Key_(0x11, false); Press(0x41); Key_(0x11, true);       // what somebody left in it goes away
             Press(0x08);
             Thread.Sleep(100);
