@@ -109,8 +109,11 @@ def test_the_app(home):  # noqa: F811
     print("it is at", spot)
     assert abs(spot.lat - 38) < 0.01 and abs(spot.lon - 23) < 0.01
     assert places.save("home") == "Okay, this is home."
-    simctl("location", "booted", "set", "38.0,23.05")
-    until(lambda: not here().place, 90, "it doesn't leave")
+    print(simctl("location", "booted", "set", "38.0,23.05"))
+    try:
+        until(lambda: not here().place, 90, "it doesn't leave")
+    finally:
+        print(places.spots, simctl("spawn", "booted", "log", "show", "--last", "4m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "position"', check=False)[-3000:])
 
     print("-- what the widgets open")
     simctl(*launch, "-open", "cheddar://guard")

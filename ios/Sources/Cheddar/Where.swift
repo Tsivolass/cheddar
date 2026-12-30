@@ -68,9 +68,7 @@ final class Where: NSObject, CLLocationManagerDelegate {
     func now() {
         guard running else { return }
         wanted = true
-        places.stopUpdatingLocation()       // starting anew brings a fresh one at once
-        places.startUpdatingLocation()
-        // A phone that lies still gets no new position, only the last one again. I was listening all the time, so it is still there.
+        // Every change comes by itself, and a phone that lies still gets none: then it is where it was. Starting anew would only bring the last one again.
         DispatchQueue.main.asyncAfter(deadline: .now() + Where.patience) { [weak self] in
             guard let self, self.running, self.wanted, let last = self.last else { return }
             self.send(last, at: Date())
@@ -96,7 +94,10 @@ final class Where: NSObject, CLLocationManagerDelegate {
         let still = here.timestamp.timeIntervalSince(since) > Where.settled
         if still == moves { exact(!still) }
         let fresh = -here.timestamp.timeIntervalSinceNow < 20
-        guard wanted && fresh || here.timestamp.timeIntervalSince(sent) >= (moves ? Where.moving : Where.staying) else { return }
+        #if targetEnvironment(simulator)
+        NSLog("position %.3f %.3f, %.0f s old, wanted %d", here.coordinate.latitude, here.coordinate.longitude, -here.timestamp.timeIntervalSinceNow, wanted ? 1 : 0)      // for ios/check.py
+        #endif
+        guard here.timestamp > sent, wanted && fresh || here.timestamp.timeIntervalSince(sent) >= (moves ? Where.moving : Where.staying) else { return }
         wanted = false
         send(here, at: here.timestamp)
     }
