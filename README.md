@@ -187,6 +187,15 @@ Start with "hey Cheddar", or type without it.
 | Around the house | "put my charger on the packing list", "I put a wash on", "what should I eat first", "is the window open", "how tidy is my room". [More](docs/household.md) |
 | Money | "what am I paying for". [More](docs/costs.md) |
 | With a friend | "put the cinema on Friday on our board", "watch Dune with Fame", "plan a game night with Fame". [More](docs/sharing.md) |
+| Phone, lock screen | "call my phone", "call me at 7 and say get up", "ring my phone", "unlock my computer". [Phone](docs/phone.md), [unlocking](docs/unlock.md) |
+| Making a game | "what did I break", "what's missing in my scene", "translate my game into Greek", "test my level tonight". [More](docs/making.md) |
+| After a game | "make a 30 second trailer", "what did I do wrong", "where was I in Elden Ring", "back up my saves". [More](docs/replays.md) |
+| Work | "I have a meeting", "check this before I send it", "what needs me in my inbox", "has my password leaked". [More](docs/working.md) |
+| Going back | "bring back essay.docx as it was this morning", "what did I change today", "sort my photos". [More](docs/undoing.md) |
+| Every day | "cook with me", "whose turn is it to do the dishes", "how did I sleep". [More](docs/cooking.md) |
+| Together | "show Fame this window", "listen together with Fame". [More](docs/jointly.md) |
+| Your rooms | "help me find my keys", "show this sofa in my room", "pretend I'm home until Sunday". [More](docs/rooms.md) |
+| Your life | "when did I last see the dentist", "help me decide", "is everything ready for my trip". [More](docs/living.md) |
 | Without Claude | "install the offline brain", "what's 17 percent of 240". [More](docs/offline.md) |
 | Doing | "open Unity", "play my chill playlist on Spotify", "turn off the lights", "wake me up at 7". [More](docs/control.md) |
 | Privacy | "ghost mode", "ghost mode off", "forget my keys", "forget everything" |
@@ -302,6 +311,14 @@ scan the code. The phone can then show the page, be a camera, listen, and get al
 * A hint, a check for a scam, a letter, a summary and question cards go to Claude, after you agreed to pictures. What forms are filled with never does, and backups leave it out.
 * Finding files by what's inside happens on this computer, and so does what you copied. Both are off until you switch them on, and passwords are left out.
 * The packing list, the laundry, dates on food and pictures of windows and of your tidy room stay on this computer. A picture of your open bag only goes to Claude if you switch that on, faces hidden.
+* Your phone rings over Tailscale, straight from your computer. The app holds the key to your Cheddar, so remove a lost phone on the Tools page.
+* The password for unlocking is kept by Windows, encrypted, for a small service apart from Cheddar. Cheddar never sees it. [More](docs/unlock.md)
+* If you and a friend both switch on **Know the same faces**, each gets the numbers that the other's Cheddar made of a face, never a picture. You can leave anybody out.
+* Older versions of your files, copies of game saves, and pictures of your games for "where was I" are off until you switch them on, and stay on this computer.
+* When Claude reads a ticket, a recipe, a message you are about to send, or a moment of a game, it is because you asked. Passwords, keys and card numbers are taken out of the message first.
+* "When did I last…" sends Claude a few lines only if the answer isn't clear. Never payments, medicine or who was here.
+* For a leaked password, your browser asks haveibeenpwned.com about the first five characters of its fingerprint. The password itself goes nowhere, not even to Cheddar.
+* A window you show a friend goes straight to their computer, after they say yes, and is not saved.
 * Subscriptions are worked out on this computer. A file from your bank is read and not kept.
 * What you dictate, and what you have typed into other programs, is not kept.
 * A call goes from one Cheddar to the other through Tailscale, which encrypts it. It is never recorded, and nobody sees or hears anything before

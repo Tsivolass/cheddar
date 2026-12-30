@@ -11,6 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -19,7 +22,8 @@ import org.json.JSONObject;
 
 /**
  * The line to Cheddar: a WebSocket that is made anew whenever it breaks. The other side is cheddar/handset.py.
- * Nothing in here belongs to Android, so it can be tried on any computer.
+ * Nothing in here belongs to Android, so it can be tried on any computer. But Android ends an app whose main thread touches the network, and
+ * buttons are pressed there. So everything is written, and closed, on a thread of its own.
  */
 final class Line extends Thread {
     interface Ears {
@@ -31,12 +35,18 @@ final class Line extends Thread {
 
     private static final int CALM = 300_000, TALKING = 15_000;      // Cheddar says something every two minutes, and every few seconds on a call
     private static final int LONGEST = 1 << 16, MOST_WAIT = 120_000;
+    private static final int BEHIND = 25;       // a second of sound that couldn't leave yet: what is said after that is left out
 
     private final String host, key, id, name, app;
     private final int port;
     private final boolean plain;
     private final Ears ears;
     private final SecureRandom random = new SecureRandom();
+    private final ThreadPoolExecutor writer = new ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), work -> {
+        Thread thread = new Thread(work, "line out");
+        thread.setDaemon(true);
+        return thread;
+    });
     private volatile Socket socket;
     private volatile boolean stopped, open;
     private volatile long heard;
@@ -56,6 +66,7 @@ final class Line extends Thread {
         this.app = app;
         this.ears = ears;
         setDaemon(true);
+        writer.allowCoreThreadTimeOut(true);
     }
 
     @Override
@@ -94,7 +105,10 @@ final class Line extends Thread {
     /** Try now, instead of when the time has come: there is a network again. */
     void again() {
         wait = 1000;
-        close(socket);
+        Socket old = socket;
+        Thread closing = new Thread(() -> close(old), "line off");      // not after what is still being written: that may be stuck
+        closing.setDaemon(true);
+        closing.start();
         synchronized (this) {
             notifyAll();
         }
@@ -250,11 +264,13 @@ final class Line extends Thread {
         ears.event(what);
     }
 
+    /** Returns false if there is no line. If it breaks while this is on its way, `run` notices. */
     private boolean send(int kind, byte[] data) {
         int size = data.length, at = size < 126 ? 2 : 4;
         byte[] frame = new byte[at + 4 + size], mask = new byte[4];
         synchronized (random) {
             if (!open || size > 65535) return false;
+            if (kind == 2 && writer.getQueue().size() > BEHIND) return true;
             random.nextBytes(mask);
             frame[0] = (byte) (0x80 | kind);
             frame[1] = (byte) (0x80 | (size < 126 ? size : 126));
@@ -264,14 +280,17 @@ final class Line extends Thread {
             }
             System.arraycopy(mask, 0, frame, at, 4);
             for (int i = 0; i < size; i++) frame[at + 4 + i] = (byte) (data[i] ^ mask[i & 3]);
-            try {
-                out.write(frame);
-                out.flush();
-                return true;
-            } catch (IOException e) {
-                close(socket);      // `run` notices and connects anew
-                return false;
-            }
+            OutputStream to = out;
+            Socket s = socket;
+            writer.execute(() -> {
+                try {
+                    to.write(frame);
+                    to.flush();
+                } catch (IOException e) {
+                    close(s);       // `run` notices and connects anew
+                }
+            });
+            return true;
         }
     }
 

@@ -2,6 +2,25 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.1.9
+- "Call my phone": your phone rings like a real call, and it can call home. An app for Android, one for iPhone, or just the browser. [How](docs/phone.md)
+- Unlock this computer from your phone. You type your password once into its own window, and I never see it.
+- Friends' Cheddars can know the same faces: 5 looks at theirs and 3 at yours count as 8 on both. Off until both switch it on, and you can leave people out.
+- "Cook with me": one step at a time, with timers. "Whose turn is it to do the dishes?" And a sleep log.
+- "Bring back essay.docx as it was this morning", and "sort my photos". Off until you switch the file history on.
+- "I have a meeting": pauses the music, keeps quiet and puts your private windows away until "meeting is over".
+- "Check this before I send it", "what needs me in my inbox", and "has my password leaked?"
+- "Make a 30 second trailer" from your best clips, "what did I do wrong", "where was I in Elden Ring", and copies of your game saves.
+- "What did I break?", "what's missing in my scene", "translate my game into Greek", and "test my level tonight".
+- "Show Fame this window": they can point, not click. And listen to the same Spotify queue.
+- "Help me find my keys": every camera first, then where to look and why.
+- See a sofa at its real size in a photo of your room.
+- "Pretend I'm home until Sunday": your lights keep their usual evenings.
+- "When did I last see the dentist?" I answer from what I already keep, and say where from.
+- "Help me decide": three short questions, then what I'd do.
+- Trips in one place: tickets, when to leave, and what's still missing.
+- What two computers do together needs this version on both.
+
 ## 3.1.8
 - "Which features are currently available": everything I can do, and what is ready, off, or needs something first. Also on the Tools page, with a search.
 - "Save the features as a file", and "is there a feature for parcels".

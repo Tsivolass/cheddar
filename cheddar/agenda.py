@@ -279,8 +279,8 @@ class Agenda:
 
     def add(self, title, at, place="", all_day=False):
         row = {"id": secrets.token_hex(4), "title": title, "at": at, "place": place, "all_day": all_day}
-        old = self.clock() - 86400
-        self.store.set_state("entries", [*(r for r in self.store.get_state("entries", []) if r["at"] > old), row][-300:])
+        old = self.clock() - 370 * 86400        # so that "when did I last see the dentist" has an answer
+        self.store.set_state("entries", [*(r for r in self.store.get_state("entries", []) if r["at"] > old), row][-1000:])
         return row
 
     def remove(self, number):

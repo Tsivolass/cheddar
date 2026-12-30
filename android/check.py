@@ -41,7 +41,8 @@ def until(what, seconds=40, why="it never happened"):
         time.sleep(0.3)
     see("failed")
     print(shell("dumpsys activity activities | grep -A12 -i 'cheddar' | head -60; dumpsys window windows | grep -i 'Window #' | head -20; cat /sdcard/ui.xml | head -c 3000", check=False))
-    print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "ActivityManager:W", "WindowManager:W", "ActivityTaskManager:I", "chromium:I", "Cheddar:V", "AudioRecord:V", "AudioTrack:W", "*:S", check=False)[-6000:])
+    print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "ActivityManager:W", "WindowManager:W", "ActivityTaskManager:I", "chromium:I", "Cheddar:V", "AudioRecord:V", "AudioTrack:W", "*:S", check=False)[-3000:])
+    print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "Cheddar:V", "*:S", check=False)[-5000:])
     raise AssertionError(why)
 
 

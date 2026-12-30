@@ -59,7 +59,7 @@ new code. They have learned nothing: sharing starts switched off.
 
 ## 4. Choose what you share
 
-In **Settings**, **Friends**, there are six switches next to your friend's name. All start switched off.
+In **Settings**, **Friends**, there are eight switches next to your friend's name. All start switched off.
 
 | Switch | Your friend can ask |
 |---|---|
@@ -67,6 +67,8 @@ In **Settings**, **Friends**, there are six switches next to your friend's name.
 | Where things are | "Where is your drill?", for anything your Cheddar remembers |
 | Call you, and speak out loud here | "Call Fame", "video call Fame", "tell Fame dinner is ready"; see below |
 | What things look like | Nothing in words. Their Cheddar can learn what you taught yours; see below |
+| Do things together | Share a board, a film, a queue on Spotify, a game night, or a window of your screen. [Films, board](sharing.md), [screen, music](jointly.md) |
+| Know the same faces | Nothing in words. Both Cheddars recognise the same people; see below |
 | Play and open things here | "Play some vsauce on Fame's PC". Programs, well-known sites, videos, music and volume, never your files. It is said out loud on your computer each time |
 | Turn this computer off and on | "Turn off Fame's PC". Also lock, sleep, restart, and closing programs. Whoever sits there has 15 seconds to stop it |
 
@@ -90,6 +92,19 @@ off. Changes and deletions follow. The Memory page shows it under **Taught names
 * **Between two computers of your own**, also switch on **This is another computer of mine**. A wallet is then the same wallet on both.
 * **To stop:** switch off either switch. When the other side stops learning, everything it fetched is deleted there. When you stop sharing, it
   is deleted the next time their Cheddar asks yours, but you can't check that, so share only what you don't mind them having.
+
+### The same faces
+
+If your friend's Cheddar has five looks at a face and yours has three, both can use all eight.
+
+1. **Both of you** switch on **Know the same faces** next to the other's name. You both need version 3.1.9.
+2. It starts at once, and looks for changes every ten minutes.
+
+* **What is sent:** the 128 numbers that a face is turned into, and the name. Never a picture.
+* **To leave somebody out:** say "don't share Maria's face", or untick them in Settings, under **People I know**. Then nothing about them is sent or taken.
+* **Who is who:** if you both know a Maria, but they look different, they are not mixed up.
+* **Being the owner** isn't sent along. But it is recognised by the face, so better looks at your face count there too. Only do this with somebody you trust.
+* **To stop:** switch it off. Theirs is deleted at yours at once, and yours at theirs within ten minutes, if both are running. Ask the people whose faces you share.
 
 ## 6. Call each other
 
