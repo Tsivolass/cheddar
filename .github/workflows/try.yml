@@ -16,12 +16,3 @@ jobs:
           & $csc /nologo /target:winexe /optimize /platform:x64 /out:cheddar\CheddarUnlock.exe /win32icon:windows\cheddar.ico /win32manifest:windows\app.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Security.dll windows\Unlock.cs
           if ($LASTEXITCODE) { throw "It doesn't compile" }
       - run: windows\check_unlock.ps1 cheddar\CheddarUnlock.exe
-      - if: always()
-        run: Get-Content C:\look\log.txt
-      - if: always()
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem C:\look\*.png | Where-Object { $_.Name -match "^(00|01|03|06|07|08|10|14)-" } | ForEach-Object {
-            $big = [Drawing.Image]::FromFile($_.FullName); $small = New-Object Drawing.Bitmap($big, 512, 384); $m = New-Object IO.MemoryStream
-            $small.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); "PIC $($_.Name) " + [Convert]::ToBase64String($m.ToArray())
-          }

@@ -19,7 +19,8 @@ function Setup-With($secret) {
     $how = New-Object Diagnostics.ProcessStartInfo($exe, "setup $sid --from-stdin")
     $how.UseShellExecute = $false; $how.RedirectStandardInput = $true; $how.RedirectStandardError = $true
     $run = [Diagnostics.Process]::Start($how)
-    $run.StandardInput.WriteLine($secret); $run.StandardInput.Close()
+    $bytes = [Text.Encoding]::UTF8.GetBytes("$secret`n")
+    $run.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $run.StandardInput.Close()
     $said = $run.StandardError.ReadToEnd(); $run.WaitForExit()
     if ($run.ExitCode) { throw "Setting it up: $($run.ExitCode) $said" }
 }

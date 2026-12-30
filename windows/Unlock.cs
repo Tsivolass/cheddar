@@ -71,7 +71,7 @@ static class Unlock
         bool pin;
         if (quietly)
         {
-            string line = Console.In.ReadLine() ?? "";       // "pin 1234" or "password abc", for the check on GitHub's machines
+            string line = new System.IO.StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadLine() ?? "";       // "pin 1234" or "password abc", for the check on GitHub's machines
             pin = line.StartsWith("pin ");
             secret = line.Substring(line.IndexOf(' ') + 1);
         }
@@ -393,7 +393,6 @@ static class Unlock
                 pin = (int)key.GetValue("Pin", 0) == 1;
             }
             // The picture with the clock lies in front, and any key takes it away. It isn't always on the same desktop as the box for the password.
-            Look("start");
             for (int i = 0; i < 20 && Front() != "Winlogon"; i++)
             {
                 Press(0x11);        // Ctrl: it does nothing anywhere else
@@ -401,7 +400,7 @@ static class Unlock
             }
             if (Front() != "Winlogon" || !Sessions.Locked(session)) return 4;
             Press(0x08);
-            for (int i = 0; i < 6; i++) { Thread.Sleep(500); Look("wait"); }
+            Thread.Sleep(1500);     // until the box is there
             Front();
             for (int i = 0; i < 3; i++) Press(0x08);
             Key_(0x11, false); Press(0x41); Key_(0x11, true);       // what somebody left in it goes away
@@ -413,29 +412,10 @@ static class Unlock
                 Letter(letter, true);
                 Thread.Sleep(15);
             }
-            Look("typed");
             // A PIN is taken as soon as it is complete. Then Enter would land in whatever is open behind the lock screen.
             for (int i = 0; pin && i < 8 && Sessions.Locked(session); i++) Thread.Sleep(200);
             if (Sessions.Locked(session) && Front() == "Winlogon") Press(0x0D);
-            for (int i = 0; i < 8; i++) { Thread.Sleep(500); Look("after"); }
             return 0;
-        }
-
-        static int looks;
-        static void Look(string what)
-        {
-            System.IO.Directory.CreateDirectory(@"C:\look");
-            string line = DateTime.Now.ToString("HH:mm:ss.fff ") + what + " front=" + Front() + " pid=" + Process.GetCurrentProcess().Id;
-            try
-            {
-                using (System.Drawing.Bitmap b = new System.Drawing.Bitmap(1024, 768))
-                {
-                    using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size);
-                    b.Save(@"C:\look\" + (looks++).ToString("00") + "-" + DateTime.Now.ToString("HHmmss") + "-" + what + ".png");
-                }
-            }
-            catch (Exception e) { line += " " + e.Message; }
-            System.IO.File.AppendAllText(@"C:\look\log.txt", line + "\r\n");
         }
 
         /// Goes to the desktop that is on the screen now, and says what it is called.
