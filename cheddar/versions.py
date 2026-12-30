@@ -311,6 +311,8 @@ class Versions:
         if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or len(data) != after.st_size:
             return None         # somebody is writing it. The next look gets it
         sha, now = hashlib.sha256(data).hexdigest(), self.clock()
+        if not data and not must and abs(now - after.st_mtime) < UNSURE:
+            return None         # many programs empty a file first and then write it. The next look gets it
         with self.lock:
             self._open()
             if not must and not any(_under(path, r) for r in self.folders()):

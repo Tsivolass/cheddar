@@ -12,7 +12,7 @@ from .versions import Versions, midnight
 EARLY, early = tools.sentences()
 BRING = r"(?:bring back|restore|recover|undelete|get back|give me back|go back to|put back|revert|roll back)"
 THE = r"(?:(?:the|my|that) )?(?:(?:deleted|old|older|previous|last|earlier) )?(?:(?:version|copy) of )?(?:(?:the|my) )?(?:file )?"
-ENDING = re.compile(r"(?:\.|\bdot )[a-z0-9]{1,8}$")
+ENDING = re.compile(r"(?:\.|\bdot )(?=\d*[a-z])[a-z0-9]{1,8}$")
 # words that mean something else: "restore my memory" is about the copy that a friend keeps
 NOT_A_FILE = r"(?:it|that|this|them|everything|all|back|memory(?: back)?|back ?up|(?:safe )?copy(?: of .+)?)"
 OFF = "I'm not keeping old versions. Say: keep old versions of my files."

@@ -378,7 +378,7 @@ def test_on_a_call(two):
     """A call has the word otherwise."""
     tsiv, fame = two
     for home, other in ((tsiv, "Fame"), (fame, "Tsiv")):
-        home.assistant.calls.call = SimpleNamespace(state="talking", name=other, friend={"name": other}, id="x", speaker=None)
+        home.assistant.calls.call = SimpleNamespace(state="talking", name=other, friend={"name": other}, id="x", speaker=None, handset=None, leaving=False)
         home.assistant.calls.words = None
     assert hear(tsiv, "show Fame this window", voice()) == "I'm asking Fame."
     soon(lambda: fame.said)

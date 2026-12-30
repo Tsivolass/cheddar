@@ -461,7 +461,9 @@ def test_switching_on_and_off(able, home):
     assert able.handle("no").text == "Okay, I kept them." and able.tools.versions.count() == 1
     assert able.handle("turn file history on").text.startswith("Okay")
     assert able.handle("delete the old versions").text == "Delete every old version I kept? Your files stay."
-    assert able.handle("yes").text == "Deleted." and not able.tools.versions.folder.exists()
+    cleared, clear = [], able.tools.versions.clear
+    able.tools.versions.clear = lambda: (clear(), cleared.append(1))
+    assert able.handle("yes").text == "Deleted." and cleared      # it is still on, so it may have begun anew by now
 
 
 def test_a_stranger_and_forgetting(able, home, store):
