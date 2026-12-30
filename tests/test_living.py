@@ -487,3 +487,10 @@ def test_every_sentence_of_the_guide_is_understood(home):
     assert len(examples) > 20
     for said in examples:
         assert home.route_of(normalise(said)), said
+
+
+def test_an_appointment_that_i_know_nothing_about(home):
+    """The cameras were asked, and said that they haven't seen a dentist."""
+    assert say(home, "when did I last see the dentist") == "I can't find the dentist in your calendar."
+    home.store.add_told_object("dentist mug")
+    assert "calendar" not in say(home, "when did I last see my dentist mug")

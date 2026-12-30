@@ -28,6 +28,9 @@ def _claimed(t, *mine):
     return any(p.fullmatch(t) for p, f in ROUTES if f.__module__ != __name__ and f.__name__ not in mine)
 
 
+APPOINTMENTS = r"(?:eye )?(?:dentist|doctor|gp|hairdresser|barber|vet|physio(?:therapist)?|therapist|optician|dermatologist|orthodontist|accountant|lawyer|mechanic|plumber|electrician)"
+
+
 # -- ask my life ----------------------------------------------------------------------------------------------------------------
 
 
@@ -50,6 +53,9 @@ def _life(self, voice, q):
         kind = asklife.understand(q)[0]
         no_key = not (self.brain and self.brain.available)
         history = re.match(r"when did (?:i|we) last (?:use|see|touch|move|have) ", q)
+        place = re.fullmatch(r"when did (?:i|we) last (?:see|have) (?:a |an |my |the |our )?(?P<who>" + APPOINTMENTS + ")", q)
+        if place:           # no camera sees that
+            return f"I can't find the {place['who']} in your calendar."
         if history or kind == "did" or not (explicit or no_key):
             return None
         found = asklife.Answer(asklife.NOT_FOUND, [], False)
