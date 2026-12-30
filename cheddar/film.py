@@ -5,7 +5,6 @@ mouse makes a new one, with a higher number, and the other side follows. The clo
 """
 
 import logging
-import math
 import re
 import secrets
 import threading
@@ -13,6 +12,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import CheddarError
+from .agreement import LONGEST, Agreed, number, pack, unpack
 from .handover import good_page
 from .link import LinkError, clean
 
@@ -26,24 +26,6 @@ HEARTBEAT = 4.0
 LOST = 30.0             # the other side doesn't answer
 CLOSED = 15.0           # no film to be seen any more
 ANSWER = 75.0           # that the other home gets to say yes
-LONGEST = 100000.0      # seconds a film may have
-
-
-@dataclass(frozen=True)
-class Agreed:
-    n: int
-    by: str             # the id of the Cheddar on whose side it was made. With the same number the greater one counts
-    playing: bool
-    at: float | None    # where the film is at the moment `since`. None: one of the players doesn't say
-    since: float
-    why: str = ""       # "ad": something else is on there. "hand": it has to be moved by hand there
-
-    @property
-    def key(self):
-        return self.n, self.by
-
-    def place(self, now):
-        return None if self.at is None else self.at + max(0.0, now - self.since) * self.playing
 
 
 @dataclass
@@ -83,10 +65,6 @@ def lasting(seconds):
     if s < 100:
         return f"{s} second{'s' * (s != 1)}"
     return f"{round(s / 60)} minutes"
-
-
-def _number(value, low, high):
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and low <= value <= high else None
 
 
 class Film:
@@ -218,19 +196,18 @@ class Film:
     def _packed(self, e):
         """What I know, for the moment at which it arrives there."""
         a, now = e.agreed, self.clock() + 0.75 * e.trip         # connecting takes one way and back, and then this has to get there
-        return {"ready": e.mine, "agreed": a and {"n": a.n, "by": a.by, "playing": a.playing, "at": a.at, "since": round(a.since - now, 3), "why": a.why}}
+        return {"ready": e.mine, "agreed": a and pack(a, now)}
 
     def _hear(self, e, what):
         """What the other side knows. Returns what to say about it, or None."""
         ready, a = what.get("ready"), what.get("agreed")
         now = self.clock()
         if isinstance(ready, dict):
-            e.theirs = {"at": _number(ready.get("at"), 0, LONGEST), "length": _number(ready.get("length"), 0, LONGEST), "movable": ready.get("movable") is True}
+            e.theirs = {"at": number(ready.get("at"), 0, LONGEST), "length": number(ready.get("length"), 0, LONGEST), "movable": ready.get("movable") is True}
         if isinstance(a, dict):
-            n, since = _number(a.get("n"), 1, 1e9), _number(a.get("since"), -LONGEST, 60)
-            if n is None or since is None or a.get("by") not in (self.link.me, e.friend) or not isinstance(a.get("playing"), bool):
+            new, old = unpack(a, now, (self.link.me, e.friend)), e.agreed
+            if new is None:
                 return None
-            new, old = Agreed(int(n), a["by"], a["playing"], _number(a.get("at"), 0, LONGEST), now + since, a.get("why") if a.get("why") in ("ad", "hand") else ""), e.agreed
             if old is None or new.key > old.key:
                 e.agreed = new
                 e.look.set()

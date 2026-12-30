@@ -379,3 +379,14 @@ button.big, .button.big { min-height: 52px; font-size: 18px; flex: 1; text-align
 .photos img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--page); border-radius: 6px; display: block; }
 
 .cook-step { font-size: 24px; line-height: 1.4; }      /* read from across the kitchen */
+
+/* A friend's screen on the Tools page */
+.shared-screen { position: relative; overflow: auto; max-height: 80vh; }
+.shared-screen-page { position: relative; width: 100%; }
+.shared-screen img { display: block; width: 100%; cursor: crosshair; }
+.shared-screen.full .shared-screen-page { width: max-content; }
+.shared-screen.full img { width: auto; max-width: none; }
+.shared-screen.grey img { filter: grayscale(1) opacity(0.45); }
+.shared-screen > strong { position: absolute; top: 0.5rem; left: 0.5rem; background: #000; color: #fff; padding: 0 0.5rem; }
+.shared-screen > strong:empty { display: none; }
+.shared-screen-dot { position: absolute; width: 1.5rem; height: 1.5rem; margin: -0.75rem; border: 3px solid #ff7a00; border-radius: 50%; pointer-events: none; }

@@ -750,6 +750,44 @@
     <!-- end of nearby -->
 
     <!-- jointly -->
+    <section id="screen" class="panel" hidden>
+      <h2>A friend's screen</h2>
+      <p>What a friend shows you from their computer. Tap the picture to point at something: a ring shows up on their screen. You can't click or type there.</p>
+      <p id="screen-now" class="big-answer" role="status"></p>
+      <div id="screen-ask" class="row" hidden><button type="button" id="screen-yes">Yes, show me</button><button type="button" id="screen-no">No</button></div>
+      <div id="screen-frame" class="shared-screen" hidden>
+        <div class="shared-screen-page"><img id="screen-picture" alt="The screen of your friend"><span id="screen-dot" class="shared-screen-dot" hidden></span></div>
+        <strong id="screen-over"></strong>
+      </div>
+      <div id="screen-buttons" class="row" hidden><button type="button" id="screen-size">Actual size</button><button type="button" id="screen-stop" class="danger">Stop showing</button></div>
+    </section>
+
+    <section id="show-screen" class="panel" hidden>
+      <h2>Show my screen</h2>
+      <p>Show a friend one window or one screen of this computer. They say yes first, and they can only look and point. Say "show Fame this window" or "show Fame my screen", and "stop showing" to end.</p>
+      <p id="show-now" class="big-answer" role="status"></p>
+      <div class="row"><button type="button" id="show-stop" class="danger" hidden>Stop showing</button></div>
+      <form id="show-form" hidden>
+        <div class="row"><label for="show-friend">To</label><select id="show-friend"></select></div>
+        <div class="row"><label for="show-what">What</label><select id="show-what" class="wide"></select></div>
+        <div class="row"><button type="submit">Show it</button></div>
+      </form>
+    </section>
+
+    <section id="our-music" class="panel" hidden>
+      <h2>Listen together</h2>
+      <p>The same song at the same moment in both homes, with one queue. Each home plays it on its own Spotify, so you both need Premium. Say "listen together with Fame", "add a song to our queue" or "skip this one".</p>
+      <p id="music-now" class="big-answer" role="status"></p>
+      <p id="music-apart" class="hint"></p>
+      <ul id="music-next" class="lines" aria-label="What comes next"></ul>
+      <div id="music-doing" class="row" hidden><button type="button" id="music-play">Pause</button><button type="button" id="music-skip">Skip this one</button><button type="button" id="music-stop" class="danger">Stop listening together</button></div>
+      <form id="music-add" class="row" hidden><label for="music-song" class="hidden">Song</label><input id="music-song" class="wide" maxlength="100" required autocomplete="off" placeholder="a song, maybe with by and the artist"><button type="submit">Add to our queue</button></form>
+      <form id="music-ask" hidden>
+        <div class="row"><label for="music-friend">With</label><select id="music-friend"></select></div>
+        <div class="row"><label for="music-first">First song, if you like</label><input id="music-first" class="wide" maxlength="100" autocomplete="off"></div>
+        <div class="row"><button type="submit">Ask them</button></div>
+      </form>
+    </section>
     <!-- end of jointly -->
 
     <!-- ringing -->
