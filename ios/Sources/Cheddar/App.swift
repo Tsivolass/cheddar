@@ -9,6 +9,13 @@ struct CheddarApp: App {
         #endif
         Phone.shared.start()
         #if targetEnvironment(simulator)
+        if let link = UserDefaults.standard.string(forKey: "open").flatMap(URL.init(string:)) { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { Phone.shared.open(link) } }
+        if let words = UserDefaults.standard.string(forKey: "say") { Phone.shared.later(words) }
+        if let name = UserDefaults.standard.string(forKey: "send") {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            try? Data("A plan.".utf8).write(to: file)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { Phone.shared.open(file) }
+        }
         if let to = UserDefaults.standard.string(forKey: "dial") { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { Phone.shared.dial(to, "Home") } }
         #endif
     }
@@ -21,18 +28,24 @@ struct Start: View {
     @State private var asked: Pairing?
     @State private var lost = false
     @State private var tries = 0
+    @State private var later = ""
+    @State private var kept = false
 
     var body: some View {
         ZStack {
             if let pairing = phone.pairing {
                 VStack(spacing: 0) {
-                    Text(phone.said.isEmpty ? phone.status : phone.said).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 6)
+                    if !phone.online || !phone.said.isEmpty { Text(phone.said.isEmpty ? phone.status : phone.said).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 6).background(Color(.systemBackground)) }
                     ZStack {
-                        Page(pairing: pairing, lost: $lost).id("\(pairing.host)\(pairing.key)\(tries)")
+                        Page(pairing: pairing, lost: $lost).id("\(pairing.host)\(pairing.key)\(tries)").ignoresSafeArea(edges: phone.online && phone.said.isEmpty ? [.top, .bottom] : .bottom)
                         if lost {
                             VStack(spacing: 16) {
                                 Text("I can't open Cheddar's page. Is Tailscale on, here and at home?").multilineTextAlignment(.center)
                                 Button("Try again") { lost = false; tries += 1 }.buttonStyle(.borderedProminent)
+                                TextField("Say it now: buy milk", text: $later, axis: .vertical).textFieldStyle(.roundedBorder).padding(.top, 24)
+                                Button("Keep it for later") { phone.later(later.trimmingCharacters(in: .whitespacesAndNewlines)); later = ""; kept = true }
+                                    .disabled(later.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                if kept { Text("Kept. Cheddar gets it when you're back online.").font(.footnote).foregroundStyle(.secondary) }
                             }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.systemBackground))
                         }
                     }
@@ -47,7 +60,11 @@ struct Start: View {
             if let call = phone.call { Talk(call: call) }
         }
         .tint(Color(red: 0.72, green: 0.48, blue: 0.05))
-        .onOpenURL { asked = Pairing.from($0) }
+        .onOpenURL { if let new = Pairing.from($0) { asked = new } else { phone.open($0) } }
+        .alert("Turn guard mode off?", isPresented: $phone.unguard) {
+            Button("Turn it off") { phone.protect(false) }
+            Button("Cancel", role: .cancel) {}
+        }
         .alert("Connect with this Cheddar?", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { new in
             Button("Connect") { phone.pair(new) }
             Button("Cancel", role: .cancel) {}
@@ -68,6 +85,7 @@ struct Talk: View {
             Text(call.name).font(.system(size: 34, weight: .semibold)).multilineTextAlignment(.center)
             Group {
                 switch call.state {
+                case _ where call.away: Text("Connecting again")
                 case .ringing: Text(call.words.isEmpty ? "is calling you" : call.words)
                 case .calling: Text("Calling")
                 case .connecting: Text("Connecting")

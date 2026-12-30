@@ -10,4 +10,7 @@
     <color name="white">#FFFFFF</color>
     <color name="plain">#33FFFFFF</color>
     <color name="night">#24262A</color>
+    <color name="deep">#2B1D06</color>
+    <color name="cream">#FFF6DF</color>
+    <color name="hole">#DC9A22</color>
 </resources>

@@ -35,7 +35,8 @@ jobs:
   # One after the other: GitHub often has no Mac free, and gives up after a quarter of an hour. That is
   # also why publishing doesn't wait for these. Look at them all the same: a failed one with steps in it is a real problem on Macs.
   mac:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: iphone-app       # Macs are few, and that one matters more
+    if: "!cancelled() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository)"
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -170,7 +171,8 @@ jobs:
           fi
 
   publish-iphone:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # GitHub often has no Mac. Then the last app that was built goes with the version: the page inside it comes from Cheddar anyway.
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.publish.result == 'success'
     needs: [publish, iphone-app]
     runs-on: ubuntu-latest
     permissions:
@@ -184,13 +186,19 @@ jobs:
           name: windows-app
           path: dist
       - uses: actions/download-artifact@v4
+        if: needs.iphone-app.result == 'success'
         with:
           name: iphone-app
           path: dist
       - run: |
           version=$(python3 -c "import json; print(json.load(open('dist/update.json'))['version'])")
-          if gh release view "v$version" --json assets --jq '.assets[].name' | grep -qx Cheddar.ipa; then
-            echo "The app is in version $version already."
+          if [ -f dist/Cheddar.ipa ]; then
+            gh release upload "v$version" dist/Cheddar.ipa --clobber
+          elif gh release view "v$version" --json assets --jq '.assets[].name' | grep -qx Cheddar.ipa; then
+            echo "Version $version has an app already."
           else
+            last=$(gh api "repos/$GH_REPO/releases?per_page=30" --jq '[.[]|select(any(.assets[]; .name == "Cheddar.ipa"))][0].tag_name')
+            gh release download "$last" --pattern Cheddar.ipa --dir dist
             gh release upload "v$version" dist/Cheddar.ipa
+            echo "::warning::There was no Mac, so version $version has the iPhone app of $last."
           fi

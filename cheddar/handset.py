@@ -14,6 +14,7 @@ import secrets
 import struct
 import threading
 import time
+import weakref
 from collections import deque
 
 from . import CheddarError, text
@@ -25,6 +26,7 @@ LONGEST = 64 << 10      # bytes in one message
 ALIVE = 120             # seconds between two questions whether the phone is still there. Each wakes it up for a moment
 GONE = 300              # seconds without an answer
 SILENCE = 12            # the same during a call, in which both sides send something every few seconds
+BACK = 20               # seconds in which a phone may come back after its connection broke off, and the call goes on
 RING_FOR = 45           # a little more than `calls` waits
 RATE = 16000
 APPS = ("android", "iphone", "browser")
@@ -100,7 +102,7 @@ class Line:
         self.socket, self.id, self.name, self.app = socket, number, name, app
         self.call = None        # the Ringing it takes part in
         self.sounds, self.some = deque(maxlen=20), threading.Condition()        # on their way to it. If it can't keep up, the oldest go
-        self.gone = False
+        self.gone, self.stays = False, False      # `stays`: it can come back into its call
 
     def hear(self, sound):
         """Send it some sound. Returns at once, so that a slow phone never holds up a call."""
@@ -136,11 +138,15 @@ class Ringing:
     """A call with phones. Several may ring, and the first that answers has it. What `calls` needs from a line to a friend is here as well:
     `send(kind, data)`, `receive()`, `finish()` and `close()`."""
 
+    all = weakref.WeakValueDictionary()     # by their id, for a phone that comes back
+
     def __init__(self, lines, name, words="", state="ringing"):
         """`state`: "ringing" if the phones are called, "calling" if one of them calls. Then "answered" and "talking"."""
         self.id, self.name, self.words, self.state = secrets.token_hex(8), name, words, state
         self.happened, self.lock, self.began = queue.Queue(maxsize=400), threading.RLock(), time.time()
         self.lines, self.line, self.over, self.said = [], None, False, ""       # `line`: the one that somebody talks on
+        self.number, self.away = "", None       # the phone that has the call, and since when it isn't connected
+        Ringing.all[self.id] = self
         for line in lines:
             self.join(line)
 
@@ -164,7 +170,7 @@ class Ringing:
             if self.over:
                 return
             if event == "answer" and self.state == "ringing":
-                self.state, self.line = "answered", line
+                self.state, self.line, self.number = "answered", line, line.id
                 others, self.lines = [n for n in self.lines if n is not line], [line]
                 for other in others:
                     other.call = None
@@ -190,12 +196,39 @@ class Ringing:
         self._put(b"E", {"event": "ping"})
 
     def left(self, line):
-        """This phone's connection broke off. While it rings, it may come back; in the middle of a call the other side shouldn't wait for long."""
+        """This phone's connection broke off. It may come back, but in the middle of a call the other side shouldn't wait for long."""
         with self.lock:
-            if line in self.lines:
-                self.lines.remove(line)
-            if line is not self.line or self.over:
+            if line not in self.lines:
                 return
+            self.lines.remove(line)
+            if line.id != self.number or self.over:
+                return
+            self.line = None
+            if line.stays:
+                self.away = time.time()
+        if line.stays:
+            self.ping()     # so that `receive` knows
+        else:
+            self.end()
+
+    def back(self, line):
+        """The phone that has this call is connected again. True if the call goes on."""
+        with self.lock:
+            if self.over or line.id != self.number:
+                return False
+            for old in self.lines:
+                old.call = None
+            self.lines, self.away, line.call = [line], None, self
+            if self.state != "calling":
+                self.line = line
+        if self.state == "calling":
+            line.tell("calling", id=self.id, name=self.name)
+        elif self.state == "talking":
+            line.tell("talking", id=self.id)
+        self.ping()
+        return True
+
+    def end(self):
         self._put(b"E", {"event": "end"})
         self.close()
 
@@ -236,15 +269,24 @@ class Ringing:
             self.line.tell("talking", id=self.id)
 
     def receive(self):
-        talking = self.state == "talking"
-        try:
-            kind, data = self.happened.get(timeout=SILENCE if talking else max(0.1, self.began + RING_FOR - time.time()))
-        except queue.Empty:
-            if self.state == "talking" and not talking:
-                return self.receive()
-            for line in list(self.lines) if talking else ():
-                line.socket.close()     # whoever is just sending something to it would wait for minutes
-            raise ConnectionError("silent") from None
+        while True:
+            talking, away = self.state == "talking", self.away
+            wait = SILENCE if talking else self.began + RING_FOR - time.time()
+            if away:
+                wait = away + BACK - time.time() if talking else min(wait, away + BACK - time.time())
+            try:
+                kind, data = self.happened.get(timeout=max(0.1, wait))
+                break
+            except queue.Empty:
+                if (self.state == "talking", self.away) != (talking, away):
+                    continue
+                waits = False
+                for line in list(self.lines) if talking else ():
+                    line.socket.close()     # whoever is just sending something to it would wait for minutes
+                    self.left(line)
+                    waits = waits or line.stays
+                if not waits:
+                    raise ConnectionError("silent") from None
         if kind is None:
             raise ConnectionError("hung up")
         return kind, data
@@ -286,6 +328,8 @@ class Lines:
     def __init__(self, store, dial, people=lambda: []):
         self.store, self.dial, self.people = store, dial, people
         self.lock, self.open = threading.RLock(), {}
+        self.heard = {}             # event: function(line, what it said), for what isn't about calls
+        self.arrived = lambda line: None    # told when a phone has connected
         self.ringing = None         # the Ringing that a phone which connects now takes part in
         self.stopped = threading.Event()
 
@@ -358,8 +402,9 @@ class Lines:
             line = self._hello(socket)
             if line:
                 self._listen(line)
-        except OSError:
-            pass
+        except OSError as error:
+            if line and line.call:
+                log.warning("a phone's line ended during a call: %s %s", type(error).__name__, error)
         except CheddarError as error:
             Line(socket, "", "", "").tell("removed", text=str(error))
         finally:
@@ -389,12 +434,24 @@ class Lines:
         name = before["name"] if before else clean(said.get("name"), 30).replace("\u2019", "'") or "My phone"
         self._keep(number, name=name, app=app, at=time.time())
         line = Line(socket, number, name, app)
+        line.stays = bool(said.get("stays"))
         with self.lock:
             old, self.open[number] = self.open.get(number), line
         threading.Thread(target=line.pass_on, name="phone", daemon=True).start()
         if old:                 # the phone went from Wi-Fi to the mobile network, and the old line hasn't noticed yet
             self._drop(old)
         line.tell("welcome", name=name, people=self.people())
+        self.arrived(line)
+        mine = said.get("call")
+        went_on = False
+        for call in list(Ringing.all.values()):
+            if call.number == number and not call.over:
+                if call.id == mine and call.back(line):
+                    went_on = True
+                else:           # it was hung up on the phone in the meantime
+                    call.end()
+        if isinstance(mine, str) and not went_on:
+            line.tell("stop", id=mine[:40], text="The connection broke off.")
         call = self.ringing
         if call and not call.over:
             call.join(line)
@@ -417,6 +474,8 @@ class Lines:
             elif event == "ping":
                 if call:
                     call.ping()
+            elif event in self.heard:
+                self.heard[event](line, said)
             elif call and said.get("id") == call.id and event in ("answer", "decline", "end"):
                 call.event(line, event)
 
@@ -437,7 +496,7 @@ class Lines:
         """A call that this phone makes. It shows `name` and waits."""
         call = Ringing([], name, state="calling")
         with call.lock:
-            call.lines, line.call = [line], call
+            call.lines, call.number, line.call = [line], line.id, call
         line.tell("calling", id=call.id, name=name)
         return call
 

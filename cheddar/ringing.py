@@ -33,6 +33,7 @@ class Phones:
         self.lines = handset.Lines(a.store, self._dial, self.people)
         self.app, self.own_ears, self.lock, self.stopped = None, None, threading.Lock(), threading.Event()
         self.guard_called = -GUARD_AGAIN
+        self.last = None            # (words, when) of the last message to the phones
         if a.calls:
             a.calls.phones = self._with_friend
 
@@ -134,7 +135,12 @@ class Phones:
         return ringing
 
     def _alerted(self, kind, message):
-        if kind == "guard" and self.a.store.get_state(FOR_GUARD, False) and self.lines.known() and time.monotonic() - self.guard_called > GUARD_AGAIN:
+        self.last = (message, time.time())
+        for line in self.lines.here():      # the apps show it themselves
+            if line.app != "browser":
+                line.tell("note", text=message[:300])
+        away = self.a.tools.whereabouts and self.a.tools.whereabouts.calls()
+        if kind == "guard" and (away or self.a.store.get_state(FOR_GUARD, False)) and self.lines.known() and time.monotonic() - self.guard_called > GUARD_AGAIN:
             self.guard_called = time.monotonic()
             try:
                 self.tell(message, tries=2)

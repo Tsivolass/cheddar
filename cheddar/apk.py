@@ -10,7 +10,7 @@ from importlib import resources
 
 from . import CheddarError
 
-APP = 1                         # the app's own version: one more whenever something in android/ changes
+APP = 2                         # the app's own version: one more whenever something in android/ changes
 KEY = "app_key"                 # state of the store
 _CHUNK = 1 << 20
 _SCHEME, _ECDSA = 0x7109871A, 0x0201

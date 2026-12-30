@@ -180,7 +180,9 @@ class Alerts:
             if left:
                 names = text.join(list(dict.fromkeys(r["name"] for r in left)))
                 rooms = text.join(list(dict.fromkeys(r["room"] for r in left)))
-                self.tell("left", f"You left without your {names}. Last seen in the {rooms}.")
+                message = f"You left without your {names}. Last seen in the {rooms}."
+                self.also("left", message)
+                self.tell("left", message)
         except Exception:  # Cheddar is stopping
             log.exception("could not check what was left behind")
 

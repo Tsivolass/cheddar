@@ -310,6 +310,7 @@ class Agenda:
         """'dentist at 5:00 PM', 'Maria's birthday, all day'."""
         return event["title"] if event["all_day"] else f"{event['title']} at {text.clock(datetime.fromtimestamp(event['start']))}"
 
+    way = staticmethod(lambda event: None)      # set by the program: minutes to a place that it knows
     extra = staticmethod(lambda event: "")      # set by the program: what to take along, for example
 
     # -- speaking up in time
@@ -324,15 +325,17 @@ class Agenda:
             if e["all_day"] or e["start"] < now:
                 continue
             away = e["place"] and not re.search(r"https?:|zoom|teams|meet\b|online|skype", e["place"], re.I)
-            moment = e["start"] - (self.travel + NOTICE if away else SOON) * 60
+            known = self.way(e)
+            away, travel = away if known is None else known > 0, known or self.travel
+            moment = e["start"] - (travel + NOTICE if away else SOON) * 60
             key = (e["title"], e["start"])
             if now < moment or key in self.told:
                 continue
             self.told.add(key)
             left = round((e["start"] - now) / 60)
-            if away and left > self.travel:
-                said = f"You have to leave in {text.pluralize(left - self.travel, 'minute')}: {self.words(e)}."
-            elif away and left > 5 and left >= self.travel - 10:
+            if away and left > travel:
+                said = f"You have to leave in {text.pluralize(left - travel, 'minute')}: {self.words(e)}."
+            elif away and left > 5 and left >= travel - 10:
                 said = f"Time to leave: {self.words(e)}."
             elif left < 1:
                 continue

@@ -19,3 +19,6 @@ android/seen/
 android/signed.apk
 ios/seen/
 ios/Cheddar.app/
+android/files/
+android/plan.txt
+ios/files/

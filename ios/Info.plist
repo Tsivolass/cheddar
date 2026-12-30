@@ -18,11 +18,40 @@
         </dict>
     </array>
     <key>UIBackgroundModes</key>
-    <array><string>audio</string><string>voip</string></array>
+    <array><string>audio</string><string>voip</string><string>location</string></array>
     <key>NSMicrophoneUsageDescription</key>
     <string>So that the other side hears you during a call.</string>
     <key>NSCameraUsageDescription</key>
-    <string>Only when you use this phone as a camera for Cheddar.</string>
+    <string>To show Cheddar something, or to use this phone as a camera.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>To time your trips and remind you to leave. It only goes to your own Cheddar.</string>
+    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+    <string>A trip can only be timed if I may also see it while the app is closed. It only goes to your own Cheddar.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Photo</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.image</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>File</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.data</string></array>
+        </dict>
+    </array>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <false/>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>UILaunchScreen</key>

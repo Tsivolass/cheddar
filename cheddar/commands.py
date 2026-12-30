@@ -319,13 +319,17 @@ class Assistant:
         owner = self.store.get_state("owner", "")
         if not owner:
             return False
-        return bool(self.house and self.house.seen_lately(owner)) or self._by_voice(voice) and text.same_exact(voice.name, owner)
+        return self._sees(owner) or self._by_voice(voice) and text.same_exact(voice.name, owner)
 
     def is_owner(self, voice):
         """Is it certain enough that the owner is asking, or somebody who counts as one? Typed is: that is somebody at one of their own devices."""
         if self.is_the_owner(voice) or self._by_voice(voice):
             return True
-        return bool(self.house and any(self.house.seen_lately(name) for name in self.bypassed()))
+        return any(self._sees(name) for name in self.bypassed())
+
+    def _sees(self, name):
+        """Is that face here, and nothing speaks against it? A photo of the owner doesn't have the owner's phone with it."""
+        return bool(self.house and self.house.seen_lately(name)) and not (self.tools.whereabouts and self.tools.whereabouts.doubt(name))
 
     def _by_voice(self, voice):
         return voice.tier == "bypass" and bool(self.store.get_state("voice_is_enough", False))

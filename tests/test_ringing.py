@@ -22,7 +22,7 @@ STRANGER = Voice(object())
 
 
 class Handset:
-    def __init__(self, port, number="a" * 16, name="Tsiv's phone", app="android", hello=True, **headers):
+    def __init__(self, port, number="a" * 16, name="Tsiv's phone", app="android", hello=True, more=None, **headers):
         self.events, self.sound, self.closed = [], b"", False
         self.s = socket.create_connection(("127.0.0.1", port), timeout=20)
         head = {"Host": f"127.0.0.1:{port}", "Upgrade": "websocket", "Connection": "Upgrade", "Sec-WebSocket-Version": "13",
@@ -35,7 +35,7 @@ class Handset:
         if self.status == 101:
             threading.Thread(target=self._listen, daemon=True).start()
             if hello:
-                self.tell("hello", id=number, name=name, app=app)
+                self.tell("hello", id=number, name=name, app=app, **(more or {}))
                 soon(lambda: self.got("welcome") or self.closed)
 
     def send(self, data, kind=1, last=True):
@@ -409,6 +409,78 @@ def test_a_phone_that_goes_silent_ends_the_call(home, monkeypatch):
     phone.press("answer")
     soon(lambda: phone.got("talking"))
     soon(lambda: phone.closed and home.tsiv.calls.call is None)
+
+
+def lasting(home, call=None):
+    return Handset(home.app.port, more={"stays": True, **({"call": call} if call is not None else {})})
+
+
+@pytest.mark.parametrize("how", ["hangs", "is replaced", "is silent"])
+def test_a_call_goes_on_when_the_phone_comes_back(home, monkeypatch, how):
+    phone = lasting(home)
+    phone.tell("dial", to="home")
+    call = soon(lambda: home.tsiv.calls.call)
+    home.a.handle("answer")
+    talking = soon(lambda: phone.got("talking"))
+    if how == "is silent":
+        monkeypatch.setattr(handset, "SILENCE", 0.3)
+        phone.tell("ping")
+        soon(lambda: phone.closed)
+    elif how == "hangs":
+        phone.hang()
+        time.sleep(0.5)
+    assert home.tsiv.calls.call is call and call.state == "talking"
+    monkeypatch.setattr(handset, "SILENCE", 12)
+    phone = lasting(home, talking["id"])
+    assert soon(lambda: phone.got("talking"))["id"] == talking["id"]
+    heard = []
+    home.tsiv.speakers[-1].playing.add = heard.append
+    phone.send(BLOCK, 2)
+    soon(lambda: heard)
+    home.tsiv.voice.say(np.random.default_rng(1).normal(0, 0.1, 16000).astype(np.float32))
+    soon(lambda: len(phone.sound) > 8000)
+    phone.tell("end", id=talking["id"])
+    soon(lambda: home.tsiv.calls.call is None)
+
+
+def test_a_phone_that_comes_back_before_anybody_answered(home):
+    phone = lasting(home)
+    phone.tell("dial", to="home")
+    call = soon(lambda: phone.got("calling"))["id"]
+    phone.hang()
+    time.sleep(0.3)
+    phone = lasting(home, call)
+    assert soon(lambda: phone.got("calling"))["id"] == call
+    home.a.handle("answer")
+    soon(lambda: phone.got("talking"))
+
+
+def test_a_phone_that_stays_away_ends_the_call(home, monkeypatch):
+    monkeypatch.setattr(handset, "BACK", 0.5)
+    phone = lasting(home)
+    phone.tell("dial", to="home")
+    home_call = soon(lambda: phone.got("calling"))["id"]
+    soon(lambda: home.tsiv.calls.call)
+    home.a.handle("answer")
+    soon(lambda: phone.got("talking"))
+    phone.hang()
+    soon(lambda: home.tsiv.calls.call is None)
+    phone = lasting(home, home_call)
+    assert soon(lambda: phone.got("stop"))["id"] == home_call
+
+
+def test_only_the_same_phone_gets_the_call_back_and_hanging_up_meanwhile_ends_it(home):
+    phone = lasting(home)
+    phone.tell("dial", to="home")
+    soon(lambda: home.tsiv.calls.call)
+    home.a.handle("answer")
+    call = soon(lambda: phone.got("talking"))["id"]
+    phone.hang()
+    other = Handset(home.app.port, "b" * 16, "Other", more={"stays": True, "call": call})
+    soon(lambda: other.got("stop"))
+    assert home.tsiv.calls.call and not other.got("talking")
+    lasting(home)
+    soon(lambda: home.tsiv.calls.call is None)
 
 
 def test_phones_are_remembered_renamed_and_removed(home, store):

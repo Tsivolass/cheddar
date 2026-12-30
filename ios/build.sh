@@ -23,8 +23,15 @@ set_ CFBundleSupportedPlatforms json "[\"$([ $sdk = iphoneos ] && echo iPhoneOS 
 set_ CFBundleIcons json '{"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["Icon"]}}'
 sips -z 120 120 "$here/icon.png" --out "$app/Icon@2x.png" > /dev/null
 sips -z 180 180 "$here/icon.png" --out "$app/Icon@3x.png" > /dev/null
+# The widgets are a small program of their own inside the app.
+part="$app/PlugIns/Widgets.appex"; mkdir -p "$part"
+xcrun -sdk $sdk swiftc -target $target -O -swift-version 5 -parse-as-library -application-extension -module-name Widgets -Xlinker -e -Xlinker _NSExtensionMain -o "$part/Widgets" "$here"/Sources/Widgets/*.swift
+cp "$here/Widgets.plist" "$part/Info.plist"
+for one in CFBundleVersion CFBundleShortVersionString; do plutil -replace $one -string "$version" "$part/Info.plist"; done
+plutil -replace CFBundleSupportedPlatforms -json "$(plutil -extract CFBundleSupportedPlatforms json -o - "$app/Info.plist")" "$part/Info.plist"
 rm -rf "$out"
 if [ $sdk = iphonesimulator ]; then
+  codesign -s - --force "$part"
   codesign -s - --force "$app"
   cp -R "$app" "$out"
 else

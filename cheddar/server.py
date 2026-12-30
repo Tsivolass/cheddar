@@ -45,6 +45,7 @@ PAGES = {"/": ("index.html", "text/html"), "/memory": ("memory.html", "text/html
          "/tools": ("tools.html", "text/html"), "/tools.js": ("tools.js", "text/javascript"),
          **{f"/tools-{name}.js": (f"tools-{name}.js", "text/javascript") for name in tools.MODULES},
          "/phone": ("phone.html", "text/html"), "/phone.js": ("phone.js", "text/javascript"), "/line.js": ("line.js", "text/javascript"),
+         "/pocket": ("pocket.html", "text/html"), "/pocket.js": ("pocket.js", "text/javascript"), "/pocket.css": ("pocket.css", "text/css"),
          "/typing.js": ("typing.js", "text/javascript"), "/camera": ("camera.html", "text/html"), "/camera.js": ("camera.js", "text/javascript"),
          "/shared.js": ("shared.js", "text/javascript"), "/memory.js": ("memory.js", "text/javascript"),
          "/settings.js": ("settings.js", "text/javascript"), "/app.js": ("app.js", "text/javascript"),

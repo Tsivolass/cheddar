@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cheddar</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/pocket.css">
+</head>
+<body>
+<h1 class="hidden">Cheddar</h1>
+
+<section id="tab-home" class="tab" aria-label="Home">
+  <div class="cheese">
+    <p id="home-line" role="status">Connecting</p>
+    <p id="next-line"></p>
+    <a id="talk" class="hole" href="/phone">Talk</a>
+    <button type="button" id="photo" class="hole">Photo</button>
+    <button type="button" id="sos" class="hole" hidden>SOS</button>
+    <button type="button" id="guard" class="hole" role="switch" aria-checked="false">Guard<b id="guard-word">off</b></button>
+  </div>
+  <form id="typed" autocomplete="off"><label class="hidden" for="words">Type to Cheddar</label><input id="words" placeholder="Type to Cheddar" maxlength="1000" enterkeyhint="send"><button type="submit">Send</button></form>
+  <div id="help" class="card alarm" role="alert" hidden><h2 id="help-who"></h2><p id="help-where"></p><div class="row"><a id="help-map" class="button main">Open the map</a><a id="help-call" class="button">Call</a><a class="button" href="tel:112">Call 112</a></div></div>
+  <p id="waiting" class="card" hidden></p>
+  <p id="answer" class="card" role="status" hidden></p>
+  <a id="newer" class="card" href="cheddar://update" hidden>There is a newer app. Press here to get it in the browser, then open it once.</a>
+  <div id="alert" class="card" hidden><p id="alert-text"></p><span id="alert-ago" class="hint"></span></div>
+  <div id="buttons" class="chips"></div>
+  <div id="shopping" class="card" hidden><h2>Shopping</h2><ul id="shopping-list" class="ticks"></ul></div>
+</section>
+
+<section id="tab-places" class="tab" aria-label="Places" hidden>
+  <h2 class="title">Places</h2>
+  <label class="switch card" id="gps-row"><input type="checkbox" id="gps"><span>GPS on this phone<small>Goes to your own Cheddar and nowhere else.</small></span></label>
+  <p id="gps-hint" class="card" hidden>GPS works in Cheddar's app. This is the browser.</p>
+  <button type="button" id="save-place" class="wide main">Save this place</button>
+  <div id="car" class="card" hidden><h2>Your car</h2><p id="car-where"></p><div class="row"><a id="car-map" class="button main">Open the map</a><button type="button" id="car-gone">Forget</button></div></div>
+  <button type="button" id="park" class="wide">I parked here</button>
+  <div id="plans"></div>
+  <ul id="tasks" class="card" aria-label="Things at places" hidden></ul>
+  <div id="places"></div>
+  <p id="no-places" class="hint" hidden>Start with home: go there, press Save this place and call it home. Then say "I'm going to Daphne's" and I'll time it.</p>
+  <details class="card" id="devices-card"><summary>Which one is my car?</summary>
+    <p class="hint">When the phone leaves the car's Bluetooth, I remember where that was.</p>
+    <div id="devices"></div><p id="no-devices" class="hint">None yet. Connect the phone with the car once, with GPS on.</p>
+  </details>
+  <details class="card"><summary>Security with GPS</summary>
+    <label class="switch"><input type="checkbox" data-switch="guard"><span>Guard follows the phones<small>On when every phone has left, off when one is back.</small></span></label>
+    <label class="switch"><input type="checkbox" data-switch="call"><span>Call me about strangers<small>My phone rings if somebody comes in while every phone is away.</small></span></label>
+    <label class="switch"><input type="checkbox" data-switch="near"><span>Unlock only near home<small>The computer stays locked for a phone that is somewhere else.</small></span></label>
+    <label class="switch"><input type="checkbox" data-switch="face"><span>Check my face with my phone<small>If my face is at home and my phone isn't, the face alone doesn't count.</small></span></label>
+  </details>
+</section>
+
+<section id="tab-photos" class="tab" aria-label="Photos" hidden>
+  <h2 class="title">Photos</h2>
+  <button type="button" id="photo-new" class="wide main">Take a photo</button>
+  <div id="photos" class="grid"></div>
+  <p id="no-photos" class="hint" hidden>What you ask me to remember from a photo is kept here.</p>
+</section>
+
+<section id="tab-calls" class="tab" aria-label="Calls" hidden>
+  <h2 class="title">Calls</h2>
+  <div id="people"></div>
+</section>
+
+<section id="tab-remote" class="tab" aria-label="Remote" hidden>
+  <h2 class="title">Remote</h2>
+  <div class="row" id="which" role="group" aria-label="What to control"><button type="button" id="for-computer" aria-pressed="true">Computer</button><button type="button" id="for-tv" aria-pressed="false">TV</button></div>
+  <div id="computer" class="stack">
+    <div id="pad" role="img" aria-label="Touchpad">Move with one finger, scroll with two</div>
+    <div class="two"><button type="button" id="left-click">Click</button><button type="button" id="right-click">Right click</button></div>
+    <form id="typing" autocomplete="off"><label class="hidden" for="letters">Type on the computer</label><input id="letters" placeholder="Type on the computer" maxlength="2000" autocapitalize="off" enterkeyhint="send"><button type="submit">Type</button></form>
+    <div class="keys" data-to="computer"><button type="button" data-key="enter">Enter</button><button type="button" data-key="backspace">Delete</button><button type="button" data-key="escape">Esc</button><button type="button" data-key="tab">Tab</button>
+      <button type="button" data-key="previous">Previous</button><button type="button" data-key="play">Play</button><button type="button" data-key="next">Next</button><button type="button" data-key="mute">Mute</button><button type="button" data-key="quieter">Quieter</button><button type="button" data-key="louder">Louder</button></div>
+  </div>
+  <div id="tv" class="stack" hidden>
+    <div id="cross" data-to="tv"><button type="button" data-key="UP" aria-label="Up">&#9650;</button><button type="button" data-key="LEFT" aria-label="Left">&#9664;</button><button type="button" data-key="ENTER" class="main">OK</button><button type="button" data-key="RIGHT" aria-label="Right">&#9654;</button><button type="button" data-key="DOWN" aria-label="Down">&#9660;</button></div>
+    <div class="keys" data-to="tv"><button type="button" data-key="BACK">Back</button><button type="button" data-key="HOME">Home</button><button type="button" data-key="PLAY">Play</button><button type="button" data-key="PAUSE">Pause</button><button type="button" data-key="VOLUMEDOWN">Quieter</button><button type="button" data-key="VOLUMEUP">Louder</button><button type="button" data-key="CHANNELDOWN">Channel &minus;</button><button type="button" data-key="CHANNELUP">Channel +</button></div>
+  </div>
+  <p id="no-remote" class="hint" hidden>This works with Cheddar on Windows, and with an LG TV that you added on the Control page.</p>
+</section>
+
+<section id="tab-more" class="tab" aria-label="More" hidden>
+  <h2 class="title">More</h2>
+  <a class="button wide" id="remote-open" href="#remote">Phone as remote</a>
+  <button type="button" class="wide" id="send-file">Send a file to my computer</button><input type="file" id="any-file" hidden>
+  <button type="button" class="wide" id="send-text">Send a link or text to my computer</button>
+  <div class="card"><h2>SOS</h2><label for="sos-who">Who gets it</label><select id="sos-who"></select>
+    <p class="hint">Hold SOS on the first screen for three seconds. Their Cheddar rings, also at night, shows where you are, and you call them. It needs internet and doesn't replace 112.</p></div>
+  <button type="button" id="unlock" class="wide main" hidden>Unlock my computer</button>
+  <div id="widgets" class="card" hidden><h2>Put on your home screen</h2><div class="chips"><a class="button" href="cheddar://widget?which=talk">Talk</a><a class="button" href="cheddar://widget?which=guard">Guard</a><a class="button" href="cheddar://widget?which=photo">What's that?</a><a class="button" href="cheddar://widget?which=overview">At a glance</a><a class="button" href="cheddar://widget?which=shopping">Shopping list</a><a class="button" href="cheddar://widget?which=mine">My buttons</a></div></div>
+  <nav class="list" aria-label="All pages"><a href="/">What I see</a><a href="/memory">Memory</a><a href="/control">Control the computer</a><a href="/records">Records</a><a href="/tools">Tools</a><a href="/settings">Settings</a></nav>
+</section>
+
+<nav id="tabs" aria-label="Parts"><a href="#home">Home</a><a href="#places">Places</a><a href="#photos">Photos</a><a href="#calls">Calls</a><a href="#more">More</a></nav>
+
+<div id="camera" role="dialog" aria-label="Photo" hidden>
+  <div id="finder"><video id="live" playsinline muted hidden></video><img id="taken" alt="Your photo" hidden></div>
+  <div id="shoot" class="shelf"><button type="button" id="from-gallery">Gallery</button><button type="button" id="shutter" aria-label="Take the photo"></button><button type="button" id="camera-close">Close</button></div>
+  <p id="said" role="status" hidden></p>
+  <div id="asks" class="shelf" hidden>
+    <label class="hidden" for="note">Say something about it</label><input id="note" placeholder="Ask or note something (optional)" maxlength="200">
+    <button type="button" class="main" data-do="what">What's that?</button><button type="button" data-do="learn">Learn this</button><button type="button" data-do="remember">Remember this</button>
+    <button type="button" id="again" class="plain">Another photo</button><button type="button" id="done" class="plain">Close</button>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+</div>
+<p id="notice" role="status" hidden></p>
+<script src="/shared.js"></script>
+<script src="/pocket.js"></script>
+</body>
+</html>

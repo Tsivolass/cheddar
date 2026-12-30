@@ -6,6 +6,7 @@ final class Line {
     var event: ([String: Any]) -> Void = { _ in }
     var sound: (Data) -> Void = { _ in }
     var changed: (Bool, String) -> Void = { _, _ in }      // connected, or why not
+    var call: () -> String? = { nil }       // the call that I'm in. Cheddar lets it go on when I'm back
 
     private let pairing: Pairing
     private let session: URLSession
@@ -29,7 +30,7 @@ final class Line {
         watch = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.look() }
         var first = true
         network.pathUpdateHandler = { [weak self] path in
-            if !first && path.status == .satisfied { self?.again() }      // another network, so the old connection is dead
+            if !first && path.status == .satisfied { self?.changedNetwork() }
             first = false
         }
         network.start(queue: .main)
@@ -47,7 +48,23 @@ final class Line {
     func again() {
         guard !stopped else { return }
         wait = 1
-        lost(nil)
+        lost(nil, "again")
+    }
+
+    /// iOS says this for every little thing, also while a call is starting, and through Tailscale a connection mostly outlives another network. So ask first whether it still works.
+    func changedNetwork() {
+        guard open, let mine = task else { return again() }
+        var answered = false
+        mine.sendPing { [weak self] problem in
+            DispatchQueue.main.async {
+                guard problem == nil else { return }
+                answered = true
+                if self?.task === mine { self?.heard = Date() }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if !answered, self?.task === mine { self?.again() }
+        }
     }
 
     func check() {
@@ -67,7 +84,7 @@ final class Line {
 
     private func look() {
         let silent = Date().timeIntervalSince(heard)
-        if task != nil && silent > (open ? (talking ? 15 : 300) : 20) { lost(nil) }
+        if task != nil && silent > (open ? (talking ? 9 : 300) : call() == nil ? 20 : 6) { lost(nil, "silent") }
     }
 
     private func connect() {
@@ -84,7 +101,8 @@ final class Line {
     }
 
     private var hello: String {
-        let what: [String: Any] = ["event": "hello", "id": pairing.id, "name": Phone.model, "app": "iphone"]
+        var what: [String: Any] = ["event": "hello", "id": pairing.id, "name": Phone.model, "app": "iphone", "stays": true]
+        what["call"] = call()
         return String(data: (try? JSONSerialization.data(withJSONObject: what)) ?? Data(), encoding: .utf8) ?? ""
     }
 
@@ -93,8 +111,8 @@ final class Line {
             DispatchQueue.main.async {
                 guard let self, self.task === mine else { return }
                 switch result {
-                case .failure:
-                    self.lost((mine.response as? HTTPURLResponse)?.statusCode)
+                case .failure(let problem):
+                    self.lost((mine.response as? HTTPURLResponse)?.statusCode, "\(problem)")
                     return
                 case .success(.data(let data)):
                     self.heard = Date()
@@ -128,7 +146,10 @@ final class Line {
         }
     }
 
-    private func lost(_ status: Int?) {
+    private func lost(_ status: Int?, _ reason: String = "") {
+        #if targetEnvironment(simulator)
+        NSLog("line lost: open %d, talking %d, silent %.0f s, %@", open ? 1 : 0, talking ? 1 : 0, Date().timeIntervalSince(heard), reason)       // for ios/check.py
+        #endif
         let old = task
         task = nil
         open = false
@@ -145,6 +166,6 @@ final class Line {
             self.waiting = false
             if self.task == nil { self.connect() }
         }
-        wait = min(120, wait * 2)
+        wait = call() == nil ? min(120, wait * 2) : 1
     }
 }

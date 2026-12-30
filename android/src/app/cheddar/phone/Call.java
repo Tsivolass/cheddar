@@ -10,6 +10,7 @@ final class Call {
     volatile int state;
     volatile String end = "";   // why it is over
     volatile boolean muted, speaker;
+    volatile boolean away;      // the line broke off, and the phone is trying to get it back
     volatile long since;
 
     Call(String id, String name, String words, boolean loud, int state) {

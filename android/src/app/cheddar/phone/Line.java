@@ -31,9 +31,11 @@ final class Line extends Thread {
         void sound(byte[] data);
         /** `problem` is a sentence if there is no line. */
         void connected(boolean yes, String problem);
+        /** The call that this phone is in, or null. Cheddar lets it go on when the line is back. */
+        String call();
     }
 
-    private static final int CALM = 300_000, TALKING = 15_000;      // Cheddar says something every two minutes, and every few seconds on a call
+    private static final int CALM = 300_000, TALKING = 9_000;      // Cheddar says something every two minutes, and every few seconds on a call
     private static final int LONGEST = 1 << 16, MOST_WAIT = 120_000;
     private static final int BEHIND = 25;       // a second of sound that couldn't leave yet: what is said after that is left out
 
@@ -86,6 +88,7 @@ final class Line extends Thread {
             close(socket);
             if (stopped) return;
             ears.connected(false, problem);
+            if (ears.call() != null) wait = Math.min(wait, 1000);
             synchronized (this) {
                 try {
                     if (wait > 0) wait(wait);
@@ -159,7 +162,7 @@ final class Line extends Thread {
         Socket s = new Socket();
         socket = s;
         if (stopped) throw new IOException("stopped");
-        s.connect(new InetSocketAddress(host, port), 15_000);
+        s.connect(new InetSocketAddress(host, port), ears.call() == null ? 15_000 : 5_000);
         s.setTcpNoDelay(true);
         s.setKeepAlive(true);
         s.setSoTimeout(20_000);
@@ -191,7 +194,9 @@ final class Line extends Thread {
         }
         heard = now();
         open = true;
-        tell("hello", "id", id, "name", name, "app", app);
+        String call = ears.call();
+        if (call == null) tell("hello", "id", id, "name", name, "app", app, "stays", "yes");
+        else tell("hello", "id", id, "name", name, "app", app, "stays", "yes", "call", call);
         return in;
     }
 

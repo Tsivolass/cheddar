@@ -19,7 +19,7 @@ function show(words) {
   $("numbers").querySelectorAll("button").forEach((b) => { b.disabled = Boolean(now); });
   if (!now) return;
   setText($("who"), now.name);
-  setText($("how"), words ?? { ringing: now.words || "is calling you", calling: "Calling", answering: "Connecting", talking: "You're talking" }[now.state]);
+  setText($("how"), words ?? (now.away ? "Connecting again" : { ringing: now.words || "is calling you", calling: "Calling", answering: "Connecting", talking: "You're talking" }[now.state]));
   $("answer").hidden = !incoming;
   $("mute").hidden = now.state !== "talking";
   setText($("end"), incoming ? "Decline" : "Hang up");
@@ -76,11 +76,24 @@ function ring(on) {
 // ---- the line -----------------------------------------------------------------------------------------
 
 function over(words) {
+  clearTimeout(now?.away);
   now = null;
   ring(false);
   close_();
   show();
   if (words) notice(words);
+}
+
+/** The line broke off. That happens now and then, so a call waits for it a little. */
+function broken() {
+  if (now.state === "ringing") return over("The connection broke off.");       // it rings again when I'm back
+  now.away ||= setTimeout(() => over("The connection broke off."), 20000);
+  show();
+}
+function back() {
+  clearTimeout(now.away);
+  now.away = 0;
+  show();
 }
 
 const HAPPENS = {
@@ -91,8 +104,8 @@ const HAPPENS = {
     show();
   },
   ring: ({ id, name, words }) => { now = { id, name, words, state: "ringing" }; ring(true); show(); },
-  calling: ({ id }) => { if (now) now.id = id; else tell("end", { id }); },
-  talking: ({ id }) => { if (now?.id === id) { now.state = "talking"; muted = false; $("mute").setAttribute("aria-pressed", false); show(); } },
+  calling: ({ id }) => { if (now) { now.id = id; back(); } else tell("end", { id }); },
+  talking: ({ id }) => { if (now?.id === id) { back(); if (now.state === "talking") return; now.state = "talking"; muted = false; $("mute").setAttribute("aria-pressed", false); show(); } },
   stop: ({ id, text }) => { if (!now?.id || !id || now.id === id) over(text); },
   named: ({ name }) => setText($("status"), `Connected as ${name}. While this page is open, it rings here.`),
   removed: ({ text }) => { wait = 0; setText($("status"), text || "This phone was removed. Open the page again to connect it anew."); },
@@ -101,7 +114,7 @@ const HAPPENS = {
 function connect() {
   const mine = line = new WebSocket(location.origin.replace("http", "ws") + "/api/line");
   mine.binaryType = "arraybuffer";
-  mine.onopen = () => tell("hello", { id: kept, app: "browser", name: /iPhone/.test(navigator.userAgent) ? "iPhone browser" : /Android/.test(navigator.userAgent) ? "Android browser" : "Computer browser" });
+  mine.onopen = () => tell("hello", { id: kept, app: "browser", stays: true, ...(now && now.state !== "ringing" ? { call: now.id } : {}), name: /iPhone/.test(navigator.userAgent) ? "iPhone browser" : /Android/.test(navigator.userAgent) ? "Android browser" : "Computer browser" });
   mine.onmessage = ({ data }) => {
     if (typeof data !== "string") { sound?.node?.port.postMessage(data, [data]); return; }
     const said = JSON.parse(data);
@@ -110,8 +123,9 @@ function connect() {
   mine.onclose = () => {
     if (line !== mine) return;
     line = null;
-    if (now) over("The connection broke off.");
+    if (now) broken();
     if (!wait) return;
+    if (now) wait = 1000;
     setText($("status"), "I can't reach Cheddar. I'll keep trying.");
     setTimeout(connect, wait);
     wait = Math.min(30000, wait * 2);

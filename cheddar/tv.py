@@ -16,6 +16,7 @@ from . import CheddarError, lan
 from .pc import clean_mac, closest, wake
 
 PAIRING_FOR = 75.0       # seconds to answer the question on the TV
+REMOTE_FOR = 30         # seconds that the line for buttons stays open after the last one
 STARTS_IN = 35.0         # seconds that a TV may take to start
 NOT_ON = ("Power Off", "Suspend", "Active Standby")
 YOUTUBE = "youtube.leanback.v4"
@@ -160,6 +161,45 @@ class _Line:
         raise OSError("no answer")
 
 
+class _Remote:
+    """The TV's line for buttons."""
+
+    def __init__(self, line):
+        from urllib.parse import urlsplit
+
+        from websockets.asyncio.client import connect
+        self.line, self.socket = line, None
+        try:
+            address = str(line.ask("com.webos.service.networkinput/getPointerInputSocket").get("socketPath") or "")
+            parts = urlsplit(address)
+            if parts.scheme not in ("ws", "wss") or parts.hostname != line.tv["address"] or parts.scheme == "ws" and line.tv.get("pin"):
+                raise OSError("a strange address")
+            self.socket = line._wait(line._open(connect, address, 4.0, parts.scheme == "wss"))
+            if parts.scheme == "wss" and lan.pin_of(self.socket.transport.get_extra_info("ssl_object")) != line.tv.get("pin"):
+                raise OSError("another device")
+        except line.broken as error:
+            self.close()
+            raise OSError(str(error)) from None
+        except lan.Refused:
+            self.close()
+            raise
+
+    def press(self, name):
+        try:
+            self.line._wait(self.socket.send(f"type:button\nname:{name}\n\n"))
+        except self.line.broken as error:
+            raise OSError(str(error)) from None
+
+    def close(self):
+        try:
+            if self.socket:
+                self.line._wait(self.socket.close())
+        except self.line.broken:
+            pass
+        finally:
+            self.line.close()
+
+
 class TV:
     """`state` has get_state and set_state, like Store."""
 
@@ -169,6 +209,7 @@ class TV:
         self.state, self.clock, self.sleep = state, clock, sleep
         self.pairing = ""        # what is going on while a TV is added, for the page
         self._lock = threading.Lock()
+        self._remote, self._pressed = None, 0.0
 
     # -- adding one ---------------------------------------------------------------------------------------
 
@@ -316,6 +357,37 @@ class TV:
                 for _ in range(3):
                     line.ask("audio/volumeUp" if way == "up" else "audio/volumeDown")
         self._do(work)
+
+    # -- the arrows, from the app. The TV has a line of its own for them, which stays open while they are used.
+
+    BUTTONS = ("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "HOME", "EXIT", "MENU", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "CHANNELUP", "CHANNELDOWN", "PLAY", "PAUSE")
+
+    def button(self, name):
+        if name not in self.BUTTONS:
+            raise CheddarError("The TV has no such button.")
+        with self._lock:
+            for again in (False, True):
+                try:
+                    if self._remote is None:
+                        self._remote = _Remote(self._line())
+                    self._remote.press(name)
+                    break
+                except (OSError, lan.Refused):      # it was switched off meanwhile, or a line of a minute ago is gone
+                    old, self._remote = self._remote, None
+                    if old:
+                        old.close()
+                    if again or old is None:
+                        raise CheddarError("The TV doesn't answer. It is probably off.") from None
+            self._pressed = time.monotonic()
+        timer = threading.Timer(REMOTE_FOR + 1, self._let_go)
+        timer.daemon = True
+        timer.start()
+
+    def _let_go(self):
+        with self._lock:
+            if self._remote and time.monotonic() - self._pressed >= REMOTE_FOR:
+                self._remote.close()
+                self._remote = None
 
     def media(self, way):
         if way in ("next", "previous"):
