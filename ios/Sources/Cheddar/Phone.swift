@@ -301,7 +301,7 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     }
 
     private func ended() {
-        note("ended " + Thread.callStackSymbols.dropFirst().prefix(6).joined(separator: " | "))
+        note("ended here")
         guard let now = call else { return }
         if !now.id.isEmpty { line?.tell(now.state == .ringing ? "decline" : "end", ["id": now.id]) }
         close()
@@ -380,7 +380,11 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
 
     // MARK: what iOS says
 
-    func providerDidReset(_ provider: CXProvider) { ended() }
+    func providerDidReset(_ provider: CXProvider) {
+        #if !targetEnvironment(simulator)       // it has no calls, and says this whenever it's told about one
+        ended()
+        #endif
+    }
 
     func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
         ready()

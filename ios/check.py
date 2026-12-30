@@ -138,10 +138,13 @@ def test_the_app(home):  # noqa: F811
     until(lambda: here().place == "home", 30, "it isn't at home")
     steps = iter(range(1, 6))
 
-    def left():         # four kilometres, step by step. `simctl location start` moves nothing here
+    def left():         # four kilometres, step by step. The simulator only tells an app a new position when it starts, so moving on by itself is for a real iPhone
         step = next(steps, 5)
         simctl("location", "booted", "set", f"38.0,{23 + step / 100}")
-        time.sleep(5)
+        gone = lines.here()
+        simctl(*launch, "-gps", "YES")
+        until(lambda: lines.here() and lines.here() != gone, why="the app doesn't connect again")
+        time.sleep(4)
         return not here().place
     try:
         until(left, 180, "it doesn't leave")
