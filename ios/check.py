@@ -109,7 +109,8 @@ def test_the_app(home):  # noqa: F811
     print("it is at", spot)
     assert abs(spot.lat - 38) < 0.01 and abs(spot.lon - 23) < 0.01
     assert places.save("home") == "Okay, this is home."
-    print(simctl("location", "booted", "set", "38.0,23.05"))
+    until(lambda: here().place == "home", 30, "it isn't at home")
+    simctl("location", "booted", "start", "--speed=300", "--interval=1", "38.0,23.0", "38.0,23.05")        # four kilometres, in a hurry
     try:
         until(lambda: not here().place, 90, "it doesn't leave")
     finally:

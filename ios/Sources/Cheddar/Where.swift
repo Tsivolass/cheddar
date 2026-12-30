@@ -124,5 +124,9 @@ final class Where: NSObject, CLLocationManagerDelegate {
         if waiting.count > Where.most { waiting.removeFirst() }
     }
 
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        #if targetEnvironment(simulator)
+        NSLog("position: %@", "\(error)")
+        #endif
+    }
 }
