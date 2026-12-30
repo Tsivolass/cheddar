@@ -23,6 +23,13 @@ Press **Photo**, take one or pick one, and choose:
 
 From another app: on Android press Share and choose Cheddar. On an iPhone press Share and choose Cheddar there, if iOS lists it.
 
+## Files, links and text
+
+- **From the app:** under More, press **Send a file to my computer** or **Send a link or text to my computer**.
+- **From another app:** Share, then Cheddar. An iPhone offers that for files and photos. For links, copy and paste them, because Apple keeps the rest of the Share menu from apps like this one.
+
+Files go to Downloads, Cheddar, up to 20 MB. I never open them. A link I open in your browser, copy, or keep as a note, whichever you press.
+
 ## Places and trips
 
 Under Places, switch on **GPS on this phone**. Go home, press **Save this place** and call it home. Then:
@@ -33,7 +40,43 @@ Under Places, switch on **GPS on this phone**. Go home, press **Save this place*
 
 Android asks for the position twice: first while you use the app, then **Allow all the time**. Without the second, trips are only timed while the app is open. On an iPhone choose **Always** when it asks again.
 
-Your phone tells only your own Cheddar where it is, over Tailscale. Where you were isn't kept, only your places and how many minutes the way took. When the phone has no internet, it tells me later.
+**When to leave, from your calendar.** If an entry or its place has the name of a place I know, like "Dentist" and a place called dentist, I tell you when to leave.
+
+**Things at a place:**
+
+- "when I'm at the supermarket, remind me of milk". I don't have to know the place yet: say "I'm at the supermarket" once you're there
+- "whenever I leave work, remind me to clock out"
+- "tell Fame when I'm home", "tell Fame when I get to Daphne's". Fame's Cheddar says it out loud. If it is off I keep trying for two hours
+- "when I'm almost home, turn on the lights". That is about a kilometre away, or when you arrive if the phone was silent
+
+They are listed under Places, where you can cancel them.
+
+**The car:** when your phone leaves the car's Bluetooth, I keep that spot. Many cars say themselves that they are one. If yours doesn't, choose it once under Places, **Which one is my car?** Without Bluetooth, press **I parked here**. Then ask "where did I park", or open the map under Places. In a garage the spot can be off.
+
+**What you left somewhere:** "where did I leave my jacket" gives you where I last saw it, the last photo you took of it, and where you were since.
+
+Your phone tells only your own Cheddar where it is, over Tailscale. A friend hears of it only in the messages you ask for, and in an SOS. I keep your places, your trips between them (when, and how many minutes) and where you parked, but not the path. When the phone has no internet, it tells me later.
+
+## SOS
+
+Under More, choose who gets it. That friend has to allow calls from you, in their Cheddar under Settings, Friends. Then there is a red button on the first screen. Hold it for three seconds:
+
+- their Cheddar rings and says it, also in quiet time, until somebody says stop, and sends their phones a message
+- it shows where you are, with a button for the map
+- your phone calls them
+
+**It isn't an emergency service.** It needs internet on your phone, and both computers on. In an emergency call 112 first.
+
+## Without internet
+
+Type it anyway. The app keeps it and I get it when you're back online. Things for the shopping list and reminders are done then. Anything else I keep as a note, so that no light goes off hours later.
+
+## Remote
+
+Under More, **Phone as remote**:
+
+- **Computer** (Windows): the big field moves the mouse, two fingers scroll, a tap clicks. Below it you type, and there are keys for music and volume. Windows lets nobody press anything on its lock screen or in its questions about administrator rights.
+- **TV**: the arrows, OK, Back, volume and channels, for an LG TV that you added on the Control page.
 
 **Security with GPS**, all off at first, and only once I know where home is:
 
@@ -106,4 +149,4 @@ Open **Phone** in the phone's browser. It rings while the page is open. When it 
 - The computer has to be on, with Cheddar running.
 - Whoever has your phone can call into the room. If you lose it, press Remove next to its name on the Tools page.
 - GPS costs some battery: exact while you move, seldom while you stay in one place.
-- The Android app was tried on a pretend Android 14 phone, the iPhone app on a pretend iPhone. Neither has been on a real phone yet, so tell me what doesn't work.
+- The Android app was tried on a pretend Android 14 phone, the iPhone app on a pretend iPhone. Neither has been on a real phone or with a real car yet, so tell me what doesn't work.

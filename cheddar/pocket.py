@@ -9,7 +9,7 @@ import time
 from collections import OrderedDict
 from datetime import datetime
 
-from . import CheddarError, faces, text, tools, whereabouts
+from . import CheddarError, faces, onthego, text, tools, whereabouts
 from .brain import shrink
 from .camera import encode_jpeg
 from .commands import ROUTES, Reply, your
@@ -220,7 +220,7 @@ class Pocket:
             plan = rows and f"Leave for {whereabouts.to(rows[0]['to'])} {parts.whereabouts._when(parts.whereabouts.leave_at(rows[0]))}"
         return {"guard": bool(a.store.get_state("guard", False)), "ghost": a.store.ghost, "home": home, "next": plan or self._next() or "",
                 "alert": {"text": last[0], "at": last[1], "ago": text.humanize(last[1], self.clock())} if last else None,
-                "shopping": shopping(a.store)[:30], "buttons": self.buttons()}
+                "sos": parts.onthego.sos_now() if parts.onthego else None, "shopping": shopping(a.store)[:30], "buttons": self.buttons()}
 
     def _next(self):
         """The next thing in the calendar today."""
@@ -228,6 +228,9 @@ class Pocket:
             return ""
         now = self.clock()
         event = next((e for e in self.a.agenda.between(now, now + 86_400) if not e["all_day"] and e["start"] > now), None)
+        way = event and self.a.tools.onthego and self.a.tools.onthego.way(event)
+        if way:
+            return f"Leave {self.a.tools.whereabouts._when(event['start'] - way * 60)}: {event['title']}"
         return f"{event['title']} at {text.clock(datetime.fromtimestamp(event['start']))}" if event else ""
 
 
@@ -251,13 +254,14 @@ def _photo_of(self, voice, what):
 
 
 def add(a, kit):
-    parts = whereabouts.add(a, kit)
+    parts = [*whereabouts.add(a, kit), *onthego.add(a, kit)]
     a.tools.pocket = Pocket(a, kit)
     return [*parts, a.tools.pocket]
 
 
 def forget(a):
     whereabouts.forget(a)
+    onthego.forget(a)
     if a.tools.pocket:
         a.tools.pocket.frames.clear()
 

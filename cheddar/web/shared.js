@@ -9,7 +9,7 @@ async function call(path, data) {
   try {
     response = await (data === undefined ? fetch(path) : post(path, JSON.stringify(data)));
   } catch {
-    throw new Error("I can't reach Cheddar. Is it still running?");
+    throw Object.assign(new Error("I can't reach Cheddar. Is it still running?"), { offline: true });
   }
   try {
     answer = await response.json();

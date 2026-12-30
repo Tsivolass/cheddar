@@ -135,6 +135,7 @@ class Calls:
                  awake=lambda: True, page=lambda: None, speaker=None, ghost=lambda: False, chime=None):
         self.link, self.house, self.voice, self.tell, self.alert = link, house, voice, tell, alert
         self.awake, self.page, self.ghost = awake, page, ghost
+        self.urgent = {}            # friend: until when they ring at any time, after an SOS
         self.make_speaker = speaker or self._own_speaker
         self.chime = chime or self._chime
         self.call, self.lock = None, threading.RLock()
@@ -297,7 +298,7 @@ class Calls:
             if self.voice() is None and not self.phones(None):
                 self._missed(friend["name"])
                 return "no_mic", None
-            if not self.awake() and not goes_on:
+            if not self.awake() and not goes_on and self.urgent.get(friend["id"], 0) < time.time():
                 self._missed(friend["name"])
                 return "asleep", None
             self.awaited = "", 0.0, False

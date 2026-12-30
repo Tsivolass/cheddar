@@ -1,12 +1,14 @@
 """The app's own page (/pocket), and what its widgets ask for."""
 
+import base64
+import binascii
 import re
 
 from . import text, tools, whereabouts
 from .api import Refused, _box, _name, _number, _switch, _text, read, write
 from .records import _picture
 
-tools.LIMITS.update({"/api/pocket/photo": 12 << 20})
+tools.LIMITS.update({"/api/pocket/photo": 12 << 20, "/api/onthego/file": 28 << 20})
 
 
 def _part(app, name="pocket"):
@@ -135,4 +137,94 @@ def switch(app, data):
     if which not in whereabouts.SWITCHES:
         raise Refused(400, "Which switch?")
     _part(app, "whereabouts").switch(which, bool(_switch(data, "on")))
+    return {}
+
+
+# -- on the way: tasks at places, the car, SOS, notes from without internet, what is shared, the remote -----------------------------------------
+
+
+@read("/api/onthego")
+def onthego(app, query):
+    return _part(app, "onthego").state(query.get("phone", ""))
+
+
+@write("/api/onthego/task/remove")
+def remove_task(app, data):
+    _part(app, "onthego").tasks.remove(_number(data, "id"))
+    return {}
+
+
+@write("/api/onthego/park")
+def park(app, data):
+    """The car is where this phone is, or `forget` where it was."""
+    part = _part(app, "onthego")
+    if data.get("forget") is not None:
+        part.parked.remove(_number(data, "forget"))
+        return {}
+    number = _phone(app, data)
+    if number not in part.places.sharing():
+        raise Refused(409, "Switch on GPS first.")
+    if not part.park(number):
+        raise Refused(409, "I can't tell where your phone is right now.")
+    return {"text": "Okay, I know where the car is."}
+
+
+@write("/api/onthego/car")
+def car(app, data):
+    _part(app, "onthego").choose_car(_text(data, "name", 60), bool(_switch(data, "on")))
+    return {}
+
+
+@write("/api/onthego/sos")
+def sos(app, data):
+    words, friend = _part(app, "onthego").sos(_phone(app, data) or "")
+    app.note(f"cheddar: SOS. {words}")
+    return {"text": words, "id": friend}
+
+
+@write("/api/onthego/sos/who")
+def sos_who(app, data):
+    part, number = _part(app, "onthego"), _text(data, "id", 100, required=False)
+    if number and number not in {f["id"] for f in part.state()["friends"]}:
+        raise Refused(404, "I don't know that friend any more.")
+    return {"text": part.choose_sos(number)}
+
+
+@write("/api/onthego/late")
+def late(app, data):
+    at = data.get("at")
+    return {"text": _part(app, "onthego").late(_text(data, "text", 1000), at if isinstance(at, (int, float)) and not isinstance(at, bool) else None)}
+
+
+@write("/api/onthego/share")
+def share(app, data):
+    """`do`: open, copy or note some text or a link from another app."""
+    if data.get("do") not in ("open", "copy", "note"):
+        raise Refused(400, "What should I do with it?")
+    return {"text": _part(app, "onthego").take(data["do"], _text(data, "text", 5000))}
+
+
+@write("/api/onthego/file")
+def file(app, data):
+    raw = data.get("data")
+    if not isinstance(raw, str):
+        raise Refused(400, "There is no file.")
+    try:
+        found = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        raise Refused(400, "That file didn't arrive whole.") from None
+    words = _part(app, "onthego").keep_file(_text(data, "name", 200, required=False) or "file", found)
+    app.note(f"cheddar: {words}")
+    return {"text": words}
+
+
+@write("/api/onthego/remote")
+def remote(app, data):
+    part = _part(app, "onthego")
+    if data.get("to") == "tv":
+        if not app.assistant.hands or not isinstance(data.get("key"), str):
+            raise Refused(400, "Which button?")
+        app.assistant.hands.tv.button(data["key"])
+    else:
+        part.remote(data.get("do"), data)
     return {}

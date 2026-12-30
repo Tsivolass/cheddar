@@ -14,7 +14,7 @@ final class Where: NSObject, CLLocationManagerDelegate {
 
     var tell: (String, [String: Any]) -> Bool = { _, _ in false }
     private let places = CLLocationManager()
-    private var waiting: [[String: Any]] = []
+    private var waiting: [(event: String, what: [String: Any])] = []
     private var last: CLLocation?, heart: Timer?
     private var anchor: CLLocation?, since = Date.distantPast, sent = Date.distantPast, running = false, moves = true, wanted = false
 
@@ -60,7 +60,7 @@ final class Where: NSObject, CLLocationManagerDelegate {
     /// There is a line again.
     func connected() {
         look()
-        while let first = waiting.first, tell("where", first) { waiting.removeFirst() }
+        while let first = waiting.first, tell(first.event, first.what) { waiting.removeFirst() }
         now()
     }
 
@@ -104,10 +104,23 @@ final class Where: NSObject, CLLocationManagerDelegate {
 
     private func send(_ here: CLLocation, at time: Date) {
         sent = time
-        let what: [String: Any] = ["lat": (here.coordinate.latitude * 100_000).rounded() / 100_000, "lon": (here.coordinate.longitude * 100_000).rounded() / 100_000,
+        soon("where", words(here, at: time))
+    }
+
+    /// Something together with the place where this phone is at this moment. Without a network it waits, like the positions do.
+    func tellWithPlace(_ event: String, _ what: [String: Any]) {
+        guard running, let here = places.location ?? last, -here.timestamp.timeIntervalSinceNow < 180 || !moves else { return }
+        soon(event, what.merging(words(here, at: Date())) { _, new in new })
+    }
+
+    private func words(_ here: CLLocation, at time: Date) -> [String: Any] {
+        ["lat": (here.coordinate.latitude * 100_000).rounded() / 100_000, "lon": (here.coordinate.longitude * 100_000).rounded() / 100_000,
                                    "accuracy": here.horizontalAccuracy.rounded(), "at": (time.timeIntervalSince1970 * 10).rounded() / 10]
-        if waiting.isEmpty, tell("where", what) { return }
-        waiting.append(what)
+    }
+
+    private func soon(_ event: String, _ what: [String: Any]) {
+        if waiting.isEmpty, tell(event, what) { return }
+        waiting.append((event, what))
         if waiting.count > Where.most { waiting.removeFirst() }
     }
 

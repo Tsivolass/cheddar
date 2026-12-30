@@ -19,6 +19,11 @@
     <string name="always_text">To time a trip I need the position all the time. On the next screen, choose Allow all the time. It only goes to your own Cheddar.</string>
     <string name="go_on">Go on</string>
     <string name="not_now">Not now</string>
+    <string name="later">Say it now: buy milk</string>
+    <string name="keep">Keep it for later</string>
+    <string name="kept">Kept. Cheddar gets it when you\'re back online.</string>
+    <string name="no_file">I can\'t send that file.</string>
+    <string name="big_file">That file is too big. The most is 20 MB.</string>
     <string name="no_photo">I can\'t read that picture.</string>
     <string name="by_hand">Press and hold an empty place on your home screen, choose Widgets, and look for Cheddar.</string>
     <string name="again">Try again</string>

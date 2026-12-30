@@ -7,6 +7,14 @@ The part about the newest version is shown on the Settings page before it is ins
 - Take a photo or pick one: "What's that?", "Remember this", "Learn this". Also from the Share menu of other apps.
 - "I'm going to Daphne's": your phone's GPS times the way. "Remind me to leave so I'm at Daphne's at 8." Off until you switch it on, and only your own Cheddar sees it.
 - Security with GPS, each off until you want it: guard mode when every phone has left, a call about strangers, unlocking only near home, and your face only counts if your phone is home too.
+- "When I'm at the supermarket, remind me of milk." "Tell Fame when I'm home." "When I'm almost home, turn on the lights."
+- When to leave for what is in your calendar, if it names a place I know.
+- "Where did I park?" I notice when your phone leaves the car's Bluetooth. Choose your car once, under Places.
+- SOS: choose a friend under More, then hold the button for three seconds. Their Cheddar rings, also at night, shows where you are, and you call them. Both need 3.2.0. It doesn't replace 112.
+- Your phone as a mouse and keyboard for the computer, and as a remote for the LG TV.
+- Send files, links and text from your phone to your computer.
+- Without internet, type it anyway: I get it when you're back online.
+- "Where did I leave my jacket?" also looks at your photos and where you were since.
 - Widgets: talk, "What's that?", guard mode, and on Android everything at a glance. Android also has guard mode in the quick settings.
 - What I tell you arrives as a notification on the phone.
 - Install the app again to get all this. On Android, open the app, scroll down and press Get the app. [How](docs/phone.md)

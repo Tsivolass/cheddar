@@ -1,6 +1,7 @@
 import AVFoundation
 import CallKit
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 struct Call: Equatable {
@@ -26,7 +27,7 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     private var line: Line?, sound: Sound?, alarm: AVAudioPlayer?
     private var active = false          // iOS has given us the sound
     private var pings: Timer?
-    private let place = Where()
+    private let place = Where(), car = Car()
     private var guarded: Bool?          // nil until Cheddar has said it
     private var wish: (host: String, at: Date)?         // what a widget wants, for when the line is there
 
@@ -59,12 +60,13 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
             guard let self else { return }
             self.online = connected
             self.status = connected ? "Connected. This phone rings when Cheddar calls." : why
-            if connected { self.place.connected() } else { self.over("The connection broke off.") }
+            if connected { self.place.connected(); Later.send { self.line?.tell($0, $1) ?? false } } else { self.over("The connection broke off.") }
         }
         new.event = { [weak self] in self?.happened($0) }
         new.sound = { [weak self] in self?.sound?.add($0) }
         line = new
         place.tell = { [weak self] in self?.line?.tell($0, $1) ?? false }
+        car.device = { [weak self] name, car, on in self?.place.tellWithPlace("bluetooth", ["name": name, "car": car, "on": on]) }
         place.look()
         new.start()
     }
@@ -98,7 +100,7 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
 
     func open(_ url: URL) {
         guard pairing != nil else { return }
-        if url.isFileURL { return photo(url) }
+        if url.isFileURL { return UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true ? photo(url) : send(url) }
         guard url.scheme == "cheddar", let host = url.host else { return }
         if host == "photo" { Page.photo() } else if host == "talk" || host == "guard" {
             wish = (host, Date())
@@ -122,6 +124,39 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     }
 
     func protect(_ on: Bool) { line?.tell("guard", ["on": on]) }
+
+    /// Typed on the screen that says that Cheddar can't be reached.
+    func later(_ words: String) {
+        Later.keep(words)
+        if online, let line { Later.send { line.tell($0, $1) } }
+    }
+
+    /// A file from another app, straight to the computer.
+    private func send(_ url: URL) {
+        guard let pairing, let to = URL(string: pairing.web + "/api/onthego/file") else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let mine = url.startAccessingSecurityScopedResource()
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let data = size > 20 << 20 ? nil : try? Data(contentsOf: url)
+            if mine { url.stopAccessingSecurityScopedResource() }
+            if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+            let done = { (words: String) in DispatchQueue.main.async { Page.notice(words) } }
+            guard let data, let body = try? JSONSerialization.data(withJSONObject: ["name": url.lastPathComponent, "data": data.base64EncodedString()]) else {
+                return done(size > 20 << 20 ? "That file is too big. The most is 20 MB." : "I can't read that file.")
+            }
+            var ask = URLRequest(url: to, timeoutInterval: 60)
+            ask.httpMethod = "POST"
+            ask.httpBody = body
+            ask.httpShouldHandleCookies = false
+            ask.setValue("key=\(pairing.key)", forHTTPHeaderField: "Cookie")
+            ask.setValue("1", forHTTPHeaderField: "X-Cheddar")
+            ask.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            URLSession.shared.dataTask(with: ask) { answer, _, _ in
+                let said = answer.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                done((said?["text"] ?? said?["error"]) as? String ?? "I can't reach Cheddar. Is Tailscale on?")
+            }.resume()
+        }
+    }
 
     private func photo(_ url: URL) {
         DispatchQueue.global(qos: .userInitiated).async {

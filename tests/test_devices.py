@@ -56,6 +56,7 @@ def at_home(monkeypatch):
 class PretendTV:
     def __init__(self, folder, refuses_signed=False, says_yes=True):
         self.refuses_signed, self.says_yes, self.on, self.asked, self.keys = refuses_signed, says_yes, True, [], {"known"}
+        self.pressed = []
         self.loop, self.port, ready = asyncio.new_event_loop(), 0, threading.Event()
 
         async def serve():
@@ -69,6 +70,9 @@ class PretendTV:
 
     async def talk(self, line):
         async for raw in line:
+            if raw.startswith("type:"):         # the line for buttons
+                self.pressed.append(raw.split("name:")[1].strip())
+                continue
             said = json.loads(raw)
             answers = []
             self.answer(said, lambda payload, kind="response", **more: answers.append({"type": kind, "id": said["id"], "payload": payload, **more}))  # noqa: B023
@@ -96,6 +100,8 @@ class PretendTV:
             answer({"returnValue": True, "launchPoints": [{"id": "netflix", "title": "Netflix"}, {"id": YOUTUBE, "title": "YouTube"}, {"id": "ert", "title": "ERTFLIX"}]})
         elif what.endswith("getinfo"):
             answer({"returnValue": True, "wiredInfo": {"macAddress": "a8:23:fe:00:00:01"}, "wifiInfo": {"macAddress": "a8:23:fe:00:00:02"}})
+        elif what.endswith("getPointerInputSocket"):
+            answer({"returnValue": True, "socketPath": f"wss://127.0.0.1:{self.port}/resources/x/netinput.pointer.sock"})
         elif what.endswith("getPowerState"):
             answer({"returnValue": True, "state": "Active" if self.on else "Active Standby"})
         elif what == "media.controls/play":

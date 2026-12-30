@@ -42,6 +42,7 @@ public final class CallService extends Service implements Line.Ears {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Line line;
     private Where where;
+    private Car car;
     private volatile Call call;
     private volatile Sound sound;
     private Bell bell;
@@ -155,6 +156,8 @@ public final class CallService extends Service implements Line.Ears {
         };
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks);
         where = new Where(this, (event, more) -> line != null && line.tell(event, more));
+        car = new Car((name, is, on) -> where.tellWithPlace("bluetooth", "name", name, "car", is ? "true" : "false", "on", on ? "true" : "false"));
+        car.listen(this);
     }
 
     @Override
@@ -179,6 +182,7 @@ public final class CallService extends Service implements Line.Ears {
         here = null;
         connected = false;
         where.stop();
+        unregisterReceiver(car);
         finish("");
         if (line != null) line.end();
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
@@ -216,6 +220,35 @@ public final class CallService extends Service implements Line.Ears {
         line.start();
     }
 
+    /** Something for Cheddar, from a time without a connection. */
+    static void keepForLater(Context context, String text) {
+        org.json.JSONArray all = later(context);
+        try {
+            all.put(new JSONObject().put("text", text).put("at", String.valueOf(System.currentTimeMillis() / 1000)));
+        } catch (org.json.JSONException e) {
+            return;
+        }
+        kept(context).edit().putString("later", all.toString()).apply();
+        if (here != null && connected) here.main.post(here::late);
+    }
+
+    static org.json.JSONArray later(Context context) {
+        try {
+            return new org.json.JSONArray(kept(context).getString("later", "[]"));
+        } catch (org.json.JSONException e) {
+            return new org.json.JSONArray();
+        }
+    }
+
+    private void late() {
+        org.json.JSONArray all = later(this), rest = new org.json.JSONArray();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject one = all.optJSONObject(i);
+            if (one != null && (rest.length() > 0 || !line.tell("late", "text", one.optString("text"), "at", one.optString("at")))) rest.put(one);
+        }
+        if (all.length() > 0) kept(this).edit().putString("later", rest.toString()).apply();
+    }
+
     private void show() {
         main.post(() -> {
             for (Runnable screen : screens) screen.run();
@@ -229,7 +262,10 @@ public final class CallService extends Service implements Line.Ears {
         connected = yes;
         status = yes ? "Connected. This phone rings when Cheddar calls." : problem;
         main.post(() -> {
-            if (yes && here == this) where.connected();
+            if (yes && here == this) {
+                where.connected();
+                late();
+            }
             if (!yes) finish("The connection broke off.");
             if (here == this && call == null) stay();
             show();

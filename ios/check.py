@@ -125,6 +125,14 @@ def test_the_app(home):  # noqa: F811
     simctl(*launch, "-open", "cheddar://photo")
     time.sleep(12)
     see("8-photo")
+
+    print("-- what was typed without internet, and a file")
+    home.a.tools.onthego.folder = lambda: HERE / "files"
+    simctl(*launch, "-say", "buy milk", "-send", "plan.txt")
+    until(lambda: home.a.store.get_state("shopping") == ["milk"], why="what was typed doesn't arrive")
+    until(lambda: (HERE / "files" / "plan.txt").exists(), why="the file doesn't arrive")
+    time.sleep(2)
+    see("9-file")
     simctl(*launch)
     until(lines.here)
     home.phones._alerted("done", "Time to leave.")

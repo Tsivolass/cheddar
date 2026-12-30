@@ -51,6 +51,10 @@ def spoken(minutes):
     return text.pluralize(hours, "hour") + (f" and {text.pluralize(rest, 'minute')}" if rest else "")
 
 
+def distance(far):
+    return f"about {round(far, -1 if far < 95 else -2):.0f} metres" if far < 950 else f"about {far / 1000:.0f} kilometres"
+
+
 def plain(name):
     """How a place is kept: "Daphne's house" and "my friend Daphne's" are both daphne."""
     name = text.strip_article(re.sub(r"\s+", " ", name.replace("\u2019", "'")).strip(" .,!?").lower())
@@ -96,6 +100,7 @@ class Whereabouts:
         self.spots, self.lock = {}, threading.RLock()
         self.handled = False        # for this time that everybody is away, the guard was switched on or off already
         self.warned = -1e9
+        self.trips = None           # onthego.py, which hears of every arrival
         self.stopping, self.thread = threading.Event(), None
         if a.tools.phones:
             a.tools.phones.lines.heard.update({"where": self._told, "gps": self._switched})
@@ -158,6 +163,8 @@ class Whereabouts:
                 elif moment > spot.at:
                     spot.lat, spot.lon, spot.accuracy, spot.at = lat, lon, accuracy, moment
                     self._move(number, spot)
+                if self.trips:
+                    self.trips.moved(number, spot)
             self._guard()
         except GhostModeError:
             pass
@@ -210,6 +217,8 @@ class Whereabouts:
         for row in self.plans.rows():
             if row["phone"] in ("", number) and self.leave_at(row) - now < 2700:
                 self._done(row)
+        if self.trips:
+            self.trips.left(number, spot.left[0])
 
     def _arrive(self, number, spot, name, moment, more=""):
         said, minutes = "", (moment - spot.left[1]) / 60 if spot.left else 0
@@ -220,6 +229,8 @@ class Whereabouts:
         spot.place, spot.maybe, spot.outside, spot.left, spot.heading = name, (), 0.0, (), ""
         if said:
             self._tell(said, aloud=name == HOME)
+        if self.trips:
+            self.trips.arrived(number, name)
 
     def _tell(self, words, aloud=True):
         if aloud:
@@ -294,14 +305,21 @@ class Whereabouts:
                 spot.heading = called
             took = self.clock() - spot.left[1] if spot.left and spot.heading == called else 0
             if spot.place != called:
-                self._arrive_quietly(spot, called)
+                self._arrive_quietly(number, spot, called)
         return f"Okay, this is {to(called)}." + (f" It took you {spoken(took / 60)}." if took >= 60 else "")
 
-    def _arrive_quietly(self, spot, name):
+    def _arrive_quietly(self, number, spot, name):
         minutes = (self.clock() - spot.left[1]) / 60 if spot.left else 0
         if spot.left and spot.left[0] != name and 1 <= minutes <= LONGEST and spot.heading == name:
             self.ways.add({"from": spot.left[0], "to": name, "minutes": round(minutes, 1), "began": spot.left[1]})
         spot.place, spot.maybe, spot.outside, spot.left, spot.heading = name, (), 0.0, (), ""
+        if self.trips:
+            self.trips.arrived(number, name)
+
+    def near(self, where):
+        """'at the gym', 'about 300 metres from the gym', or "" if I know no place around there."""
+        found = min(((metres(where, (r["lat"], r["lon"])), r["name"]) for r in self.places.rows()), default=(1e9, ""))
+        return at(found[1]) if found[0] <= RADIUS else f"{distance(found[0])} from {to(found[1])}" if found[0] < 50_000 else ""
 
     def _called(self, name):
         """How a place that is new is kept: with 's if it is somebody's."""
@@ -639,7 +657,7 @@ def _here(self, voice, name=None, known=None, there=None):
         return None
     if known or there:      # "I'm at the end of my patience"
         spot = part.spots.get(part._mine(_whose(voice)))
-        if there and (not spot or not spot.heading) or known and not part._place(known) and (not spot or plain(spot.heading) != plain(known)):
+        if there and (not spot or not spot.heading) or known and not part._place(known) and (not spot or plain(spot.heading) != plain(known)) and not (part.trips and part.trips.waits(known)):
             return None
         name = known or spot.heading
     self._known_voice(voice, "remember places")
@@ -729,10 +747,8 @@ def _where_am_i(self, voice):
     _, spot = part.spot(_whose(voice))
     if spot.place:
         return f"You're {at(spot.place)}."
-    near = min(((metres(spot.where, (r["lat"], r["lon"])), r["name"]) for r in part.places.rows()), default=None)
-    if not near:
-        return "I don't know any places yet. Say: save this place as, and its name."
-    return f"You're about {f'{round(near[0], -2):.0f} metres' if near[0] < 950 else f'{near[0] / 1000:.0f} kilometres'} from {to(near[1])}."
+    near = part.near(spot.where)
+    return f"You're {near}." if near else "You're far from every place I know." if part.places.rows() else "I don't know any places yet. Say: save this place as, and its name."
 
 
 @early(r"where is (?:my|the) (?:phone|cell ?phone|mobile|iphone)", claude=True)

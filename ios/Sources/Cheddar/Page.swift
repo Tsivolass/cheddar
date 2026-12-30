@@ -16,6 +16,12 @@ struct Page: UIViewRepresentable {
     /// A photo from another app. Only letters, digits, +, / and = are in it.
     static func shared(_ jpeg: Data) { run("window.sharedPhoto && sharedPhoto('\(jpeg.base64EncodedString())')") }
 
+    /// Say something at the bottom of the page.
+    static func notice(_ words: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: [words]), let list = String(data: data, encoding: .utf8) else { return }
+        run("window.notice && notice(\(list)[0])")
+    }
+
     private static func run(_ script: String) {
         if there, let view = open { view.evaluateJavaScript(script) } else { waiting = script }
     }
@@ -59,11 +65,11 @@ struct Page: UIViewRepresentable {
             if ours(url) || url.absoluteString == "about:blank" { return decisionHandler(.allow) }
             decisionHandler(.cancel)
             if url.scheme == "cheddar", url.host == "gps", let from = view.url, ours(from) { return Phone.shared.gps(url.query == "on=1") }
-            guard action.navigationType == .linkActivated else { return }
-            if url.scheme == "cheddar" {
+            if let from = view.url, ours(from), url.scheme == "tel" { return UIApplication.shared.open(url) }       // iOS asks before it calls
+            if url.scheme == "cheddar" {            // also by itself, after an SOS
                 guard url.host == "dial", let from = view.url, ours(from), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems, let to = parts.first(where: { $0.name == "to" })?.value else { return }
                 Phone.shared.dial(to, parts.first { $0.name == "name" }?.value ?? "Cheddar")
-            } else if ["https", "http", "mailto"].contains(url.scheme ?? "") {
+            } else if action.navigationType == .linkActivated, ["https", "http", "mailto"].contains(url.scheme ?? "") {
                 UIApplication.shared.open(url)
             }
         }

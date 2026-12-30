@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-152 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+162 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -189,6 +189,16 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Widgets** | On your home screen: talk, what's that, guard mode, and on Android everything at a glance. |  | Your phone, connected |
 | **Your trips** | With GPS it times how long you take to a place and learns it. Your phone tells only your own Cheddar where it is. | “I'm going to Daphne's”, “how long does it take to get to Daphne's”, “where am I”, “this is work” | Your phone, connected |
 | **Time to leave** | Tells you when to leave, from how long it really takes you. | “remind me to leave so I'm at Daphne's at 8”, “remind me to leave for work at the usual time”, “when do I have to leave for work” | Your phone, connected |
+| **Leave for your calendar** | If an entry has the name of a place I know, I tell you when to leave. |  | Your phone, connected |
+| **Reminders at a place** | When you get there, when you leave, or every time. | “when I'm at the supermarket, remind me of milk”, “whenever I leave work, remind me to clock out”, “what reminders do I have for places” | Your phone, connected |
+| **Arrived safely** | Your friend's Cheddar says it when you get there. | “tell Fame when I'm home”, “let Fame know when I get to Daphne's” | Your phone, connected, another Cheddar that is linked with this one |
+| **Almost home** | Lights, music or the computer are ready when you arrive. | “when I'm almost home, turn on the lights” | Your phone, connected |
+| **Where did I park** | Your phone notices when it leaves the car's Bluetooth. | “where did I park”, “I parked here” | Your phone, connected |
+| **Where did I leave it** | Where I last saw it, your last photo of it, and where you were since. | “where did I leave my jacket” | Your phone, connected |
+| **SOS** | Hold the button in the app for three seconds: your friend's Cheddar rings and shows where you are. It doesn't replace 112. | “send an SOS” | Your phone, connected, another Cheddar that is linked with this one |
+| **Phone as remote** | A mouse, a keyboard and music keys for the computer, and the arrows for the LG TV. |  | Your phone, connected |
+| **Send to my computer** | Files, links and text from your phone. Files go to Downloads, Cheddar. |  | Your phone, connected |
+| **Notes without internet** | Type it anyway. The list and reminders are done once you're online, and the rest is kept as a note. |  | Your phone, connected |
 | **Security with GPS** | Guard mode when every phone has left, a call about strangers while you're away, unlocking only near home, and a face that only counts if its phone is home. Each starts off. |  | Your phone, connected |
 | **Call from your phone** | Your phone can call home, a friend, or Cheddar itself. The buttons are on the page called Phone. |  | Your phone, connected |
 | **Friends on your phone** | When a friend calls your home, your phone rings too. |  | Your phone, connected, another Cheddar that is linked with this one |

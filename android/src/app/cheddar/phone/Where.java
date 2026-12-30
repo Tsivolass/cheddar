@@ -77,7 +77,11 @@ final class Where implements LocationListener {
     /** There is a line again. */
     void connected() {
         look();
-        while (!waiting.isEmpty() && teller.tell("where", waiting.peek())) waiting.poll();
+        while (!waiting.isEmpty()) {
+            String[] first = waiting.peek();
+            if (!teller.tell(first[0], java.util.Arrays.copyOfRange(first, 1, first.length))) break;
+            waiting.poll();
+        }
         now();
     }
 
@@ -96,6 +100,35 @@ final class Where implements LocationListener {
         } catch (SecurityException | IllegalArgumentException e) {
             android.util.Log.w("Cheddar", "no position: " + e.getClass().getSimpleName());
         }
+    }
+
+    /** Tell something together with the place where this phone is at this moment. Without a network it waits like the positions do. */
+    void tellWithPlace(String event, String... what) {
+        if (!running) return;
+        long began = System.currentTimeMillis();
+        java.util.function.Consumer<Location> then = found -> {
+            Location here = found != null ? found : last != null && began - last.getTime() < 180_000 ? last : null;
+            if (here == null) return;
+            String[] all = java.util.Arrays.copyOf(what, what.length + 8);
+            System.arraycopy(words(here), 0, all, what.length, 8);
+            tellSoon(event, all);
+        };
+        LocationManager places = context.getSystemService(LocationManager.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 30) places.getCurrentLocation(provider(places), null, context.getMainExecutor(), then);
+            else then.accept(null);
+        } catch (SecurityException | IllegalArgumentException e) {
+            then.accept(null);
+        }
+    }
+
+    private void tellSoon(String event, String... what) {
+        if (waiting.isEmpty() && teller.tell(event, what)) return;
+        String[] all = new String[what.length + 1];
+        all[0] = event;
+        System.arraycopy(what, 0, all, 1, what.length);
+        waiting.add(all);
+        if (waiting.size() > MOST) waiting.poll();
     }
 
     private static String provider(LocationManager places) {
@@ -142,11 +175,12 @@ final class Where implements LocationListener {
     }
 
     private void send(Location found) {
-        String[] what = {"lat", String.format(Locale.ROOT, "%.5f", found.getLatitude()), "lon", String.format(Locale.ROOT, "%.5f", found.getLongitude()),
+        tellSoon("where", words(found));
+    }
+
+    private static String[] words(Location found) {
+        return new String[] {"lat", String.format(Locale.ROOT, "%.5f", found.getLatitude()), "lon", String.format(Locale.ROOT, "%.5f", found.getLongitude()),
                 "accuracy", String.format(Locale.ROOT, "%.0f", found.hasAccuracy() ? found.getAccuracy() : 100f), "at", String.format(Locale.ROOT, "%.0f", found.getTime() / 1000.0)};
-        if (waiting.isEmpty() && teller.tell("where", what)) return;
-        waiting.add(what);
-        if (waiting.size() > MOST) waiting.poll();
     }
 
     // Older Androids call these, and end the app if they aren't there.

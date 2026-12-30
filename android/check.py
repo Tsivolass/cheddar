@@ -82,6 +82,7 @@ def allow():
     """What a person says yes to when they open the app for the first time."""
     for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION"):
         shell(f"pm grant {APP} android.permission.{permission}")
+    shell(f"pm grant {APP} android.permission.BLUETOOTH_CONNECT", check=False)      # older ones don't know it
 
 
 @pytest.fixture(autouse=True)
@@ -156,6 +157,58 @@ def the_app_itself(home, lines, asked):  # noqa: F811
     press("Remember this")
     until(lambda: home.a.tools.pocket.photos.rows(), why="the photo isn't kept")
     press("Close")
+
+    print("-- a link and a file from another app")
+    part = home.a.tools.onthego
+    part.folder = lambda: HERE / "files"
+    shell(f"am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT https://example.com/page")
+    until(lambda: where("Open the link"), why="the page doesn't get the link")
+    see("2-link")
+    press("Close")
+    (HERE / "plan.txt").write_text("A plan.")
+    adb("push", str(HERE / "plan.txt"), "/sdcard/Download/plan.txt")
+    shell("content call --method scan_volume --uri content://media --arg external_primary", check=False)
+    number = until(lambda: re.findall(r"_id=(\d+)", shell("content query --uri content://media/external/file --projection _id --where \"_display_name='plan.txt'\"", check=False)), why="Android doesn't find the file")[-1]
+    plan = f"content://media/external/file/{number}"
+    print(shell(f"am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -d {plan} -t text/plain --eu android.intent.extra.STREAM {plan} --grant-read-uri-permission"))
+    until(lambda: (HERE / "files" / "plan.txt").exists(), why="the file doesn't arrive")
+    assert (HERE / "files" / "plan.txt").read_text() == "A plan."
+
+    print("-- SOS")
+    helped, friend = [], home.tsiv.friend["id"]
+    home.fame.link.parts["sos"] = lambda who, what: (helped.append(what), ("answered", {}))[1]
+    store.set_state("sos to", friend)
+    shell(f"am force-stop {APP}")
+    shell(f"am start -W -n {APP}/.MainActivity")
+    x, y = until(lambda: where("SOS"), 60, "there is no SOS")
+    see("2-sos")
+    until(lines.here)
+    shell(f"input swipe {x} {y} {x} {y} 3600")
+    until(lambda: helped, why="nobody hears the SOS")
+    until(lambda: friend in asked, why="it doesn't call the friend")
+    print("they got", helped)
+    time.sleep(2)
+    see("2-sos-call")
+    if where("Hang up"):
+        press("Hang up")
+    until(lambda: home.tsiv.calls.call is None, why="the call to the friend doesn't end")
+
+    print("-- without internet")
+    shell(f"am force-stop {APP}")
+    shell("svc wifi disable; svc data disable")
+    shell(f"am start -W -n {APP}/.MainActivity")
+    press("Say it now: buy milk", 90)
+    shell("input text buy%smilk")
+    see("2-offline")
+    shell("input keyevent BACK")
+    press("Keep it for later")
+    time.sleep(1)
+    assert not store.get_state("shopping")
+    shell("svc wifi enable; svc data enable")
+    until(lambda: store.get_state("shopping") == ["milk"], 120, "what was typed without internet doesn't arrive")
+    until(lines.here, 60)
+    shell(f"am start -W -n {APP}/.MainActivity")
+    press("Try again") if where("Try again") else None
 
 
 def test_the_app(impatient, home):  # noqa: F811

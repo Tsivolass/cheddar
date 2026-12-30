@@ -71,3 +71,29 @@ summary { font-weight: 600; min-height: 28px; margin: 0; }
 #asks input { background: #222; border-color: #444; color: #fff; }
 #asks button { min-height: 50px; }
 #said { margin: 0; padding: 14px 20px 0; font-size: 19px; }
+
+#sos { width: 64px; height: 64px; right: 20px; bottom: 290px; font-size: 16px; background: #b3261e; color: #fff; box-shadow: none; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#sos::after { content: ""; position: absolute; inset: 0; background: #fff6; transform: translateY(100%); }
+#sos.held::after { transform: none; transition: transform 3s linear; }
+.alarm { border-left: 5px solid #b3261e; }
+.cheese:has(#sos:not([hidden])) p { max-width: calc(100% - 84px); }
+.alarm .row, #car .row { margin-top: 10px; flex-wrap: wrap; }
+.alarm .row > *, #car .row > *, #tasks button { flex: none; font-size: 16px; min-height: 42px; padding: 8px 14px; }
+#tasks { list-style: none; margin: 0; }
+#tasks li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+#tab-more > a.wide { display: grid; place-content: center; }
+#sos-who { width: 100%; min-height: 48px; }
+.stack { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two button { min-height: 60px; }
+#which button { flex: 1; min-height: 48px; }
+#which button[aria-pressed=true] { background: var(--rind); border-color: var(--rind); color: var(--deep); }
+#pad { min-height: 300px; border-radius: 24px; background: var(--panel); border: 1px solid var(--line); display: grid; place-content: center; text-align: center; padding: 20px; color: var(--quiet); touch-action: none; user-select: none; -webkit-user-select: none; }
+#typing { display: flex; gap: 8px; }
+#letters { flex: 1; min-width: 0; min-height: 50px; }
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.keys button { min-height: 50px; padding: 8px; }
+#cross { display: grid; grid-template-columns: repeat(3, 84px); gap: 8px; justify-content: center; }
+#cross button { min-height: 84px; font-size: 20px; }
+#cross [data-key=UP], #cross [data-key=DOWN] { grid-column: 2; }
+#cross [data-key=LEFT] { grid-column: 1; }
