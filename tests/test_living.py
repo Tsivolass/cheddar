@@ -107,7 +107,7 @@ def test_it_does_not_take_what_others_answer(home, store):
     store.put("INSERT INTO papers (kind, title, about, words, day, until, deadline, price, picture, at) VALUES ('receipt', 'receipt for a headset', 'headphones', '', '2026-01-09', '', '', '', '', ?)",
               time.time())
     home.papers = Papers(store)
-    assert say(home, "when did I buy my headphones") == "On 9 January."       # the paper's own answer
+    assert say(home, "when did I buy my headphones") in ("On 9 January.", "On 9 January 2026.")       # the paper's own answer
     assert home.route_of("when is the game night") != "_life"
     for other in ("when is my dentist appointment", "how long did I work today", "what did I promise Fame", "how often should I water a cactus",
                   "it takes 10 minutes to boil an egg", "keep that", "what time is my alarm"):

@@ -275,6 +275,11 @@ button.go { background: var(--cheddar); border-color: var(--cheddar); color: #24
 
 /* Records, Rewind, and what I keep */
 :root { --work: light-dark(#257de0, #338ced); --game: light-dark(#f47230, #e76624); --video: light-dark(#00b894, #00a888); --phone: light-dark(#f2a600, #d28e05); --rest: light-dark(#b9b8b3, #6b6e73); }
+/* Browsers from before 2024 don't know light-dark(): the same colours once more. */
+@supports not (color: light-dark(#000, #fff)) {
+  :root { --page: #f6f4ef; --panel: #ffffff; --ink: #24262a; --quiet: #676a70; --line: #dedad0; --focus: #8a5c00; --gone: #a34a2a; --work: #257de0; --game: #f47230; --video: #00b894; --phone: #f2a600; --rest: #b9b8b3; }
+  @media (prefers-color-scheme: dark) { :root { --page: #191a1c; --panel: #232528; --ink: #ecebe7; --quiet: #a3a5a9; --line: #383b3f; --focus: #f5b83d; --gone: #e59a7c; --work: #338ced; --game: #e76624; --video: #00a888; --phone: #d28e05; --rest: #6b6e73; } }
+}
 .gap { margin-top: 22px; }
 .week { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 8px 12px; align-items: center; margin: 14px 0; font-variant-numeric: tabular-nums; }
 .week .bar { display: flex; gap: 2px; height: 22px; }

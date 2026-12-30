@@ -224,6 +224,7 @@ def _during_a_call(a):
 def add(a, kit):
     if not a.friends:
         return []
+    kit = tools.awake(a, kit)
     a.tools.myscreen = MyScreen(a, kit, Real(), steps.private(a.screens))
     a.tools.theirscreen = TheirScreen(a, kit)
     a.tools.ourmusic = OurMusic(a, kit)

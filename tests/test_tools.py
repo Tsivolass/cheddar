@@ -105,3 +105,12 @@ def test_the_time_for_an_answer_begins_when_the_question_was_spoken(store, monke
     now[0] += 60
     talk.said("Shall I?")
     assert talk.listening_until < now[0], "only once"
+
+
+def test_the_colours_for_older_browsers_are_the_same():
+    """The app on an Android phone that was never updated shows no colours otherwise."""
+    style = (WEB / "style.css").read_text(encoding="utf-8")
+    both = {name: (light, dark) for name, light, dark in re.findall(r"(--\w+): light-dark\((#\w+), (#\w+)\);", style)}
+    old = style[style.index("@supports not"):]
+    light, dark = (dict(re.findall(r"(--\w+): (#\w+);", part)) for part in old[:old.index("\n}\n")].split("@media"))
+    assert len(both) == style.count("light-dark(#") - 1 > 10 and both == {name: (light[name], dark[name]) for name in light} and light.keys() == dark.keys()

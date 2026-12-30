@@ -11,7 +11,7 @@ import importlib
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 MODULES = ("nearby", "talking", "noticing", "belongings", "showing", "errands", "offline",
@@ -69,6 +69,9 @@ class Shelf:
             return n
 
 
+AWAKE = 600     # seconds
+
+
 @dataclass
 class Kit:
     announce: Callable      # announce(words, quiet=False): says something that nobody asked for just now, or only writes it down
@@ -78,6 +81,18 @@ class Kit:
     note: Callable          # note(line): writes it in the conversation on the page, nothing is said
     quiet: Callable         # quiet(): is it a time at which nobody wants to hear me?
     playing: Callable       # playing(): is somebody in a game?
+
+
+def awake(a, kit):
+    """The same kit for what a friend starts: in the quiet hours it also speaks up if somebody here used the computer or talked to me in the last ten minutes."""
+    def quiet():
+        if not kit.quiet():
+            return False
+        if a.routines and a.routines.clock() - a.routines.last_asked < AWAKE:
+            return False
+        idle = a.hands.computer.idle() if a.hands else None
+        return idle is None or idle >= AWAKE
+    return replace(kit, quiet=quiet)
 
 
 def offer(a, kit, question, yes, no="Okay.", seconds=60, raw=None):

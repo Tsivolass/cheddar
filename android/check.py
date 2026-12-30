@@ -47,7 +47,8 @@ def until(what, seconds=40, why="it never happened"):
     print(shell("dumpsys activity activities | grep -A12 -i 'cheddar' | head -60; dumpsys window windows | grep -i 'Window #' | head -20; cat /sdcard/ui.xml | head -c 3000", check=False))
     print(adb("logcat", "-d", "-t", "4000", "AndroidRuntime:E", "ActivityManager:W", "WindowManager:W", "ActivityTaskManager:I", "chromium:I", "Cheddar:V", "AudioRecord:V", "AudioTrack:W", "*:S", check=False)[-3000:])
     print(adb("logcat", "-d", "AndroidRuntime:E", "Cheddar:V", "*:S", check=False)[-5000:])
-    print(shell("logcat -d | grep -i 'interrupt\\|fullscreen\\|full screen\\|wakefulness\\|waking\\|CallActivity\\|heads.\\?up' | tail -60; dumpsys power | grep -i 'wakefulness=\\|mHolding'; dumpsys notification | grep -i 'zen\\|mInterruptionFilter' | head", check=False)[-9000:])
+    print(shell("logcat -d | grep -iE 'interrupt|full.?screen|wakefulness|waking|CallActivity|heads.?up' | tail -60; dumpsys power | grep -iE 'wakefulness=|mHolding'; "
+                "dumpsys notification | grep -iE 'zen|mInterruptionFilter' | head", check=False)[-9000:])
     raise AssertionError(why)
 
 
@@ -113,10 +114,10 @@ def test_the_app(home):  # noqa: F811
     see("4-talking")
     print("-- sound, both ways")
     shell(f"dumpsys activity services {APP} | grep -i foreground")
-    print(shell(f"dumpsys activity services {APP} | grep -i 'isForeground\\|types'", check=False))
+    print(shell(f"dumpsys activity services {APP} | grep -iE 'isForeground|types'", check=False))
     before = call.phone_heard = getattr(home.tsiv.speakers[0].playing, "count", 0)
     print("waiting to be played at home:", before)
-    recording = shell("dumpsys audio | grep -i 'rec start\\|rec update' | tail -3", check=False)
+    recording = shell(f"dumpsys audio | grep -iE 'rec (start|update)|pack:{APP}' | tail -5", check=False)       # Android has no "\\|"
     print(recording)
     assert APP in recording, "the microphone isn't used"
     home.tsiv.voice.say(__import__("numpy").random.default_rng(1).normal(0, 0.1, 32000).astype("float32"))

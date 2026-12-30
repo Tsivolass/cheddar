@@ -747,3 +747,20 @@ def test_the_page_with_two_homes(two, quick):
     assert ask(tsiv, "/api/our-music/do", {"what": "format"})[0] == 400 and ask(tsiv, "/api/our-music/add", {})[0] == 400
     assert ask(tsiv, "/api/our-music/do", {"what": "stop"}) == (200, {}) and tsiv.music.session is None
     assert jointly_page and theirscreen
+
+
+def test_at_night_only_who_is_still_up_is_asked(two):
+    tsiv, fame = two
+    fame.is_quiet = True
+    fame.assistant.routines.last_asked = 0.0
+    fame.assistant.hands.computer.idle = lambda: 3600.0
+    assert "Fame" in hear(tsiv, "show Fame my screen") and not fame.said
+    fame.assistant.hands.computer.idle = lambda: 20.0       # at the computer
+    assert hear(tsiv, "show Fame my screen") == "I'm asking Fame."
+    soon(lambda: fame.said)
+    assert hear(fame, "no") == "Okay."
+    soon(lambda: not tsiv.assistant.tools.myscreen.share)
+    fame.assistant.hands.computer.idle = lambda: None       # not a Windows computer, but somebody just talked to it
+    said = len(fame.said)
+    assert hear(tsiv, "show Fame my screen") == "I'm asking Fame."
+    soon(lambda: len(fame.said) > said)

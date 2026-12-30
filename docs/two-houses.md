@@ -127,6 +127,9 @@ You talk through the computer where Cheddar runs, with its microphone, speaker a
 hours it doesn't ring unless somebody was in view in the last ten minutes; the call is noted instead. If you hear yourself, turn the speakers down a little
 at the *other* end, or use headphones there.
 
+A film, music or a screen that a friend wants to share with you is asked about in the quiet hours only if somebody used the computer or talked to
+Cheddar in the last ten minutes.
+
 ## 7. When you're visiting
 
 Your friend's Cheddar can treat your face like your friend's own. You then may turn off their computer, close programs and open files there by voice, while a camera sees you.
