@@ -308,6 +308,62 @@
     <!-- end of playing -->
 
     <!-- making -->
+    <section id="broke" class="panel" hidden>
+      <h2>What did I break?</h2>
+      <p>I compare what changed since your game last worked with the errors in Unity. Say "what did I break" or "what made my game slower".</p>
+      <div class="row"><label class="switch">Project <select id="broke-project"></select></label><label class="switch">Since <select id="broke-since"><option value="">it last worked</option><option value="today">this morning</option><option value="yesterday">yesterday</option><option value="this week">a week ago</option></select></label></div>
+      <div class="row"><button type="button" id="broke-go">What did I break?</button><button type="button" id="broke-slow">What made it slower?</button><button type="button" id="broke-works">It works now</button></div>
+      <p id="broke-answer" class="answer" role="status"></p>
+      <p id="broke-how" class="hint"></p>
+      <ul id="broke-files" class="lines"></ul>
+      <div class="row"><button type="button" id="broke-explain" hidden>Explain it</button></div>
+      <p id="broke-explained" class="answer"></p>
+      <p class="hint">I only read your project. "Explain it" sends the changed lines and the errors to Claude.</p>
+    </section>
+
+    <section id="missing" class="panel" hidden>
+      <h2>Missing pieces</h2>
+      <p>I look through your scenes and prefabs for missing scripts, materials, sounds and colliders. Say "what's missing in my scene".</p>
+      <div class="row"><label class="switch">Project <select id="missing-project"></select></label><button type="button" id="missing-go">Check it</button></div>
+      <p id="missing-answer" class="answer" role="status"></p>
+      <ul id="missing-list" class="lines"></ul>
+      <p class="hint">What your scripts set while the game runs can show up here although it is fine.</p>
+    </section>
+
+    <section id="translate" class="panel" hidden>
+      <h2>Translate my game</h2>
+      <p>I find the texts of your game, have Claude translate them from English, and mark the ones that may not fit. Say "translate my game into Greek".</p>
+      <div class="row"><label class="switch">Project <select id="texts-project"></select></label><button type="button" id="texts-find">Find the texts</button></div>
+      <p id="texts-state" class="hint" role="status"></p>
+      <div id="texts-some" hidden>
+        <fieldset id="texts-languages" class="row"><legend>Translate into</legend></fieldset>
+        <label for="texts-glossary">Names to keep, one on each line. For your own word write: mana = μάνα</label>
+        <textarea id="texts-glossary" rows="3" maxlength="4000"></textarea>
+        <div class="row"><button type="button" id="texts-go">Translate</button></div>
+        <div id="texts-done" hidden>
+          <div class="row"><label class="switch">Show <select id="texts-language" aria-label="Language to show"></select></label><label class="switch"><input type="checkbox" id="texts-problems"><span>Only the ones to look at</span></label></div>
+          <ul id="texts-list" class="lines"></ul>
+          <div class="row"><button type="button" id="texts-before">Earlier</button><span id="texts-count" class="hint"></span><button type="button" id="texts-after">More</button></div>
+          <div class="row"><button type="button" id="texts-write">Save for Unity</button><a id="texts-download" class="button" href="/texts.csv" download="Cheddar texts.csv">Download the file</a></div>
+          <p class="hint">In Unity, open your string table and choose Import, CSV. I never write into your project.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="balance" class="panel" hidden>
+      <h2>Balance tester</h2>
+      <p>I start your built game many times at night and count how often the level is won and what it's lost to. Say "test my level tonight".</p>
+      <p class="hint">I can't play a game by myself. Your game says how to play it, with a small file in your project.</p>
+      <div class="row"><button type="button" id="balance-helper">Save the helper file</button></div>
+      <form id="balance-form">
+        <div class="row"><label for="balance-exe">The game's .exe</label><input id="balance-exe" class="wide" list="balance-games" maxlength="500" autocomplete="off" required><datalist id="balance-games"></datalist></div>
+        <div class="row"><label for="balance-level">Level (the scene's name)</label><input id="balance-level" maxlength="80" autocomplete="off" placeholder="the first one"></div>
+        <div class="row"><label class="switch">Runs <input id="balance-runs" type="number" min="1" max="500" required></label><label class="switch">At most minutes <input id="balance-minutes" type="number" min="1" max="240" required></label><button type="submit">Save</button></div>
+      </form>
+      <div class="row"><button type="button" id="balance-night">Test it tonight</button><button type="button" id="balance-now">Test it now</button><button type="button" id="balance-stop" class="danger" hidden>Stop</button></div>
+      <p id="balance-state" class="answer" role="status"></p>
+      <ul id="balance-results" class="lines"></ul>
+    </section>
     <!-- end of making -->
 
     <!-- replays -->

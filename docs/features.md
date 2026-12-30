@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-113 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+117 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -133,6 +133,10 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Bugs** | Writes a bug down with a picture and the last seconds. | “log that bug: the door doesn't open”, “what bugs are open”, “the door bug is fixed” |  |
 | **Play tests** | Records somebody playing your game, and what they had trouble with. | “start a play test”, “how did the play test go” | Windows |
 | **Build at night** | Builds your Unity project while nobody is there. | “build my game tonight”, “did the build work” | Windows |
+| **What did I break** | Sets what changed since your game last worked against the errors, and against what makes it slow. | “what did I break”, “what made my game slower”, “when did my game break”, “my game works now” |  |
+| **Missing pieces** | Finds missing scripts, materials, sounds and colliders in your scenes. | “what's missing in my scene”, “check my project” |  |
+| **Translate my game** | Translates the texts of your game and marks the ones that may not fit. | “translate my game into Greek”, “which texts don't fit” | A Claude key, your face |
+| **Balance tester** | Plays your level many times at night and counts how it goes. Your game says how to play it. | “test my level tonight”, “how did the balance test go” | Windows, your face |
 | **Devlog** | Writes about your week from your commits, notes and clips. | “write a devlog about this week” | A Claude key |
 | **Notes for a project** | Keeps an idea with the project that's open. | “note: the menu needs a sound”, “what are my notes” |  |
 
