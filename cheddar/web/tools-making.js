@@ -20,7 +20,7 @@
     await attempt(() => call(path, data));
     await again();
   };
-  const ICONS = { "+": "added", "-": "removed" };
+  const ICONS = { "+": "add", "-": "gone" };
 
   // ---- what did I break ----
   const file = (f) => {
