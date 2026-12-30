@@ -206,6 +206,9 @@ class TheirScreen:
             self.kit.announce(words, quiet=self.kit.quiet() or self.kit.playing())
         return v
 
+    def start(self):
+        pass        # nothing runs until a friend shows something
+
     def stop(self):
         self.end()
 

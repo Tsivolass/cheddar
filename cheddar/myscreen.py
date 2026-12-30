@@ -128,7 +128,7 @@ class MyScreen:
 
     # -- beginning ----------------------------------------------------------------------------------------------------------------
 
-    def start(self, friend, kind, which=None, sure=False):
+    def offer(self, friend, kind, which=None, sure=False):
         """Ask the friend. Raises `Private` if the user has to say once more that they mean it."""
         name = friend["name"]
         if self.a.store.ghost:
@@ -205,6 +205,9 @@ class MyScreen:
             if thing:
                 thing.close()
         return s
+
+    def start(self):
+        pass        # nothing runs until somebody shows something
 
     def stop(self):
         s = self.end() or self.last

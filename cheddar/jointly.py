@@ -52,11 +52,11 @@ def _show(self, voice, who, which, what):
         number = "other" if "other" in which else 1 if re.search(r"second|2nd", which) else 0 if re.search(r"first|main", which) else None
     kind = "screen" if screen else "window"
     try:
-        return self.tools.myscreen.start(friend, kind, number)
+        return self.tools.myscreen.offer(friend, kind, number)
     except Private:
         def sure():
             try:
-                return self.tools.myscreen.start(friend, kind, number, sure=True)
+                return self.tools.myscreen.offer(friend, kind, number, sure=True)
             except CheddarError as error:
                 return str(error)
         return self.atdesk.ask(self, f"That looks private. Show it to {friend['name']} anyway?", sure)
