@@ -96,7 +96,8 @@ class Phones:
 
         def until_found():
             try:
-                call.receive()
+                while json.loads(call.receive()[1]).get("event") == "ping":     # it is only still there
+                    pass
             except OSError:
                 pass
             call.close()
