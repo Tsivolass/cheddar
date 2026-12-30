@@ -1,0 +1,198 @@
+# Everything Cheddar can do
+
+113 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+
+This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
+
+## Finding things
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Where is it** | Remembers where your things were seen last, and looks for them right now. | “where are my keys”, “find my keys”, “show me my keys” | A camera |
+| **What you tell it** | Remembers where you say something is, also without a camera. | “my passport is in the safe”, “where is my passport” |  |
+| **Drawers and boxes** | Keeps a list of what is in each drawer. | “in the bed drawer I have three HDMI cables and a USB stick”, “where can I find an HDMI cable”, “what's in the bed drawer”, “list my stashes”, “I took two HDMI cables”, “I moved my passport to the desk drawer” |  |
+| **Scan a drawer** | Writes down what is in a drawer from a few pictures. | “scan my desk drawer” | A camera, a Claude key |
+| **Best guess** | Says where something usually turns up when it can't see it. | “where could my keys be” | A camera |
+| **What happened here** | Tells you what is in the room, what moved and what changed. | “what's in the room”, “what happened”, “what changed since this morning” | A camera |
+| **Rewind** | Shows you the moment something left its place, from the last 24 hours. | “show me when my wallet left the desk”, “go back to 5 pm” | A camera, off at first |
+| **Forgotten things** | Shows what you haven't used for a long time. | “when did I last use my camera”, “what's gathering dust” | A camera |
+| **Reminders about a thing** | Tells you when you leave something behind. | “remind me about my wallet”, “stop reminding me about my wallet” | A camera |
+| **Before you leave** | Learns what you always take, and tells you what is still here. | “I always take my keys and my wallet”, “do I have everything” | A camera |
+
+## Learning what things are
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Teach it a thing** | Hold something up and name it, or draw a box on the page. | “this is my blue mug”, “teach blue mug”, “what have I taught you”, “unlearn blue mug” | A camera |
+| **What is this** | Says what you hold up, or reads what is on it. Claude makes it know far more things. | “what's this”, “what does this say” | A camera |
+| **Put it right** | Corrects names, and joins things that are one and the same. | “that's not a bottle, it's a lighter”, “that's not a necklace”, “I only have one necklace”, “rename blue mug to Tsiv's mug” | A camera |
+| **Sorts of things** | Keeps similar things together. | “Tsiv's mod is a vape”, “where are my vapes”, “what vapes do I have” |  |
+| **Name it later** | Takes pictures now, and you name the thing later on the Memory page. | “remember this item” | A camera |
+| **Ask Claude when unsure** | Sends only the cut-out of a thing it isn't sure about, with faces hidden. You set how often on the Settings page. |  | A camera, a Claude key |
+
+## People
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Know a face** | Recognises people who asked for it. Faces stay on this computer. | “remember my face”, “forget my face”, “whose faces do you know” | A camera |
+| **Who was here** | Says who is here and who was. | “is anyone here”, “who was here today”, “is Maria here” | A camera |
+| **Guard mode** | Tells you when somebody it doesn't know comes in. | “guard mode on”, “guard mode off” | A camera |
+| **Know a voice** | Knows who is talking, so strangers can't change or delete anything. | “this is Maria, she's trusted”, “who do you trust” |  |
+| **Bypass** | Somebody you trust as much as yourself counts as the owner too, by face. For good, or for a while. | “Maria is bypass”, “Maria is bypass for 3 hours”, “Maria is not bypass any more”, “who is bypass” | Your face |
+| **About you** | Remembers what you tell it about yourself and others. | “I'm allergic to nuts”, “Fame's birthday is 3 May”, “what do you know about me”, “forget that I'm allergic to nuts” |  |
+| **Lending** | Knows what you lent and borrowed, and reminds you when you visit that person. | “I lent Fame my drill”, “what have I lent” |  |
+
+## Music, TV and lights
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **YouTube** | Finds and plays a video on this computer or the TV. | “open youtube and play some vsauce” |  |
+| **Spotify** | Plays songs, artists and your playlists. | “play my chill playlist on spotify”, “what song is this” | Spotify |
+| **Play and pause** | Works with whatever is playing. | “pause”, “next song”, “turn it up”, “set the volume to 30” |  |
+| **LG TV** | Turns it on and off, opens apps and changes the input. | “boot up my TV and play some vsauce”, “open netflix on the TV”, “switch the TV to HDMI 2”, “turn off the TV” | Your LG TV |
+| **Lights** | Philips Hue, WiZ and Home Assistant. | “turn off the lights”, “make the lights blue”, “dim the bedroom lights to 20%” | Your lights |
+
+## Your computer
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Programs and websites** | Opens, closes and switches to them. | “open unity”, “close discord”, “switch to chrome”, “open github.com” |  |
+| **Turn off and lock** | This computer, and your other ones too. Asks before it turns anything off. | “turn off the main pc”, “turn on the laptop”, “lock my computer”, “take a screenshot” |  |
+| **Type in any app** | Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so. | “message Fame on Discord: dinner is ready”, “ask my Claude how magnets work”, “type hello”, “send it” |  |
+| **Dictation** | Hold a key and talk, and it types what you say into any program. You choose the key on the Settings page. | “dictation on”, “dictation off” |  |
+| **Tidy a folder** | Shows you a plan first, and can put everything back. | “clean up my downloads folder”, “put everything back” |  |
+| **Show it once** | Do something on the screen once, and it can repeat it. | “watch me do this”, “that's it”, “export the video”, “what have you learned” | Windows, your face |
+| **Point at it** | Draws a ring around what you have to click. | “where is the export button”, “show me how to rename this layer” | Windows, a Claude key |
+| **Set up my desk** | Opens the programs of a task and puts their windows where they were. | “remember this desk as streaming setup”, “what setups do I have” | Windows |
+| **Tell me when it's done** | Watches a download, render or build, and tells you. | “tell me when the render is done” |  |
+| **Find a file** | Finds files by what is in them, and photos by what they show. | “find the PDF about my rent” | Off at first |
+| **Find a game asset** | Finds textures, sounds and models on your disk by a description. | “find a stone texture” | Off at first |
+| **What you copied** | Brings back links and text you copied in the last three days. | “paste the link I copied this morning” | Windows, off at first |
+| **Screen memory** | Remembers which pages and programs were open, so you find them again. | “what was that site I had open yesterday” | Windows, off at first |
+| **Your honest week** | Says how much time went into what. | “how was my week” | Off at first |
+
+## Your day
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Timers and alarms** | As many as you like, with names. | “set a timer for 10 minutes”, “wake me up at 7” |  |
+| **Reminders** | At a time, or later. | “remind me to call Fame at 6”, “turn off the TV in 30 minutes” |  |
+| **Calendar** | Reads your Google, iCloud or Outlook calendar and keeps its own entries. Paste the address of your calendar in Settings to have it read out. | “what do I have tomorrow”, “add dentist to my calendar friday at 5”, “what's next” |  |
+| **Weather** | Now, today and the next days. | “will it rain today”, “what's the weather tomorrow” | Your town |
+| **Morning briefing** | Weather, calendar, birthdays, letters and what waits for you. | “give me the briefing” |  |
+| **Coming and going** | Turns things off when you leave, and on when you're back. | “I'm leaving”, “I'm home”, “good night” |  |
+| **Your own rules** | Does something by itself when something happens. | “when I sit at my desk after 6, open Unity”, “when I say movie time, turn off the lights”, “what are my rules” |  |
+| **Habits** | Asks once whether it should do by itself what you ask for every day. | “what are my habits” |  |
+| **Our board** | Dates, shopping and notes that you and a friend both see. | “put the cinema on Friday on our board”, “what's on our board” | Another Cheddar that is linked with this one |
+
+## At home
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Watch this for me** | Keeps an eye on one thing and tells you when something happens. Some things need a Claude key. | “tell me when the water boils”, “watch this and tell me if it moves”, “what are you watching”, “stop watching” | A camera |
+| **Step by step** | Takes you through a repair or a build, one step at a time. | “guide me through changing a bike tyre”, “next”, “repeat”, “what do I need”, “stop the guide” | A Claude key |
+| **Shopping list** | Everybody in the room can add to it. It's on your phone too. | “add milk to the shopping list”, “what's on the shopping list” |  |
+| **Fridge** | Remembers what is in the fridge from one photo. | “look in the fridge”, “what's in the fridge” | A camera, a Claude key |
+| **What can I cook** | Suggests something from what you have, and knows what you can't eat. | “what can I cook” | A Claude key |
+| **Eat this first** | Knows what goes off when, and says so before dinner. | “what should I eat first”, “the milk goes off on friday” |  |
+| **Packing** | You say what goes along. It ticks things off when you say so, or when it sees them go into the bag. With a camera it also notices by itself. | “put my charger on the packing list”, “what's left to pack”, “I packed the charger” |  |
+| **Laundry** | Tells you when the machine is done, and again if you forgot it. | “I put a wash on” |  |
+| **Something's open** | Notices when a window or a door is still open. | “is the window open”, “what's open” | A camera |
+| **How tidy is it** | Compares the room with how you want it, and says what to put away. | “how tidy is my room” | A camera |
+| **Will it fit** | Measures things and gaps. | “the desk is 120 by 60 cm”, “will the desk fit next to the fridge”, “how big is this” |  |
+| **What part is this** | Names screws, cables and batteries, and says where to buy them. | “what part is this”, “do I have another one of these”, “do I already have a hammer” | A camera, a Claude key |
+| **Insurance list** | A PDF with pictures of what you own and what it cost. | “make my insurance list” |  |
+
+## Letters, papers and learning
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Papers** | Keeps receipts and warranties, and says when they end. | “remember this receipt”, “is my headset still under warranty” | A camera, a Claude key |
+| **Explain a letter** | Says who writes, what they want and until when, and reminds you. | “explain this letter”, “what letters are still open” | A camera, a Claude key |
+| **Is this a scam** | Checks the mail, message or shop in front of you. | “is this a scam” | A Claude key |
+| **Read or watch it for me** | Sums up a page, a PDF or a video, and finds the place in it. | “sum up this page”, “what does this video say” | A Claude key, Windows |
+| **Quiz me** | Makes question cards and asks you again before you forget. | “make a quiz about Greek history”, “quiz me” | A Claude key |
+| **Fill in forms** | Puts your name and address into a form. It never sends it. | “fill in this form” | Windows, your face |
+| **Read it to me** | Reads out what is on the screen or in front of the camera. | “read this” | A camera, a Claude key |
+
+## Games
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Gaming mode** | Uses less of the computer and doesn't talk over your game. | “gaming mode on”, “gaming mode off” |  |
+| **Clip that** | Saves the last seconds of your game as a video. | “clip that”, “what clips do I have”, “start recording my games” | Windows, off at first |
+| **A hint** | Gives you a small nudge first, the solution only if you ask. | “give me a hint”, “another hint”, “what's the solution” | A Claude key |
+| **Two more games** | Counts along, and tells you when it was the last one. | “two more games”, “how many games left” |  |
+| **Game night** | Finds an evening when you're both free, and starts the game. | “plan a game night with Fame”, “when is the game night” | Another Cheddar that is linked with this one |
+
+## Making games
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Unity partner** | Explains what is wrong with a build, and opens the line. | “what's wrong with the build”, “open the error”, “ask claude about this error” |  |
+| **Bugs** | Writes a bug down with a picture and the last seconds. | “log that bug: the door doesn't open”, “what bugs are open”, “the door bug is fixed” |  |
+| **Play tests** | Records somebody playing your game, and what they had trouble with. | “start a play test”, “how did the play test go” | Windows |
+| **Build at night** | Builds your Unity project while nobody is there. | “build my game tonight”, “did the build work” | Windows |
+| **Devlog** | Writes about your week from your commits, notes and clips. | “write a devlog about this week” | A Claude key |
+| **Notes for a project** | Keeps an idea with the project that's open. | “note: the menu needs a sound”, “what are my notes” |  |
+
+## Health
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Medicine** | Reminds you, asks again, then sends it to your phone. | “I take vitamin D every morning at 9”, “I took it”, “did I take my vitamins today” |  |
+| **When you fall asleep** | Asks if you're awake, then turns off the music, the TV and the lights. | “turn everything off when I fall asleep” | A camera, off at first |
+| **Posture and breaks** | Tells you when you slump or sat too long. | “watch my posture”, “stop watching my posture” | A camera, off at first |
+| **Workouts** | Counts squats, push-ups and more, and knows your best. | “count my squats”, “next set”, “how are my squats going” | A camera |
+
+## Money and orders
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **What you pay for** | Finds subscriptions in your papers and in a file from your bank. | “what am I paying for” |  |
+| **Price watch** | Tells you when something gets cheap enough. Finding a shop by itself needs a Claude key. | “tell me when the PS5 drops below 400 euros”, “what prices are you watching” |  |
+| **Parcels** | Follows ACS, ELTA, Box Now, Speedex and others. | “track 1234567890 with ACS”, “where is my parcel” |  |
+
+## You and a friend
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Calls** | Voice and video between your two Cheddars. | “call Fame”, “video call Fame”, “answer”, “decline”, “hang up” | Another Cheddar that is linked with this one |
+| **Spoken messages** | Says it out loud over there. | “tell Fame dinner is ready” | Another Cheddar that is linked with this one |
+| **At your friend's** | Who is home, and where a thing is, if they allow it. | “is Fame home”, “is my drill at Fame's” | Another Cheddar that is linked with this one |
+| **Watch together** | The same film at the same second in both homes. | “watch Dune with Fame” | Another Cheddar that is linked with this one, Windows |
+| **Draw on one picture** | During a video call, both of you draw on what the camera sees. The button is on the Home page. |  | Another Cheddar that is linked with this one, a camera |
+| **Share what it learned** | Your Cheddars learn from each other what things look like. The switch is in Settings, under Friends. |  | Another Cheddar that is linked with this one |
+| **Safe copy** | A locked copy of its memory at a friend's or on your other computer. | “is my safe copy up to date”, “make a safe copy” | Another Cheddar that is linked with this one |
+
+## Several Cheddars
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Only the nearest answers** | If two of them hear you, one answers. | “only one of you should answer”, “both of you can answer” | Another Cheddar that is linked with this one |
+| **Continue over there** | Sends the page, the tabs or a file to another computer. | “continue on my other PC”, “send the newest download to Fame's PC”, “send this page to Fame's PC” | Another Cheddar that is linked with this one |
+| **Follow me** | Music and calls move along when you change the room. | “follow me”, “stop following me” | A camera, your face, off at first |
+
+## Languages and notes
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Interpret** | Greek and English between two people in the room. | “interpret for us”, “stop interpreting” | A Claude key |
+| **Translate a call** | Subtitles while you talk. | “translate the call” | A Claude key, another Cheddar that is linked with this one |
+| **Notes of a talk** | What was agreed, and who promised what. | “take notes of this call”, “take notes”, “what did I promise Fame” | A Claude key |
+| **Greek** | Understands and speaks Greek. | “speak greek”, “speak english” |  |
+
+## Cheddar itself
+
+| Feature | What it does | Say | Needs |
+|---|---|---|---|
+| **Any question** | What it doesn't know itself, it asks Claude. |  | A Claude key |
+| **Offline brain** | Answers simple questions on your own computer when there is no internet. | “install the offline brain”, “which brain are you using”, “what's 17 percent of 240” |  |
+| **How it talks** | Another voice, another manner. | “be more cheeky”, “use another voice” |  |
+| **Hand signs** | A palm pauses, a thumb up means yes. |  | A camera |
+| **On your phone** | The page, alerts, and your phone as a camera or microphone. Settings shows you how. |  |  |
+| **Ghost mode** | Stops looking and writing until you say so. | “ghost mode on”, “ghost mode off” |  |
+| **Forget** | One thing, one person, or everything. | “forget passport”, “forget everything” |  |
+| **Updates** | Comes by itself, or when you ask. | “are you up to date”, “update yourself” |  |
+| **How it is doing** | What works, what doesn't, and what Claude cost. | “status”, “how much have you cost this month” |  |
+| **This list** | What it can do, and what still needs something. | “which features are currently available”, “which features need something”, “save the features as a file”, “help”, “quit” |  |

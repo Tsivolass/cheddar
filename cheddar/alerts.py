@@ -198,7 +198,7 @@ class Alerts:
         if phone is None:
             return "I don't have that phone any more."
         try:
-            body = encrypt(json.dumps({"text": message[:300], **({"page": page} if page else {})}).encode(), _raw(phone["key"], 65), _raw(phone["secret"], 16))
+            body = encrypt(json.dumps({"text": message[:300], **({"page": "/" + page.lstrip("/")} if page else {})}).encode(), _raw(phone["key"], 65), _raw(phone["secret"], 16))
             status = self.post(phone["endpoint"], body, self._headers(phone["endpoint"]))
         except Exception as error:
             log.error("alert: %s: %s", type(error).__name__, error)

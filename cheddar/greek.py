@@ -45,6 +45,8 @@ PHRASES = {
     "τι χρειαζομαστε": "what do we need", "τι εχει το ψυγειο": "what's in the fridge", "τι να μαγειρεψω": "what can i cook", "τι να μαγειρεψουμε": "what can i cook",
     "κλεισε το τηλεφωνο": "hang up", "τερματισε την κληση": "hang up", "απαντησε": "answer", "απορριψη": "decline", "κλεισε τον υπολογιστη": "turn off the computer",
     "κλειδωσε τον υπολογιστη": "lock the computer", "τι τραγουδι ειναι αυτο": "what song is this", "λειπει κατι": "do i have everything", "ξεχασα κατι": "do i have everything",
+    "τι μπορεισ να κανεισ": "what can you do", "τι ξερεισ να κανεισ": "what can you do", "τι μπορω να πω": "what can i say", "βοηθεια": "help", "ποιεσ λειτουργιεσ εχεισ": "what features do you have",
+    "ποιεσ λειτουργιεσ ειναι διαθεσιμεσ": "which features are available", "τι δυνατοτητεσ εχεισ": "what features do you have", "δειξε μου ολεσ τισ λειτουργιεσ": "show me all your features",
     "διερμηνευσε μασ": "interpret for us", "διερμηνευε μασ": "interpret for us", "κανε διερμηνεια": "interpret for us", "κανε μασ διερμηνεια": "interpret for us", "μεταφραζε μασ": "interpret for us",
     "σταματα τη διερμηνεια": "stop interpreting", "σταματα να διερμηνευεισ": "stop interpreting", "σταματα τη μεταφραση": "stop interpreting", "σταματα να μεταφραζεισ": "stop interpreting",
     "μεταφρασε την κληση": "translate the call", "μεταφραζε την κληση": "translate the call", "κρατα σημειωσεισ": "take notes", "κρατησε σημειωσεισ": "take notes",
@@ -78,6 +80,8 @@ ANSWERS = {
     "The notes are deleted.": "Οι σημειώσεις διαγράφηκαν.", "Okay, they are deleted.": "Εντάξει, διαγράφηκαν.",
 }
 ANSWER_PATTERNS = [
+    (re.compile(r"I can do (\d+) things, and (\d+|all) of them are ready\. The list is on the screen\."),
+     lambda m: f"Μπορώ να κάνω {m[1]} πράγματα, και {'όλα' if m[2] == 'all' else m[2]} είναι έτοιμα. Η λίστα είναι στην οθόνη."),
     (re.compile(r"(?P<n>\S.*) is (?P<v>video )?calling\. Say answer to answer, or decline to decline\."), lambda m: f"Σε καλεί{' με βίντεο' if m['v'] else ''}: {m['n']}. Πες απάντησε, ή απόρριψη."),
     (re.compile(r"(?P<n>\S.*) would like to take notes of this call\. Say yes or no\."), lambda m: f"Θέλει να κρατήσει σημειώσεις από την κλήση: {m['n']}. Πες ναι ή όχι."),
     (re.compile(r"The notes are stopped\. Say yes if (?P<n>.+) may keep them so far, or no\."), lambda m: f"Οι σημειώσεις σταμάτησαν. Να τις κρατήσει ως εδώ; ({m['n']}) Πες ναι ή όχι."),

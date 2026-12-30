@@ -30,6 +30,8 @@ its own, and the questions below are asked all the same.
 * **Only the owner** may turn off a computer, close programs or open your files and projects. Cheddar has to see the owner's face, or it has to be
   typed or pressed on a device of theirs. Choose the owner in **Settings**, under **People I know**. There is a switch there to let your voice be enough;
   it is off, because a recording of you would pass.
+* **Somebody with bypass** may do what the owner may. "Tsiv is bypass", said by the owner, makes Tsiv's face count as the owner's; "for 3 hours" makes it end by itself,
+  and "Tsiv is not bypass any more" takes it back. Cheddar has to know that face first: "remember Tsiv's face".
 * It asks "are you sure?" before turning off or restarting a computer, and before closing a program. Then there are 15 seconds to say "cancel".
 
 ## Spotify

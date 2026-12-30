@@ -37,7 +37,7 @@ class Phone:
     def join(self, to):
         return to.add(self.name, self.endpoint, b64(self.public), b64(self.secret))
 
-    def read(self, body):
+    def read(self, body, what="text"):
         salt, size, length = body[:16], int.from_bytes(body[16:20], "big"), body[20]
         sender, sealed = body[21:21 + length], body[21 + length:]
         assert (size, length) == (4096, 65)
@@ -45,7 +45,7 @@ class Phone:
         secret = HKDF(SHA256(), 32, self.secret, b"WebPush: info\0" + self.public + sender).derive(shared)
         get = lambda info, n: HKDF(SHA256(), n, salt, info).derive(secret)
         words = AESGCM(get(b"Content-Encoding: aes128gcm\0", 16)).decrypt(get(b"Content-Encoding: nonce\0", 12), sealed, None)
-        return json.loads(words.rstrip(b"\x00")[:-1])["text"]
+        return json.loads(words.rstrip(b"\x00")[:-1]).get(what)
 
 
 @pytest.fixture
@@ -109,6 +109,15 @@ def test_each_phone_gets_what_it_wants_once(told, sent):
     assert told.tell("left", "You left without your keys.") == 2
     told.remove(first)
     assert [p["name"] for p in told.phones()] == ["other"]
+
+
+@pytest.mark.parametrize("page, opened", [("tools#medicine", "/tools#medicine"), ("/tools#paying", "/tools#paying"), ("", None)])
+def test_a_message_opens_the_page_it_is_about(told, sent, page, opened):
+    """The page only opens addresses that begin with a slash, and half of my messages came without one."""
+    phone = Phone()
+    phone.join(told)
+    assert told.tell("done", "Your vitamin D.", page) == 1
+    assert phone.read(sent[0][1], "page") == opened
 
 
 def test_a_phone_that_is_gone_is_removed_and_one_that_is_offline_is_not(store):

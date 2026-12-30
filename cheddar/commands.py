@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import CheddarError, __version__, actions, calls, greek, inventory, pc, text, tools, when
+from .abilities import listing
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
 from .text import STRONG
@@ -38,57 +39,7 @@ NOT_A_KIND = re.compile(r"^(?:bit|little|lot|mess|gift|present|joke|must|pain|di
 GHOST_BLOCKED = "Ghost mode is on, so I'm not watching or recording anything. Say ghost mode off when you want me back."
 NO_CAMERA = "I don't have a working camera right now, so I can't look."
 
-HELP = """Ask me where something is, or tell me what's in a drawer. Here is everything I understand.
-where are my keys / find my keys / show me my keys
-what's this / what does this say / what's in the room / what happened / what changed since this morning
-remember this item (I take pictures; you name it later on the Memory page)
-remember my face / who was here today / is Maria here / guard mode on
-is Fame home / is my drill at Fame's (once your two Cheddars are linked, in Settings)
-call Fame / video call Fame / answer / decline / hang up / tell Fame dinner is ready
-I'm allergic to nuts / Fame's birthday is 3 May / what do you know about me / forget that I'm allergic to nuts
-what do I have tomorrow / add dentist to my calendar friday at 5 / what's next
-look in the fridge / what's in the fridge / what can I cook / add milk to the shopping list / what's on the shopping list
-I always take my keys and my wallet / do I have everything
-gaming mode on / be more cheeky / use another voice
-that's not a bottle, it's a lighter / that's not a necklace / I only have one necklace / rename blue mug to Tsiv's mug
-Tsiv's mod is a vape / where are my vapes / what vapes do I have
-in the bed drawer I have three HDMI cables and a USB stick
-where can I find an HDMI cable / what's in the bed drawer / list my stashes / I took two HDMI cables / I moved my passport to the desk drawer
-add passport / forget passport / forget everything
-remind me about my wallet / stop reminding me about my wallet
-open unity / open youtube and play some vsauce / play my chill playlist on spotify / close discord
-boot up my TV and play some vsauce / pause / next song / turn it up / set the volume to 30
-turn off the lights / make the lights blue / turn off the main pc / turn on the laptop / lock my computer / take a screenshot
-set a timer for 10 minutes / wake me up at 7 / remind me to call Fame at 6 / turn off the TV in 30 minutes
-when I sit at my desk after 6, open Unity / when I say movie time, turn off the lights / what are my rules
-my city is Athens / will it rain today / give me the briefing / I'm leaving / I'm home
-when did I last use my camera / what's gathering dust / is anyone here
-teach blue mug (hold it up first) / what have I taught you / unlearn blue mug
-this is Maria, she's trusted / this is Maria, she's bypass (by voice) / Maria is bypass
-message Fame on Discord: dinner is ready / ask my Claude how magnets work / type hello / send it
-remember this receipt / is my headset still under warranty / I lent Fame my drill / what have I lent
-show me when my wallet left the desk / where could my keys be / scan my desk drawer
-what was that site I had open yesterday / how was my week / note: the menu needs a sound / what are my notes
-tell me when the render is done / what's wrong with the build / clean up my downloads folder / put everything back
-count my squats / next set / watch my posture
-tell me when the water boils / watch this and tell me if it moves / what are you watching / stop watching
-guide me through changing a bike tyre / next / repeat / what do I need / stop the guide
-watch me do this / that's it / export the video / what have you learned / where is the export button
-the desk is 120 by 60 cm / will the desk fit next to the fridge / how big is this
-what part is this / do I have another one of these / do I already have a hammer / make my insurance list
-tell me when the PS5 drops below 400 euros / track 1234567890 with ACS / where is my parcel
-interpret for us / translate the call / take notes of this call / what did I promise Fame
-only one of you should answer / follow me / continue on my other PC / send the newest download to Fame's PC / is my safe copy up to date
-I take vitamin D every morning at 9 / I took it / turn everything off when I fall asleep
-clip that / log that bug: the door doesn't open / start a play test / write a devlog about this week / build my game tonight
-give me a hint / two more games / plan a game night with Fame / remember this desk as streaming setup
-is this a scam / explain this letter / sum up this page / quiz me / fill in this form
-put my charger on the packing list / what's left to pack / I put a wash on / what should I eat first / is the window open / how tidy is my room
-find the PDF about my rent / find a stone texture / paste the link I copied this morning
-what am I paying for / put the cinema on Friday on our board / watch Dune with Fame
-install the offline brain / which brain are you using
-ghost mode on / ghost mode off / status / are you up to date / update yourself / quit
-Anything else goes to Claude, if you have set up a login."""
+HELP = f"Ask me where something is, or tell me what's in a drawer. Here is everything I can do.\n\n{listing()}"
 
 
 @dataclass
@@ -116,6 +67,7 @@ class Voice:
 
 ROUTES = []
 YES = r"(?:yes|yeah|yep|yup|sure|(?:yes,? )?i(?:'m| am) sure|confirm|do it|yes,? (?:do it|please|go ahead)|go ahead|okay|ok)"
+LONG = 2000          # an answer with more letters is a list to look at, of which only the first line is translated
 PATIENCE = 3.5       # seconds to wait for an action before answering that it is on its way
 CLAUDE = object()    # stands for the voice when Claude asks for something
 
@@ -176,6 +128,12 @@ def your(name):
     return name if re.match(r"(?:my|your|the)\s|[A-Z]\w*'s?\s", name) else f"your {name}"
 
 
+# In "Tsiv is bypass for 3 hours". A question is about somebody else.
+_WHO = r"(?P<name>(?!(?:what|who|which|whose|where|when|why|how|it|this|that|he|she|they|there|i|you|my|the|let|everyone|everybody|anyone|nobody)\b)[^\W\d]+(?: (?!(?:is|isn|has|gets|also|can|counts?|does|doesn|no|not|now)\b)[^\W\d]+)?)"
+_FOR = (rf"(?:,? (?:only |just )?(?:for )?(?:the next )?(?P<span>{when.SPAN}|today|the day|tonight|the night)"
+        rf"|,? (?:only |just )?until (?P<till>{when.ONE_DAY}|(?:(?P<day>tomorrow) (?:at )?)?{when.CLOCK}(?: (?P<late>tomorrow))?))?")
+
+
 class Assistant:
     def __init__(self, store, house=None, brain=None, room="bedroom"):
         from . import daily     # it adds to ROUTES, and needs this module for that
@@ -215,7 +173,8 @@ class Assistant:
             reply = self._dispatch(meant or said, voice)
             reply.text = self.daily.MANNERS.get(self.style, {}).get(reply.text, reply.text)
             if meant and not greek.is_greek(reply.text):
-                reply.text = greek.to_greek(reply.text, None if reply.private else self.brain, self._all_names())
+                first, *rest = reply.text.split("\n", 1) if len(reply.text) > LONG else [reply.text]     # the list of all features stays as it is on the page
+                reply.text = "\n".join([greek.to_greek(first, None if reply.private else self.brain, self._all_names()), *rest])
             if self._stranger:  # who is or was here is nobody else's business
                 reply.text = self._without_names(reply.text)
             return reply
@@ -342,19 +301,49 @@ class Assistant:
 
     # -- doing things: programs, music, the TV, lights, power ----------------------------------------------------
 
-    def is_owner(self, voice):
-        """Is it certain enough that the owner is asking? Typed is: that is somebody at one of their own devices."""
+    def bypassed(self):
+        """{name: until when, or 0} of the people who count as my owner too. Only the owner puts somebody here."""
+        return {n: until for n, until in self.store.get_state("bypass", {}).items() if not until or until > time.time()}
+
+    def set_bypass(self, name, on, until=0):
+        with self.store.lock:
+            row = {n: u for n, u in self.bypassed().items() if n != name.lower()}
+            self.store.set_state("bypass", {**row, name.lower(): until} if on else row)
+
+    def is_the_owner(self, voice):
+        """The owner themselves, and nobody who only counts as one."""
         if voice is None or voice.pressed:
             return True
-        if self.store.get_state("voice_is_enough", False) and voice.tier == "bypass":
-            return True
         owner = self.store.get_state("owner", "")
-        return bool(owner and self.house and self.house.seen_lately(owner))
+        if not owner:
+            return False
+        return bool(self.house and self.house.seen_lately(owner)) or self._by_voice(voice) and text.same_exact(voice.name, owner)
+
+    def is_owner(self, voice):
+        """Is it certain enough that the owner is asking, or somebody who counts as one? Typed is: that is somebody at one of their own devices."""
+        if self.is_the_owner(voice) or self._by_voice(voice):
+            return True
+        return bool(self.house and any(self.house.seen_lately(name) for name in self.bypassed()))
+
+    def _by_voice(self, voice):
+        return voice.tier == "bypass" and bool(self.store.get_state("voice_is_enough", False))
+
+    def _need_the_owner(self, voice, what):
+        if self.is_the_owner(voice):
+            return
+        owner = self.store.get_state("owner", "")
+        if owner:
+            raise CheddarError(f"Only {text.capitalize(owner)} can {what}, and I have to see their face for that. Or type it.")
+        raise CheddarError("I don't know whose face my owner's is yet. You can tell me on the Settings page, under People I know.")
 
     def _need_owner(self, voice, what):
         if self.is_owner(voice):
             return
         owner = self.store.get_state("owner", "")
+        others = [text.capitalize(n) for n in self.bypassed() if n != owner]
+        if owner and others:
+            names = " or ".join([text.capitalize(owner), *others])
+            raise CheddarError(f"I only {what} for {names}, and I don't see any of them right now. Look at a camera and say it again, or type it.")
         if not owner:
             raise CheddarError(f"I only {what} for my owner, and I don't know whose face that is yet. You can tell me on the Settings page, under "
                                "People I know. Or type it.")
@@ -503,10 +492,6 @@ class Assistant:
             forget()
 
     # -- simple ones ------------------------------------------------------------------------
-
-    @route(r"help(?: me)?", r"what can you do", r"what can i (?:say|ask)(?: you)?", r"commands")
-    def _help(self, voice):
-        return HELP
 
     @route(r"quit|exit|bye|goodbye|shut ?down|turn off")
     def _quit(self, voice):
@@ -982,6 +967,7 @@ class Assistant:
                 if yes or not name:
                     return f"I need to hear that from {text.capitalize(wanted)}, not from you."
             elif not name or text.same_exact(name, wanted):
+                self._may_look_like(voice, wanted)
                 reply = self.learn_face(wanted)
                 done = len(self.store.faces().get(wanted, ())) >= 3
                 self.pending = None if done else ("face", time.time() + 60, (wanted, asker))
@@ -989,7 +975,14 @@ class Assistant:
         if not name:
             return ("Whose face is it? Say, for example: remember Maria's face. Or use Settings on my page."
                     if voice else "On the Settings page you can give me a name and a face together.")
+        self._may_look_like(voice, name)
         return self.learn_face(name)
+
+    def _may_look_like(self, voice, name):
+        """A face that may turn things off gets another look only while I recognise it, or my owner. Otherwise anybody could say they were that person."""
+        name = name.lower()
+        if name in (self.store.get_state("owner", ""), *self.bypassed()) and name in self.store.faces() and not self.is_owner(voice):
+            raise CheddarError(f"{text.capitalize(name)}'s face may turn things off here, so I only add to it when I recognise it. You can also do it on the Settings page.")
 
     @route(r"(?P<name>[^\W\d]+)(?: would like| wants| agrees for| asked) (?:you )?to remember (?:her|his|their|the) face",
            r"(?:remember|learn) (?P<name>(?!(?:my|his|her|their|this|the)\b)[^\W\d]+?)'?s face")
@@ -1030,10 +1023,15 @@ class Assistant:
             name = voice.name
         elif voice is not None and not text.same_exact(voice.name, name):
             self._need_bypass(voice, "forget someone else's face")
+            if text.same_exact(name, self.store.get_state("owner", "")):
+                self._need_the_owner(voice, "take that away")
         return self.forget_face(name)
 
     def forget_face(self, name):
         count = (self.house or self.store).remove_face(name)
+        self.set_bypass(name, False)        # the next face that gets this name may be somebody else's
+        if text.same_exact(name, self.store.get_state("owner", "")):
+            self.store.set_state("owner", "")
         who = text.capitalize(name)
         if not count:
             return f"I don't know {who}'s face."
@@ -1589,6 +1587,8 @@ class Assistant:
                 return "Whose voice? Say, for example: forget Maria's voice."
             name = voice.name
         name = text.strip_article(name)
+        if text.same_exact(name, self.store.get_state("owner", "")) and not (voice and text.same_exact(voice.name, name)):
+            self._need_the_owner(voice, "take that away")
         if not self.store.remove_person(name):
             return f"I don't know a voice called {name}."
         return f"Okay, I've forgotten {name.title()}'s voice."
@@ -1603,7 +1603,7 @@ class Assistant:
         (self.house or self.store).forget_taught(match)
         return f"Okay, I've forgotten what {your(match)} looks like."
 
-    @route(r"(?:remove|forget|delete|stop tracking|untrack)(?: about)? (?P<name>.+?)(?: from the list)?")
+    @route(r"(?:remove|forget|delete|stop tracking|untrack)(?: about)? (?P<name>(?!.*\bbypass\b).+?)(?: from the list)?")
     def _remove(self, voice, name):
         if self.store.ghost:
             raise GhostModeError
@@ -1916,15 +1916,93 @@ class Assistant:
             return f"Okay. {name.title()}, say: hey Cheddar, this is my voice, please remember me."
         return self._save_voice(name, tier, voice)
 
-    @route(r"(?P<name>[^\W\d]+(?: [^\W\d]+)?) is (?:now )?(?P<tier>bypass|trusted)")
-    def _set_tier(self, voice, name, tier):
-        """Change what somebody I already know may do."""
+    @route(rf"{_WHO} (?:is|gets|has) (?:now |also )?(?P<tier>bypass|trusted)(?: now)?{_FOR}", rf"(?:give|make|let) {_WHO} (?P<tier>bypass|trusted){_FOR}",
+           rf"{_WHO} (?:also )?(?:counts|can count) as (?:an |my |your |the )?owner(?: too| as well)?{_FOR}", rf"(?:let )?{_WHO}'s face (?:count|counts|can count) as (?:mine|(?:an |my |your |the )?owner(?:'s)?)(?: too| as well)?{_FOR}")
+    def _set_tier(self, voice, name, tier="bypass", span=None, till=None, day=None, late=None):
+        """Change what somebody I already know may do. With bypass their voice may delete things, and their face counts as my owner's."""
         known = next((p for p in self.store.people() if p[0].lower() == name), None)
-        if known is None:
-            return None
-        self._need_bypass(voice, "change who I trust")
-        self.store.enroll(known[0], tier, known[2])
-        return f"Okay, {known[0].title()} is {tier} now."
+        face, who = name in self.store.faces(), text.capitalize(name)
+        if not known and not face:
+            if tier == "trusted":
+                return None
+            return f"I don't know {who} yet. Say: remember {who}'s face. Then say this again."
+        if tier == "trusted" and not known and name not in self.bypassed():
+            return f"For that I need to know {who}'s voice. {who}, say: this is {who}, trusted."
+        if tier == "trusted" or name == self.store.get_state("owner", "") or not face:
+            self._need_bypass(voice, "change who I trust")
+            if span or till:
+                return f"I can only do that for a while when I know {who}'s face." if tier == "bypass" else "I can't do that for a while, only for good."
+            if tier == "trusted" and name in self.bypassed():
+                self._need_the_owner(voice, "take that away")
+                self.set_bypass(name, False)
+            if known:
+                self.store.enroll(known[0], tier, known[2])
+            if tier == "bypass" and not face:
+                return f"Okay, {who} is bypass now, by voice. For their face to count too, say: remember {who}'s face. Then say this again."
+            return f"Okay, {who} is {tier} now."
+        self._need_the_owner(voice, "let somebody else count as my owner")
+        until = self._end_of(span, till, day or late) if span or till else 0
+        if until is None:
+            return "I didn't understand until when. Say, for example: for 3 hours, or until 11 tonight."
+        self.set_bypass(name, True, until)
+        if known and not until:
+            self.store.enroll(known[0], tier, known[2])
+        return f"Okay, {who} counts as my owner now, like you{', until ' + self._until(until) if until else ''}."
+
+    @staticmethod
+    def _end_of(span, till, tomorrow):
+        """The moment at which "for 3 hours", "today", "until Sunday" or "until 11 tonight" is over. A day counts to its end."""
+        now = datetime.datetime.now()
+        midnight = datetime.datetime.combine(now.date(), datetime.time())
+        if span and re.fullmatch(when.SPAN, span):
+            return time.time() + when.span(span)
+        words = (span or till).split()[-1]
+        if words == "night" or (span or till) == "tonight":
+            return (midnight + datetime.timedelta(days=now.hour >= 6, hours=6)).timestamp()
+        if words in ("today", "day"):
+            return (midnight + datetime.timedelta(days=1)).timestamp()
+        if words == "tomorrow" and till == "tomorrow":
+            return (midnight + datetime.timedelta(days=2)).timestamp()
+        if words in when.DAYS:
+            return (midnight + datetime.timedelta(days=((when.DAYS.index(words) - now.weekday()) % 7 or 7) + 1)).timestamp()
+        at = when.next_time(re.sub(r"^tomorrow (?:at )?| tomorrow$", "", till), now, "tomorrow" if tomorrow else None)
+        return at and at.timestamp()
+
+    @staticmethod
+    def _until(moment):
+        at, today = datetime.datetime.fromtimestamp(moment), datetime.date.today()
+        whole = at.hour == at.minute == 0
+        days = (at.date() - today).days - whole
+        day = "" if days <= 0 else "tomorrow" if days == 1 else f"{at - datetime.timedelta(days=whole):%A}" if days < 7 else f"{(at - datetime.timedelta(days=whole)).day} {at - datetime.timedelta(days=whole):%B}"
+        if whole:
+            return f"the end of {day}" if day else "midnight"
+        return text.clock(at) + (f" {day}" if day == "tomorrow" else f" on {day}" if day else "")
+
+    @route(rf"{_WHO} (?:is not|isn't|is no longer) (?:bypass|(?:an |my |your |the )?owner)(?: any ?more| now)?", rf"(?:take|remove) (?:the )?bypass (?:away )?from {_WHO}", rf"(?:take away|remove|end|cancel|stop|delete|forget) {_WHO}'s? bypass",
+           rf"no (?:more )?bypass for {_WHO}(?: any ?more)?", rf"{_WHO} (?:does not|doesn't|no longer) (?:count|counts) as (?:an |my |your |the )?owner(?: any ?more)?")
+    def _end_bypass(self, voice, name):
+        known, who = next((p for p in self.store.people() if p[0].lower() == name), None), text.capitalize(name)
+        if name == self.store.get_state("owner", ""):
+            return f"{who} is my owner. You can choose another one on the Settings page."
+        if name not in self.bypassed() and (not known or known[1] != "bypass"):
+            return f"{who} doesn't have bypass." if known or name in self.store.faces() else None
+        if self.store.get_state("owner", ""):
+            self._need_the_owner(voice, "take that away")
+        else:
+            self._need_bypass(voice, "change who I trust")
+        self.set_bypass(name, False)
+        if known and known[1] == "bypass":
+            self.store.enroll(known[0], "trusted", known[2])
+        return f"Okay, {who} doesn't have bypass any more."
+
+    @route(r"who (?:is|has|are) (?:on )?bypass", r"who (?:else )?(?:is|are|counts as|count as) (?:your |my |an? |the )?owners?(?: too)?", r"who can (?:control|command) you")
+    def _who_has_bypass(self, voice):
+        self._known_voice(voice, "tell that")
+        owner, rows = self.store.get_state("owner", ""), self.bypassed()
+        said = [f"{text.capitalize(owner)} is my owner."] if owner else ["I don't know whose face my owner's is yet."]
+        said += [f"{text.capitalize(n)} counts as one too{', until ' + self._until(u) if u else ''}." for n, u in rows.items() if n != owner]
+        voices = [n.title() for n, tier, _ in self.store.people() if tier == "bypass" and n.lower() not in (*rows, owner)]
+        return " ".join([*said, *([f"{text.join(voices)} {'has' if len(voices) == 1 else 'have'} bypass by voice."] if voices else [])])
 
     def _save_voice(self, name, tier, voice):
         if voice.embedding is None:

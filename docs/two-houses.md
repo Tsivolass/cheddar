@@ -112,6 +112,15 @@ You talk through the computer where Cheddar runs, with its microphone, speaker a
 hours it doesn't ring unless somebody was in view in the last ten minutes; the call is noted instead. If you hear yourself, turn the speakers down a little
 at the *other* end, or use headphones there.
 
+## 7. When you're visiting
+
+Your friend's Cheddar can treat your face like your friend's own. You then may turn off their computer, close programs and open files there by voice, while a camera sees you.
+
+1. Your friend says "remember Tsiv's face", with your name. You look at the camera and say "yes, remember my face". Do that three times.
+2. Your friend says "Tsiv is bypass", or for one evening "Tsiv is bypass tonight". The switch is also in Settings, under **People I know**.
+
+"Tsiv is not bypass any more" ends it. This needs your friend's yes on their own Cheddar; yours can't switch it on from outside.
+
 ## What each side can and can't see
 
 * To a question, your friend's Cheddar gets a short answer, such as "on the desk, seen 10 minutes ago". It never gets pictures of your rooms,
