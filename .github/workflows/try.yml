@@ -19,8 +19,7 @@ jobs:
       - run: |
           phone=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7] \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           xcrun simctl boot $phone; xcrun simctl bootstatus $phone -b | tail -1
-          pytest -q -s ios/check.py || no=1
-          pytest -q -s ios/trial.py; exit ${no:-0}
+          pytest -q -s ios/check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

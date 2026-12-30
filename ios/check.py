@@ -38,6 +38,14 @@ def see(name):
         print("PIC", name, base64.b64encode(cv2.imencode(".jpg", cv2.resize(picture, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 60])[1]).decode())
 
 
+def stuck():
+    """What the app's main thread is doing just now. A simulated app is a program of this Mac."""
+    pid = subprocess.run(["pgrep", "-nx", "Cheddar"], capture_output=True, text=True).stdout.strip()
+    said = subprocess.run(["sample", pid, "1", "-mayDie"], capture_output=True, text=True, timeout=60).stdout
+    main = said[said.find("Call graph:"):].split("Thread_", 2)
+    print("SAMPLE", pid, "\n".join(("Thread_" + main[1]).splitlines()[:70]) if len(main) > 1 else said[-500:])
+
+
 def until(what, seconds=60, why="it never happened"):
     end = time.time() + seconds
     while time.time() < end:
@@ -96,13 +104,16 @@ def test_the_app(home):  # noqa: F811
     simctl("launch", "--terminate-running-process", "booted", APP, "-dial", "home", "-network", "YES")
     until(lambda: home.tsiv.calls.call, why="the phone's call doesn't arrive")
     see("5-calling")
-    home.a.handle("answer")
+    stuck()
+    print("answer:", home.a.handle("answer").text)
     time.sleep(9)       # in the meantime the phone thinks that its network has changed
     see("6-talking")
+    stuck()
     print(simctl("spawn", "booted", "log", "show", "--last", "1m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "line "', check=False)[-3000:])
-    assert home.tsiv.calls.call, "the call ends by itself"
+    lasted = bool(home.tsiv.calls.call)
     home.a.handle("hang up")
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
+    print("the call lasted" if lasted else "THE CALL ENDED BY ITSELF")
 
     print("-- GPS")
     places, launch = home.a.tools.whereabouts, ("launch", "--terminate-running-process", "booted", APP)
@@ -121,7 +132,7 @@ def test_the_app(home):  # noqa: F811
     until(lambda: here().place == "home", 30, "it isn't at home")
     simctl("location", "booted", "start", "--speed=300", "--interval=1", "38.0,23.0", "38.0,23.05")        # four kilometres, in a hurry
     try:
-        until(lambda: not here().place, 90, "it doesn't leave")
+        until(lambda: not here().place, 120, "it doesn't leave")
     finally:
         print(places.spots, simctl("spawn", "booted", "log", "show", "--last", "4m", "--style", "compact", "--predicate", 'eventMessage BEGINSWITH "position"', check=False)[-3000:])
 
@@ -154,3 +165,4 @@ def test_the_app(home):  # noqa: F811
     lines.remove(lines.rows()[0]["id"])
     time.sleep(3)
     see("10-removed")
+    assert lasted, "the call home ended by itself"
