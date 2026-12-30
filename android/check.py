@@ -73,7 +73,7 @@ def test_the_app(home):  # noqa: F811
         shell(f"pm grant {APP} android.permission.{permission}")
     shell(f"cmd deviceidle whitelist +{APP}")
 
-    shell(f"am start -W -a android.intent.action.VIEW -d 'cheddar://pair?host=10.0.2.2:{app.port}\\&key={app.key}'")
+    shell(f"am start -W -a android.intent.action.VIEW -d 'cheddar://pair?host=10.0.2.2:{app.port}&key={app.key}'")
     until(lambda: where("Connect"), 60, "it doesn't ask")
     see("1-pair")
     assert not lines.here()
