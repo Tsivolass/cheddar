@@ -29,7 +29,7 @@ final class Line {
         watch = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.look() }
         var first = true
         network.pathUpdateHandler = { [weak self] path in
-            if !first && path.status == .satisfied { self?.again() }      // another network, so the old connection is dead
+            if !first && path.status == .satisfied { self?.changedNetwork() }
             first = false
         }
         network.start(queue: .main)
@@ -48,6 +48,22 @@ final class Line {
         guard !stopped else { return }
         wait = 1
         lost(nil)
+    }
+
+    /// iOS says this for every little thing, also while a call is starting, and through Tailscale a connection mostly outlives another network. So ask first whether it still works.
+    func changedNetwork() {
+        guard open, let mine = task else { return again() }
+        var answered = false
+        mine.sendPing { [weak self] problem in
+            DispatchQueue.main.async {
+                guard problem == nil else { return }
+                answered = true
+                if self?.task === mine { self?.heard = Date() }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if !answered, self?.task === mine { self?.again() }
+        }
     }
 
     func check() {

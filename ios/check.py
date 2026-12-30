@@ -86,12 +86,13 @@ def test_the_app(home):  # noqa: F811
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
 
     print("-- the phone calls home")
-    simctl("launch", "--terminate-running-process", "booted", APP, "-dial", "home")
+    simctl("launch", "--terminate-running-process", "booted", APP, "-dial", "home", "-network", "YES")
     until(lambda: home.tsiv.calls.call, why="the phone's call doesn't arrive")
     see("5-calling")
     home.a.handle("answer")
-    time.sleep(3)
+    time.sleep(9)       # in the meantime the phone thinks that its network has changed
     see("6-talking")
+    assert home.tsiv.calls.call, "another network ends the call"
     home.a.handle("hang up")
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
 

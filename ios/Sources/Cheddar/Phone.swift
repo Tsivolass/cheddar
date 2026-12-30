@@ -191,6 +191,9 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
             line?.talking = true
             pings = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in self?.line?.tell("ping") }
             begin()
+            #if targetEnvironment(simulator)
+            if UserDefaults.standard.bool(forKey: "network") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.line?.changedNetwork() } }        // for ios/check.py
+            #endif
         case "stop":
             if let now = call, id.isEmpty || now.id.isEmpty || now.id == id { over(text) }
         case "where":

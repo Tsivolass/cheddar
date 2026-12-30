@@ -360,8 +360,9 @@ class Lines:
             line = self._hello(socket)
             if line:
                 self._listen(line)
-        except OSError:
-            pass
+        except OSError as error:
+            if line and line.call:
+                log.warning("a phone's line ended during a call: %s %s", type(error).__name__, error)
         except CheddarError as error:
             Line(socket, "", "", "").tell("removed", text=str(error))
         finally:
