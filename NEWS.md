@@ -2,6 +2,15 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.2.0
+- The app has its own screen now, not the website: talk, photos, places, calls and guard mode.
+- Take a photo or pick one: "What's that?", "Remember this", "Learn this". Also from the Share menu of other apps.
+- "I'm going to Daphne's": your phone's GPS times the way. "Remind me to leave so I'm at Daphne's at 8." Off until you switch it on, and only your own Cheddar sees it.
+- Security with GPS, each off until you want it: guard mode when every phone has left, a call about strangers, unlocking only near home, and your face only counts if your phone is home too.
+- Widgets: talk, "What's that?", guard mode, and on Android everything at a glance. Android also has guard mode in the quick settings.
+- What I tell you arrives as a notification on the phone.
+- Install the app again to get all this. On Android, press the yellow line in the app. [How](docs/phone.md)
+
 ## 3.1.10
 - "Find my phone" rings until you pick it up or 45 seconds are over. It sometimes stopped early.
 

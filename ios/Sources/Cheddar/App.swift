@@ -9,6 +9,7 @@ struct CheddarApp: App {
         #endif
         Phone.shared.start()
         #if targetEnvironment(simulator)
+        if let link = UserDefaults.standard.string(forKey: "open").flatMap(URL.init(string:)) { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { Phone.shared.open(link) } }
         if let to = UserDefaults.standard.string(forKey: "dial") { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { Phone.shared.dial(to, "Home") } }
         #endif
     }
@@ -26,9 +27,9 @@ struct Start: View {
         ZStack {
             if let pairing = phone.pairing {
                 VStack(spacing: 0) {
-                    Text(phone.said.isEmpty ? phone.status : phone.said).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 6)
+                    if !phone.online || !phone.said.isEmpty { Text(phone.said.isEmpty ? phone.status : phone.said).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 6).background(Color(.systemBackground)) }
                     ZStack {
-                        Page(pairing: pairing, lost: $lost).id("\(pairing.host)\(pairing.key)\(tries)")
+                        Page(pairing: pairing, lost: $lost).id("\(pairing.host)\(pairing.key)\(tries)").ignoresSafeArea(edges: phone.online && phone.said.isEmpty ? [.top, .bottom] : .bottom)
                         if lost {
                             VStack(spacing: 16) {
                                 Text("I can't open Cheddar's page. Is Tailscale on, here and at home?").multilineTextAlignment(.center)
@@ -47,7 +48,11 @@ struct Start: View {
             if let call = phone.call { Talk(call: call) }
         }
         .tint(Color(red: 0.72, green: 0.48, blue: 0.05))
-        .onOpenURL { asked = Pairing.from($0) }
+        .onOpenURL { if let new = Pairing.from($0) { asked = new } else { phone.open($0) } }
+        .alert("Turn guard mode off?", isPresented: $phone.unguard) {
+            Button("Turn it off") { phone.protect(false) }
+            Button("Cancel", role: .cancel) {}
+        }
         .alert("Connect with this Cheddar?", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { new in
             Button("Connect") { phone.pair(new) }
             Button("Cancel", role: .cancel) {}

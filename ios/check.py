@@ -12,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tests"))
 
+from cheddar import CheddarError, pocket  # noqa: E402
 from conftest import store  # noqa: E402, F401
 from test_calls import two  # noqa: E402, F401
 from test_ringing import home, soon  # noqa: E402, F401
@@ -44,9 +45,22 @@ def until(what, seconds=60, why="it never happened"):
 
 def test_the_app(home):  # noqa: F811
     app, lines = home.app, home.phones.lines
+    for part in pocket.add(home.a, home.phones.kit):
+        part.start()
+    asked, dial = [], lines.dial
+
+    def dialled(line, to):
+        asked.append(to)
+        if to == "cheddar":     # there are no ears here
+            raise CheddarError("I heard you.")
+        dial(line, to)
+    lines.dial = dialled
     app.open_at("127.0.0.1")
     simctl("install", "booted", str(HERE / "Cheddar.app"))
     simctl("privacy", "booted", "grant", "microphone", APP)
+    simctl("privacy", "booted", "grant", "location-always", APP)
+    parts = simctl("spawn", "booted", "pluginkit", "-m", "-p", "com.apple.widgetkit-extension", check=False)
+    print("widgets:", parts)
     simctl("launch", "booted", APP)
     time.sleep(5)
     see("1-start")
@@ -81,8 +95,41 @@ def test_the_app(home):  # noqa: F811
     home.a.handle("hang up")
     until(lambda: home.tsiv.calls.call is None, why="hanging up doesn't end it")
 
+    print("-- GPS")
+    places, launch = home.a.tools.whereabouts, ("launch", "--terminate-running-process", "booted", APP)
+    simctl("location", "booted", "set", "38.0,23.0")
+    simctl(*launch, "-gps", "YES")
+    until(places.sharing, why="GPS doesn't go on")
+    phone = lines.rows()[0]["id"]
+
+    def here():
+        places._ask(phone, 3)
+        return places.spots.get(phone)
+    spot = until(here, 90, "it doesn't say where it is")
+    print("it is at", spot)
+    assert abs(spot.lat - 38) < 0.01 and abs(spot.lon - 23) < 0.01
+    assert places.save("home") == "Okay, this is home."
+    simctl("location", "booted", "set", "38.0,23.05")
+    until(lambda: not here().place, 90, "it doesn't leave")
+
+    print("-- what the widgets open")
+    simctl(*launch, "-open", "cheddar://guard")
+    until(lambda: home.a.store.get_state("guard", False), why="the guard doesn't go on")
+    time.sleep(3)
+    see("7-guard")
+    simctl(*launch, "-open", "cheddar://talk")
+    until(lambda: "cheddar" in asked, why="it doesn't call Cheddar")
+    simctl(*launch, "-open", "cheddar://photo")
+    time.sleep(12)
+    see("8-photo")
+    simctl(*launch)
+    until(lines.here)
+    home.phones._alerted("done", "Time to leave.")
+    time.sleep(3)
+    see("9-message")
+
     print("-- Cheddar takes the phone off its list")
     until(lines.here)
     lines.remove(lines.rows()[0]["id"])
     time.sleep(3)
-    see("7-removed")
+    see("10-removed")

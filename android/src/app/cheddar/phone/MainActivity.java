@@ -286,6 +286,7 @@ public final class MainActivity extends Activity {
                     pass();
                 });
             } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("Cheddar", "no photo", e);
                 runOnUiThread(() -> android.widget.Toast.makeText(this, R.string.no_photo, android.widget.Toast.LENGTH_LONG).show());
             }
         }, "photo").start();

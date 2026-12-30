@@ -13,7 +13,7 @@ from test_ringing import home  # noqa: F401  (a fixture)
 from cheddar import tools
 from cheddar.camera import encode_jpeg
 
-pocket = tools.load()[-1]       # all of them, in their own order: the later ones are asked first
+pocket = tools.load()[tools.MODULES.index("pocket")]       # all of them, in their own order: the later ones are asked first
 
 PHONE = "a" * 16
 PHOTO = base64.b64encode(encode_jpeg(np.full((480, 640, 3), 90, np.uint8), 90)).decode()

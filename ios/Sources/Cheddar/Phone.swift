@@ -18,12 +18,17 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
     @Published private(set) var pairing = Pairing.kept
     @Published private(set) var status = "Not connected yet."
     @Published private(set) var call: Call?
+    @Published private(set) var online = false
+    @Published var unguard = false      // ask whether guard mode may go off: any app can open my links
     @Published var said = ""            // why the last call ended
 
     private let provider: CXProvider, desk = CXCallController(), awake = Awake()
     private var line: Line?, sound: Sound?, alarm: AVAudioPlayer?
     private var active = false          // iOS has given us the sound
     private var pings: Timer?
+    private let place = Where()
+    private var guarded: Bool?          // nil until Cheddar has said it
+    private var wish: (host: String, at: Date)?         // what a widget wants, for when the line is there
 
     private override init() {
         let how = CXProviderConfiguration()
@@ -52,12 +57,15 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
         let new = Line(pairing)
         new.changed = { [weak self] connected, why in
             guard let self else { return }
+            self.online = connected
             self.status = connected ? "Connected. This phone rings when Cheddar calls." : why
-            if !connected { self.over("The connection broke off.") }
+            if connected { self.place.connected() } else { self.over("The connection broke off.") }
         }
         new.event = { [weak self] in self?.happened($0) }
         new.sound = { [weak self] in self?.sound?.add($0) }
         line = new
+        place.tell = { [weak self] in self?.line?.tell($0, $1) ?? false }
+        place.look()
         new.start()
     }
 
@@ -75,7 +83,59 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
         line?.end()
         line = nil
         awake.end()
+        gps(false)
+        online = false
+        guarded = nil
         status = "This phone was removed from Cheddar."
+    }
+
+    // MARK: links, from the page, from widgets, and photos that another app hands over
+
+    func gps(_ on: Bool) {
+        Where.on = on
+        place.look()
+    }
+
+    func open(_ url: URL) {
+        guard pairing != nil else { return }
+        if url.isFileURL { return photo(url) }
+        guard url.scheme == "cheddar", let host = url.host else { return }
+        if host == "photo" { Page.photo() } else if host == "talk" || host == "guard" {
+            wish = (host, Date())
+            line?.check()
+            fulfil()
+        }
+    }
+
+    /// From a widget the app starts first, and then the line.
+    private func fulfil() {
+        guard let now = wish else { return }
+        if Date().timeIntervalSince(now.at) > 15 {
+            wish = nil
+            said = "I can't reach Cheddar. Is Tailscale on?"
+        } else if online, let guarded {         // that comes right after the line
+            wish = nil
+            if now.host == "talk" { dial("cheddar", "Cheddar") } else if guarded { unguard = true } else { protect(true) }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.fulfil() }
+        }
+    }
+
+    func protect(_ on: Bool) { line?.tell("guard", ["on": on]) }
+
+    private func photo(_ url: URL) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let mine = url.startAccessingSecurityScopedResource()
+            let picture = (try? Data(contentsOf: url)).flatMap(UIImage.init(data:))
+            if mine { url.stopAccessingSecurityScopedResource() }
+            if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }        // iOS made a copy for me
+            guard let picture, picture.size.width > 0, picture.size.height > 0 else { return }
+            let scale = min(1, 1920 / max(picture.size.width, picture.size.height)), how = UIGraphicsImageRendererFormat()
+            how.scale = 1
+            let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale)
+            let jpeg = UIGraphicsImageRenderer(size: size, format: how).jpegData(withCompressionQuality: 0.88) { _ in picture.draw(in: CGRect(origin: .zero, size: size)) }
+            DispatchQueue.main.async { Page.shared(jpeg) }
+        }
     }
 
     // MARK: what Cheddar says
@@ -98,6 +158,12 @@ final class Phone: NSObject, ObservableObject, CXProviderDelegate {
             begin()
         case "stop":
             if let now = call, id.isEmpty || now.id.isEmpty || now.id == id { over(text) }
+        case "where":
+            place.now()
+        case "glance":
+            guarded = what["guard"] as? Bool ?? false
+        case "note":
+            Awake.note(UUID().uuidString, text, in: 1)
         case "removed":
             over("")
             forget()

@@ -148,6 +148,8 @@ def the_app_itself(home, lines, asked):  # noqa: F811
     shell("content call --method scan_volume --uri content://media --arg external_primary", check=False)
     number = until(lambda: re.findall(r"_id=(\d+)", shell("content query --uri content://media/external/images/media --projection _id", check=False)), why="Android doesn't find the photo")[-1]
     print(shell(f"am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM content://media/external/images/media/{number} --grant-read-uri-permission"))
+    time.sleep(2)
+    see("2-sharing")
     until(lambda: where("Remember this"), why="the page doesn't get the photo")
     see("2-shared")
     press("Remember this")

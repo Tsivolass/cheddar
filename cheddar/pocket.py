@@ -188,7 +188,11 @@ class Pocket:
         wanted = [w for w in re.findall(r"\w+", text.strip_article(words.lower())) if len(w) > 2]
         if not wanted:
             return None
-        return next((p for p in self.photos.rows() if all(re.search(rf"\b{re.escape(w)}", f"{p['note']} {p['name']}".lower()) for w in wanted)), None)
+        for field in (lambda p: p["note"] or p["name"], lambda p: f"{p['note']} {p['name']}"):      # by the words it goes by, before what else is on it
+            found = next((p for p in self.photos.rows() if all(re.search(rf"\b{re.escape(w)}", field(p).lower()) for w in wanted)), None)
+            if found:
+                return found
+        return None
 
     # -- for the app -----------------------------------------------------------------------------------------------------------------------
 
