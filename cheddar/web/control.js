@@ -183,6 +183,7 @@ async function renameLamp(lamp) {
 function makePlace(place) {
   const on = place.here ? {} : { on: place.id };
   const power = (way) => async () => {
+    if (way === "unlock") return attempt(async () => notice((await call("/api/unlock", { place: place.id })).text));
     if (RISKY[way] && place.id !== "tv") {
       const title = way === "sleep" ? `Put ${the(place.name)} to sleep?` : `${RISKY[way]} ${the(place.name)}?`;
       if (!await confirmFirst(title, "Programs with work that isn't saved may stop it, or lose that work.", RISKY[way], () => call("/api/do", { action: { do: "power", way, ...on }, sure: true }).then((a) => notice(a.text)))) return;
@@ -190,7 +191,7 @@ function makePlace(place) {
     reload();
   };
   const ways = place.id === "tv" ? [["Turn on", "on"], ["Turn off", "off"]]
-    : [...(place.here ? [] : [["Turn on", "on"]]), ["Lock", "lock"], ["Screen off", "screen off"], ["Sleep", "sleep"], ["Restart", "restart"], ["Turn off", "off"]];
+    : [...(place.here ? [] : [["Turn on", "on"]]), ["Lock", "lock"], ...(place.here || place.own ? [["Unlock", "unlock"]] : []), ["Screen off", "screen off"], ["Sleep", "sleep"], ["Restart", "restart"], ["Turn off", "off"]];
   const node = line(el("div", { className: "row tight" }, ways.map(([title, way]) => button(title, power(way), { "aria-label": `${title}: ${place.name}` }))));
   node.classList.add("lamp");
   return node;

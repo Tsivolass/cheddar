@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-113 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+114 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -58,6 +58,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 |---|---|---|---|
 | **Programs and websites** | Opens, closes and switches to them. | “open unity”, “close discord”, “switch to chrome”, “open github.com” |  |
 | **Turn off and lock** | This computer, and your other ones too. Asks before it turns anything off. | “turn off the main pc”, “turn on the laptop”, “lock my computer”, “take a screenshot” |  |
+| **Unlock** | Opens the lock screen from your phone, once you have typed your password into its own window on that computer. | “unlock my computer” | Windows |
 | **Type in any app** | Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so. | “message Fame on Discord: dinner is ready”, “ask my Claude how magnets work”, “type hello”, “send it” |  |
 | **Dictation** | Hold a key and talk, and it types what you say into any program. You choose the key on the Settings page. | “dictation on”, “dictation off” |  |
 | **Tidy a folder** | Shows you a plan first, and can put everything back. | “clean up my downloads folder”, “put everything back” |  |

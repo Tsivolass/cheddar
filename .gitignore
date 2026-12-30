@@ -12,3 +12,4 @@ dist/
 *.db-wal
 snapshots/
 camtest/
+cheddar/CheddarUnlock.exe

@@ -68,6 +68,7 @@ TOPICS = {
     "Your computer": [
         _f("Programs and websites", "Opens, closes and switches to them.", "open unity / close discord / switch to chrome / open github.com"),
         _f("Turn off and lock", "This computer, and your other ones too. Asks before it turns anything off.", "turn off the main pc / turn on the laptop / lock my computer / take a screenshot"),
+        _f("Unlock", "Opens the lock screen from your phone, once you have typed your password into its own window on that computer.", "unlock my computer", "windows"),
         _f("Type in any app", "Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so.", "message Fame on Discord: dinner is ready / ask my Claude how magnets work / type hello / send it"),
         _f("Dictation", "Hold a key and talk, and it types what you say into any program. You choose the key on the Settings page.", "dictation on / dictation off"),
         _f("Tidy a folder", "Shows you a plan first, and can put everything back.", "clean up my downloads folder / put everything back"),

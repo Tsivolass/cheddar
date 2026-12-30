@@ -204,6 +204,14 @@
     <!-- end of undoing -->
 
     <!-- unlocking -->
+    <section id="unlocking" class="panel" hidden>
+      <h2>Unlock this computer</h2>
+      <p>Open the lock screen from your phone, before you sit down. Press Unlock here or on the Control page, or type "unlock my computer".</p>
+      <p id="unlock-state" role="status"></p>
+      <div class="row"><button type="button" id="unlock-now" class="main" hidden>Unlock it now</button><button type="button" id="unlock-setup" hidden>Set it up</button><button type="button" id="unlock-away" class="danger" hidden>Forget the password</button></div>
+      <p class="hint">A window opens on this computer, and you type or paste your Windows password or PIN there, once. Windows keeps it encrypted, and I never see it. Whoever has your unlocked phone can then open this computer.</p>
+      <label class="switch" id="unlock-voice-row" hidden><input type="checkbox" id="unlock-voice"><span>Also by voice, when I see my owner's face. Somebody could show me a photo of it, so leave this off if that worries you.</span></label>
+    </section>
     <!-- end of unlocking -->
     </div>
     <div id="games" class="group" data-name="Games and projects" hidden>

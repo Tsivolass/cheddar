@@ -14,6 +14,11 @@ foreach ($unused in "Doc", "include", "libs", "Lib\test", "Lib\idlelib", "Lib\tu
 }
 $own = Resolve-Path "$app\python\python.exe"
 
+# It has to be in the wheel, so that a Cheddar that updates itself gets it too.
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+& $csc /nologo /target:winexe /optimize /platform:x64 /out:cheddar\CheddarUnlock.exe /win32icon:windows\cheddar.ico /win32manifest:windows\app.manifest `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Security.dll windows\Unlock.cs
+
 python -m pip wheel --quiet --no-deps -w dist .
 $version = python tools\release.py dist
 $wheel = (Get-ChildItem dist\cheddar-*.whl).FullName
@@ -25,7 +30,7 @@ $crt = Get-ChildItem "$studio\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory
 if (-not $crt) { throw "No C++ files found in $studio" }
 Copy-Item "$crt\*.dll" "$app\python"
 
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /platform:x64 "/out:$app\Cheddar.exe" `
+& $csc /nologo /target:winexe /optimize /platform:x64 "/out:$app\Cheddar.exe" `
     /win32icon:windows\cheddar.ico /win32manifest:windows\app.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll windows\Cheddar.cs
 Copy-Item LICENSE $app
 
