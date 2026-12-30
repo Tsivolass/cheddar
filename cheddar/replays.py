@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import CheddarError, atdesk, ingame, pc, steps, text, tools, when
+from . import CheddarError, atdesk, daily, ingame, pc, steps, text, tools, when
 from .atdesk import as_said, ask
 from .coach import Coach
 from .commands import ROUTES, Reply
@@ -270,7 +270,10 @@ def _where_in(self, voice, game):
         key = _named(replays, as_said(self, game), known)
         found = key and {"key": key, "name": known[key]}
     if not found:
-        return None         # "where was I in the queue"
+        if re.match(rf"(?:the|a|an|my|our|your|his|her|their|this|that|bed|line|\d+|{'|'.join(daily.MONTHS)})\b", game):
+            return None     # "where was I in the queue"
+        name = as_said(self, game)
+        return f"I haven't seen you play {name} yet." if replays.wherewas.on else f"I don't know. If {name} is a game, say: remember where I was in my games."
     self._known_voice(voice, "tell you about your games")
     return _answer(replays, found)
 

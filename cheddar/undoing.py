@@ -14,7 +14,8 @@ BRING = r"(?:bring back|restore|recover|undelete|get back|give me back|go back t
 THE = r"(?:(?:the|my|that) )?(?:(?:deleted|old|older|previous|last|earlier) )?(?:(?:version|copy) of )?(?:(?:the|my) )?(?:file )?"
 ENDING = re.compile(r"(?:\.|\bdot )(?=\d*[a-z])[a-z0-9]{1,8}$")
 # words that mean something else: "restore my memory" is about the copy that a friend keeps
-NOT_A_FILE = r"(?:it|that|this|them|everything|all|back|memory(?: back)?|back ?up|(?:.+ )?(?:saves?|save ?games?|saved games?|save files?)|(?:safe )?copy(?: of .+)?)"
+NOT_A_FILE = r"(?:it|that|this|them|everything|all|back|memory(?: back)?|back ?up|(?:safe )?copy(?: of .+)?)"
+NO_SAVE = r"(?!.*\b(?:saves?|save ?games?|saved games?|save files?)(?![\w.]))"       # those of games: replays.py
 OFF = "I'm not keeping old versions. Say: keep old versions of my files."
 NO_PART = "I can't do that in this mode."
 
@@ -42,15 +43,15 @@ def stretch(words, now):
 # -- earlier versions ------------------------------------------------------------------------------------------------------------
 
 
-@early(rf"{BRING} {THE}(?P<name>.+?),? (?:back )?(?:to )?(?:as|the way|how) it (?:was|looked)(?: (?P<time>.+))?",
-       rf"(?:bring|put) {THE}(?P<name>.+?) back(?: (?:to )?(?:as|the way|how) it (?:was|looked))?(?: (?P<time>(?:from |at )?(?:{when.PAST}|\d.*)))?",
-       rf"{BRING} {THE}(?P<name>.+?) (?:from|as of|to) (?P<time>.+)",
-       rf"{BRING} {THE}(?P<name>.+?) (?P<time>(?:{when.PAST}))", claude=True)
+@early(rf"{NO_SAVE}{BRING} {THE}(?P<name>.+?),? (?:back )?(?:to )?(?:as|the way|how) it (?:was|looked)(?: (?P<time>.+))?",
+       rf"{NO_SAVE}(?:bring|put) {THE}(?P<name>.+?) back(?: (?:to )?(?:as|the way|how) it (?:was|looked))?(?: (?P<time>(?:from |at )?(?:{when.PAST}|\d.*)))?",
+       rf"{NO_SAVE}{BRING} {THE}(?P<name>.+?) (?:from|as of|to) (?P<time>.+)",
+       rf"{NO_SAVE}{BRING} {THE}(?P<name>.+?) (?P<time>(?:{when.PAST}))", claude=True)
 def _file_back(self, voice, name, time=None):
     return _back(self, voice, name, time)
 
 
-@early(rf"{BRING} {THE}(?P<name>.+)", r"bring (?:back )?the (?:old|previous|earlier|last) (?:version|copy) of (?P<name>.+)", claude=True)
+@early(rf"{NO_SAVE}{BRING} {THE}(?P<name>.+)", r"bring (?:back )?the (?:old|previous|earlier|last) (?:version|copy) of (?P<name>.+)", claude=True)
 def _file_back_last(self, voice, name):
     return _back(self, voice, name)
 

@@ -46,7 +46,7 @@ song on its own Spotify, so no music goes between you, only the name of the song
 - "stop listening together"
 
 Pause, play and skip work for both. So does what you do in the Spotify app itself: if you pause, jump or pick another song, the other
-home does the same within a few seconds.
+home does the same within a few seconds. Wait for that before you change the next thing, or it is lost.
 
 The two homes are kept within about a second and a half of each other, and put right at most once a minute. The Tools page says how
 far apart they are. A song that one of you can't play in your country is skipped for both, and Cheddar says so.

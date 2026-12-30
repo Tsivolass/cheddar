@@ -662,3 +662,12 @@ def test_the_thread_ends(kit):
     began = time.time()
     r.stop()
     assert not r.thread.is_alive() and time.time() - began < 6
+
+
+def test_a_game_that_i_do_not_know(kit):
+    """The first time somebody asks, nothing is switched on yet. That is no question for Claude."""
+    assert kit.handle("where was I in Elden Ring").text == "I don't know. If Elden Ring is a game, say: remember where I was in my games."
+    kit.tools.replays.wherewas.switch(True)
+    assert kit.handle("where was I in Elden Ring").text == "I haven't seen you play Elden Ring yet."
+    for said in ("where was i in the queue", "where was i in march", "where was i in 2019"):
+        assert "play" not in kit.handle(said).text and "game" not in kit.handle(said).text, said

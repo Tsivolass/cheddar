@@ -560,14 +560,22 @@ def test_what_somebody_does_by_hand_counts_for_both(two, quick, who):
     tsiv, fame = two
     listening(tsiv, fame)
     soon(lambda: together(tsiv, fame, "Aaa1"), 15)
-    soon(lambda: all(h.music.session.done and h.music.session.done == h.music.session.agreed.key and h.music.session.off is not None for h in two))
+
+    def calm():
+        """Both have done what was agreed. What somebody presses in the seconds before that is lost."""
+        soon(lambda: len({h.music.session.done for h in two} | {h.music.session.agreed.key for h in two}) == 1 and all(time.monotonic() > h.music.session.settle for h in two), 15)
+    soon(lambda: all(h.music.session.off is not None for h in two), 15)
+    calm()
     mine = (tsiv if who == "lead" else fame).spotify
     mine.put(playing=False)
     soon(lambda: together(tsiv, fame, playing=False), 15)
+    calm()
     mine.put(playing=True)
     soon(lambda: together(tsiv, fame, "Aaa1"), 15)
+    calm()
     mine.put(at=100.0)
     soon(lambda: together(tsiv, fame, "Aaa1") and 98 < min(tsiv.spotify.position(), fame.spotify.position()), 15)
+    calm()
     mine.put(uri="spotify:track:Bbb2", at=0.0, playing=True)          # another song
     soon(lambda: together(tsiv, fame, "Bbb2"), 15)
 

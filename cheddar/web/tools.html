@@ -338,7 +338,7 @@
     <section id="meeting" class="panel" hidden>
       <h2>Meeting mode</h2>
       <p>I pause what plays, keep quiet, put your private windows out of the way and open your notes. Say "meeting mode", and afterwards "meeting is over".</p>
-      <div class="row"><button type="button" id="meeting-switch" class="main">Start</button><span id="meeting-state" class="hint" role="status"></span></div>
+      <div class="row"><button type="button" id="meeting-switch">Start</button><span id="meeting-state" class="hint" role="status"></span></div>
       <h3>Windows to hide</h3>
       <form id="meeting-add" class="row"><label for="meeting-name">A program, or a word in a title</label><input id="meeting-name" minlength="3" maxlength="40" required autocomplete="off"><button type="submit">Add</button></form>
       <div id="meeting-suggested" class="row"></div>
@@ -375,7 +375,7 @@
         <p class="hint">An app password is a second password just for this. Make one for <a id="mail-gmail" target="_blank" rel="noreferrer">Gmail</a>, <a id="mail-icloud" target="_blank" rel="noreferrer">iCloud</a> or <a id="mail-yahoo" target="_blank" rel="noreferrer">Yahoo</a>. Outlook and Hotmail no longer allow this.</p>
       </form>
       <div id="mail-there" hidden>
-        <div class="row"><button type="button" id="mail-look" class="main">What needs me?</button><button type="button" id="mail-off">Disconnect</button><span id="mail-who" class="hint"></span></div>
+        <div class="row"><button type="button" id="mail-look">What needs me?</button><button type="button" id="mail-off">Disconnect</button><span id="mail-who" class="hint"></span></div>
         <p id="mail-said" class="hint" role="status"></p>
         <ul id="mail-list" class="lines"></ul>
         <p class="hint">With a Claude key, short pieces of at most twelve mails go to Claude. Without one, everything stays on this computer and I guess.</p>

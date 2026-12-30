@@ -32,7 +32,7 @@ def _claimed(t, *mine):
 
 
 @early(r"(?P<q>how (?:often|many times) (?:did|have|do) (?:i|we) .+)", r"(?P<q>how much(?: money)? (?:did|have) (?:i|we) (?:pay|paid|spend|spent) .+)",
-       r"(?P<q>what did (?:i|we) (?:do|get up to) .+)", r"(?P<q>when was the last time (?:that )?(?:i|we) .+)", r"(?P<q>when did (?:i|we) .+)",
+       r"(?P<q>what did (?:i|we) (?:do|get up to) (?!wrong\b).+)", r"(?P<q>when was the last time (?:that )?(?:i|we) .+)", r"(?P<q>when did (?:i|we) .+)",
        r"(?P<q>(?:ask|search|look (?:in|through)) my life(?: (?:for|about))?[:,]? .+)")
 def _life(self, voice, q):
     explicit = re.match(r"ask|search|look", q)
