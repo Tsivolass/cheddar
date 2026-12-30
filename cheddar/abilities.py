@@ -71,6 +71,8 @@ TOPICS = {
         _f("Type in any app", "Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so.", "message Fame on Discord: dinner is ready / ask my Claude how magnets work / type hello / send it"),
         _f("Dictation", "Hold a key and talk, and it types what you say into any program. You choose the key on the Settings page.", "dictation on / dictation off"),
         _f("Tidy a folder", "Shows you a plan first, and can put everything back.", "clean up my downloads folder / put everything back"),
+        _f("Undo for your files", "Keeps earlier versions of your files, so a change or a delete can be taken back.", "bring back essay.docx as it was this morning / undo my changes to notes.txt / what did I change today / keep old versions of my files", "", ("undo on", False, "keep old versions of my files")),
+        _f("Sort your photos", "Finds copies, look-alikes, blurry and dark pictures, and removes only what you tick.", "sort my photos / find duplicate photos / find blurry photos in my pictures"),
         _f("Show it once", "Do something on the screen once, and it can repeat it.", "watch me do this / that's it / export the video / what have you learned", "windows owner"),
         _f("Point at it", "Draws a ring around what you have to click.", "where is the export button / show me how to rename this layer", "windows claude"),
         _f("Set up my desk", "Opens the programs of a task and puts their windows where they were.", "remember this desk as streaming setup / what setups do I have", "windows"),

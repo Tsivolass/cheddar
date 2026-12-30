@@ -201,6 +201,36 @@
     <!-- end of working -->
 
     <!-- undoing -->
+    <section id="file-history" class="panel" hidden>
+      <h2>Undo for your files</h2>
+      <p>I keep earlier versions of the files in your folders, so you can get one back after a change or a delete. Say "bring back essay.docx as it was this morning" or "what did I change today".</p>
+      <label class="switch"><input type="checkbox" id="undo-on"><span>Keep old versions of my files</span></label>
+      <p id="undo-state" role="status"></p>
+      <ul id="undo-folders" class="lines"></ul>
+      <form id="undo-add" class="row"><label for="undo-folder">Add a folder</label><input id="undo-folder" class="wide" maxlength="1000" autocomplete="off" required placeholder="C:\Users\you\Documents"><button type="submit">Add</button></form>
+      <div class="row"><label for="undo-limit">Room for copies, in GB</label><input id="undo-limit" type="number" min="1" max="500" inputmode="numeric"><button type="button" id="undo-clear" class="danger">Delete the old versions</button></div>
+      <h3>Changed files</h3>
+      <form id="undo-search" class="row" role="search"><label for="undo-words">Find a file</label><input id="undo-words" class="wide" type="search" maxlength="100" autocomplete="off"></form>
+      <label class="switch"><input type="checkbox" id="undo-all"><span>Show the last 14 days, not only today</span></label>
+      <ul id="undo-list" class="lines"></ul>
+      <p id="undo-none" class="hint" hidden></p>
+      <div id="undo-file" hidden>
+        <h3 id="undo-name"></h3>
+        <ul id="undo-versions" class="lines"></ul>
+        <pre id="undo-diff" class="diff" hidden></pre>
+      </div>
+      <p class="hint">I look for changes every few minutes, so two saves close together can leave one version. Files over 50 MB, files with passwords in their name and files that are only online are left out. The copies stay on this computer, are not in backups, and go after 14 days.</p>
+    </section>
+
+    <section id="photo-sort" class="panel" hidden>
+      <h2>Sort photos</h2>
+      <p>I look for copies, look-alikes, blurry and dark pictures. Nothing is removed until you tick it and say so. Say "sort my photos" or "find duplicate photos".</p>
+      <form id="photo-form" class="row"><label for="photo-folder">Folder</label><input id="photo-folder" class="wide" maxlength="1000" autocomplete="off" placeholder="Pictures"><button type="submit">Look</button><button type="button" id="photo-stop" hidden>Stop</button></form>
+      <p id="photo-state" role="status"></p>
+      <div id="photo-groups"></div>
+      <div class="row" id="photo-actions" hidden><button type="button" id="photo-delete" class="danger">Remove the ticked ones</button><span id="photo-count" class="hint"></span></div>
+      <p class="hint">Only exact copies are ticked for you. Removed photos go to the recycle bin. Where there is none, they go to a folder called "Cheddar removed" next to them. This happens on your computer only.</p>
+    </section>
     <!-- end of undoing -->
 
     <!-- unlocking -->
