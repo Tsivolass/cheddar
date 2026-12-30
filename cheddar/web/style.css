@@ -365,3 +365,9 @@ button.big, .button.big { min-height: 52px; font-size: 18px; flex: 1; text-align
 .state.ready { border-color: var(--cheddar); color: var(--ink); }
 #features-which { margin: 0; }
 #features-list h3 { margin: 22px 0 6px; }
+
+/* Games and projects */
+.diff { max-height: 240px; overflow: auto; font-size: 12px; white-space: pre; }
+.diff .added { color: var(--work); }
+.diff .removed { color: var(--gone); }
+.counts td:last-child { white-space: nowrap; }
