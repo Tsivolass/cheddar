@@ -110,7 +110,10 @@ def the_app_itself(home, lines, asked):  # noqa: F811
     print("it is at", spot)
     assert abs(spot.lat - 38) < 0.01 and abs(spot.lon - 23) < 0.01
     assert places.save("home") == "Okay, this is home."
-    until(lambda: not here(23.05).place, 90, "it doesn't leave")
+    try:
+        until(lambda: not here(23.05).place, 90, "it doesn't leave")
+    finally:
+        print(places.spots, bool(lines.here()), shell("date +%s; dumpsys location | grep -iE 'cheddar|last location|last mock|enabled=|gps provider|fused provider' | head -50", check=False)[-6000:])
     until(lambda: where("Home"), why="the place isn't on the page")
     see("2-places")
 
