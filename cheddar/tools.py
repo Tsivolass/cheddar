@@ -16,7 +16,7 @@ from typing import Callable
 
 MODULES = ("nearby", "talking", "noticing", "belongings", "showing", "errands", "offline",
            "recording", "playing", "searching", "explaining", "household", "costs", "sharing",
-           "making", "replays", "working", "undoing", "cooking", "rooms", "living", "jointly", "ringing", "unlocking", "features")
+           "making", "replays", "working", "undoing", "cooking", "rooms", "living", "jointly", "ringing", "unlocking", "pocket", "features")
 
 LIMITS = {}     # "/api/...": how many bytes the page may send there, if more than usual. Filled by the page modules
 FILES = {}      # "/name.pdf": function(app, query) that returns (bytes, content type), for what isn't JSON

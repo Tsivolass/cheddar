@@ -135,11 +135,13 @@ def add(a, kit):
     return []
 
 
-def unlock(self, place=None):
+def unlock(self, place=None, seen=False):
     """Of this computer, or of another one of mine. Whoever calls this has made sure that they may."""
     part = self.tools.unlock
     if part is None:
         raise CheddarError("I can't do that in this mode.")
+    if self.tools.whereabouts and not seen:     # `seen`: I saw the owner's face for it, so they are here
+        self.tools.whereabouts.need_near()
     return part.there(place) if place else part.open()
 
 
@@ -155,7 +157,7 @@ def _unlock(self, voice, where=None):
         if not self.store.get_state(BY_VOICE, False):
             return "I don't unlock by voice. Press Unlock on my Control page, or allow it on the Tools page."
         self._need_owner(voice, "unlock computers")
-    return unlock(self, there)
+    return unlock(self, there, voice is not None and not voice.pressed)
 
 
 ROUTES[:0] = EARLY

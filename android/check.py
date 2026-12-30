@@ -19,7 +19,7 @@ import pytest
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tests"))
 
-from cheddar import handset  # noqa: E402
+from cheddar import CheddarError, handset, pocket  # noqa: E402
 from conftest import store  # noqa: E402, F401
 from test_calls import two  # noqa: E402, F401
 from test_ringing import BLOCK, home, soon  # noqa: E402, F401
@@ -80,7 +80,7 @@ def press(words, seconds=40):
 
 def allow():
     """What a person says yes to when they open the app for the first time."""
-    for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
+    for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION"):
         shell(f"pm grant {APP} android.permission.{permission}")
 
 
@@ -91,8 +91,82 @@ def impatient(monkeypatch):
     monkeypatch.setattr(handset, "GONE", 25)
 
 
+def the_app_itself(home, lines, asked):  # noqa: F811
+    """GPS, widgets, messages, and a photo from another app."""
+    places, store = home.a.tools.whereabouts, home.a.store          # noqa: F811
+    print("-- GPS")
+    adb("emu", "geo", "fix", "23.0", "38.0")
+    press("Places")
+    press("GPS on this phone")
+    until(places.sharing, why="GPS doesn't go on")
+    phone = lines.rows()[0]["id"]
+
+    def here(lon, lat=38.0):
+        adb("emu", "geo", "fix", str(lon), str(lat))
+        places._ask(phone, 3)
+        return places.spots.get(phone)
+    spot = until(lambda: here(23.0), 90, "it doesn't say where it is")
+    print("it is at", spot)
+    assert abs(spot.lat - 38) < 0.01 and abs(spot.lon - 23) < 0.01
+    assert places.save("home") == "Okay, this is home."
+    until(lambda: not here(23.05).place, 90, "it doesn't leave")
+    until(lambda: where("Home"), why="the place isn't on the page")
+    see("2-places")
+
+    print("-- widgets")
+    for which, name in (("Talk", "talk"), ("At a glance", "overview")):
+        shell(f"am start -W -n {APP}/.MainActivity")
+        press("More")
+        press(which)
+        until(lambda: where("Add automatically") or where("Add to home screen") or where("Add"), why="the home screen doesn't offer it")
+        see(f"2-widget-{name}")
+        press(next(w for w in ("Add automatically", "Add to home screen", "Add") if where(w)))
+        time.sleep(2)
+    shell("input keyevent HOME")
+    until(lambda: where("Guard off"), why="the widget isn't on the home screen")
+    see("2-home-screen")
+    press("Guard off")
+    until(lambda: store.get_state("guard", False), why="the widget doesn't switch the guard on")
+    until(lambda: where("Guard on"), why="the widget doesn't show it")
+    see("2-guard-on")
+    press("Talk")
+    until(lambda: "cheddar" in asked, why="the widget doesn't call Cheddar")
+    time.sleep(2)
+    see("2-talk")
+
+    print("-- a message")
+    home.phones._alerted("done", "Time to leave.")
+    shell("cmd statusbar expand-notifications")
+    until(lambda: where("Time to leave."), why="there is no notification")
+    see("2-message")
+    shell("cmd statusbar collapse")
+
+    print("-- a photo from another app")
+    photo = HERE / "photo.jpg"
+    cv2.imwrite(str(photo), np.random.default_rng(0).integers(0, 255, (300, 400, 3), np.uint8))
+    adb("push", str(photo), "/sdcard/Pictures/photo.jpg")
+    shell("content call --method scan_volume --uri content://media --arg external_primary", check=False)
+    number = until(lambda: re.findall(r"_id=(\d+)", shell("content query --uri content://media/external/images/media --projection _id", check=False)), why="Android doesn't find the photo")[-1]
+    print(shell(f"am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM content://media/external/images/media/{number} --grant-read-uri-permission"))
+    until(lambda: where("Remember this"), why="the page doesn't get the photo")
+    see("2-shared")
+    press("Remember this")
+    until(lambda: home.a.tools.pocket.photos.rows(), why="the photo isn't kept")
+    press("Close")
+
+
 def test_the_app(impatient, home):  # noqa: F811
     app, lines = home.app, home.phones.lines
+    for part in pocket.add(home.a, home.phones.kit):
+        part.start()
+    asked, dial = [], lines.dial
+
+    def dialled(line, to):
+        asked.append(to)
+        if to == "cheddar":     # there are no ears here
+            raise CheddarError("I heard you.")
+        dial(line, to)
+    lines.dial = dialled
     lines.start()       # from now on it asks
     app.open_at("10.0.2.2")
     file = HERE / "signed.apk"
@@ -109,9 +183,10 @@ def test_the_app(impatient, home):  # noqa: F811
     press("Connect")
     until(lines.here, why="the app doesn't connect")
     print("connected as", lines.rows())
-    until(lambda: where("Cheddar's app") or where("Call"), 60, "the page doesn't open in the app")
+    until(lambda: where("Talk"), 60, "the page doesn't open in the app")
     time.sleep(2)
     see("2-page")
+    the_app_itself(home, lines, asked)
 
     print("-- it rings while the phone is locked")
     shell("input keyevent HOME")
@@ -158,7 +233,8 @@ def test_the_app(impatient, home):  # noqa: F811
     shell("input keyevent WAKEUP")
     shell("wm dismiss-keyguard")
     shell(f"am start -W -n {APP}/.MainActivity")
-    press("Home", 60)
+    press("Calls", 60)
+    press("Call Home")
     until(lambda: home.tsiv.calls.call, why="the phone's call doesn't arrive")
     see("6-calling")
     home.a.handle("answer")

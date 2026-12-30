@@ -28,13 +28,18 @@ import java.util.List;
 
 /** Cheddar's own page, and what the app needs to ring. */
 public final class MainActivity extends Activity {
-    private static final int ASK = 1, ASK_PAGE = 2, FILE = 3;
+    static final String TALK = "app.cheddar.phone.TALK", PHOTO = "app.cheddar.phone.PHOTO";
+    private static final int ASK = 1, ASK_PAGE = 2, FILE = 3, ASK_PLACE = 4, ASK_ALWAYS = 5;
+    private static final int LONGEST = 1920;        // pixels of a photo
 
     private final Runnable look = this::show;
     private WebView page;
     private String at = "";         // the host that the page shows
     private android.app.AlertDialog question;
-    private Intent dial;            // to call once the microphone is allowed
+    private Intent dial;            // to call once the microphone is allowed and there is a line
+    private long dialled;           // since when
+    private String shared;          // a photo from the Share menu, for the page once it is there
+    private boolean opened;         // the page is there
     private PermissionRequest wanted;
     private ValueCallback<Uri[]> files;
 
@@ -102,6 +107,10 @@ public final class MainActivity extends Activity {
     // -- connecting --------------------------------------------------------------------------------------------------
 
     private void open(Intent intent) {
+        String action = intent.getAction() == null ? "" : intent.getAction();
+        boolean known = CallService.kept(this).contains("key"), old = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if (known && !old && action.equals(TALK)) call(new Intent().putExtra("to", "cheddar").putExtra("name", "Cheddar"));
+        if (known && !old && action.equals(Intent.ACTION_SEND)) share(intent);
         setIntent(intent);          // Android can start this screen anew while the question is there: then it asks again
         Uri link = intent.getData();
         if (link != null && "cheddar".equals(link.getScheme()) && "pair".equals(link.getHost())) {
@@ -118,18 +127,24 @@ public final class MainActivity extends Activity {
                         }).setNegativeButton(R.string.cancel, (d, w) -> intent.setData(null)).setOnCancelListener(d -> intent.setData(null)).show();
             }
         }
-        open();
-        if (CallService.kept(this).contains("key")) ask();
+        boolean photo = known && !old && action.equals(PHOTO);
+        if (opened && photo) page.evaluateJavascript("location.hash = '#photo'", null);
+        else if (!opened || link != null) open(photo ? "#photo" : "");
+        if (known) ask();
     }
 
     private void open() {
+        open("");
+    }
+
+    private void open(String part) {
         SharedPreferences kept = CallService.kept(this);
         String host = kept.getString("host", ""), key = kept.getString("key", "");
         show();
         if (host.isEmpty() || key.isEmpty()) return;
         at = host;
         CookieManager.getInstance().setCookie(Pairing.address(host), "key=" + key + "; Path=/; HttpOnly; SameSite=Lax" + (Pairing.plain(host) ? "" : "; Secure"),
-                yes -> page.loadUrl(Pairing.address(host) + "/phone"));
+                yes -> page.loadUrl(Pairing.address(host) + "/pocket?phone=" + kept.getString("id", "") + part));
     }
 
     private void ask() {
@@ -148,6 +163,8 @@ public final class MainActivity extends Activity {
             dial = null;
             if (microphone) call(now);
         }
+        if (code == ASK_PLACE) places();
+        if (code == ASK_ALWAYS) CallService.place(this);
         if (code == ASK_PAGE && wanted != null) {
             give(wanted);
             wanted = null;
@@ -175,7 +192,8 @@ public final class MainActivity extends Activity {
         TextView status = findViewById(R.id.status), fix = findViewById(R.id.fix);
         ((TextView) findViewById(R.id.start_text)).setText(CallService.removed ? R.string.start_again : R.string.start);
         status.setText(missing != 0 ? getString(missing) : CallService.status);
-        findViewById(R.id.bar).setVisibility(known ? View.VISIBLE : View.GONE);
+        findViewById(R.id.bar).setVisibility(known && (missing != 0 || !CallService.connected) ? View.VISIBLE : View.GONE);
+        if (dial != null && CallService.connected && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) call(dial);
         fix.setVisibility(missing != 0 ? View.VISIBLE : View.GONE);
     }
 
@@ -203,9 +221,80 @@ public final class MainActivity extends Activity {
             return;
         }
         CallService s = CallService.here;
-        if (s == null) return;
+        if (s == null || !CallService.connected) {      // from a widget the app starts first, and then the line
+            if (dial == null) dialled = android.os.SystemClock.elapsedRealtime();
+            dial = what;
+            CallService.check(this);
+            page.postDelayed(this::late, 12_000);
+            return;
+        }
+        dial = null;
         s.dial(what.getStringExtra("to"), what.getStringExtra("name"));
         startActivity(new Intent(this, CallActivity.class));
+    }
+
+    private void late() {
+        if (dial == null || android.os.SystemClock.elapsedRealtime() - dialled < 11_000) return;
+        dial = null;
+        android.widget.Toast.makeText(this, R.string.no_line, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    // -- where this phone is -----------------------------------------------------------------------------------------
+
+    private void places(boolean on) {
+        Where.keep(this, on);
+        if (on && !Where.allowed(this)) requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
+        else places();
+    }
+
+    private void places() {
+        if (Where.on(this) && !Where.allowed(this)) {
+            Where.keep(this, false);
+            android.widget.Toast.makeText(this, R.string.need_place, android.widget.Toast.LENGTH_LONG).show();
+        } else if (Where.on(this) && !Where.always(this) && Build.VERSION.SDK_INT >= 29) {
+            CallService.place(this);
+            new android.app.AlertDialog.Builder(this).setTitle(R.string.always_title).setMessage(R.string.always_text)
+                    .setPositiveButton(R.string.go_on, (d, w) -> requestPermissions(new String[] {Manifest.permission.ACCESS_BACKGROUND_LOCATION}, ASK_ALWAYS)).setNegativeButton(R.string.not_now, null).show();
+            return;
+        }
+        CallService.place(this);
+    }
+
+    // -- a photo from another app ------------------------------------------------------------------------------------
+
+    @SuppressWarnings("deprecation")
+    private void share(Intent intent) {
+        Uri from = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (from == null || !"content".equals(from.getScheme())) return;
+        new Thread(() -> {
+            try {
+                android.graphics.Bitmap photo;
+                if (Build.VERSION.SDK_INT >= 28) {
+                    photo = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(getContentResolver(), from), (decoder, about, source) -> {
+                        decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                        int most = Math.max(about.getSize().getWidth(), about.getSize().getHeight());
+                        if (most > LONGEST) decoder.setTargetSize(Math.max(1, about.getSize().getWidth() * LONGEST / most), Math.max(1, about.getSize().getHeight() * LONGEST / most));
+                    });
+                } else {
+                    photo = android.provider.MediaStore.Images.Media.getBitmap(getContentResolver(), from);
+                }
+                java.io.ByteArrayOutputStream jpeg = new java.io.ByteArrayOutputStream();
+                photo.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, jpeg);
+                String data = android.util.Base64.encodeToString(jpeg.toByteArray(), android.util.Base64.NO_WRAP);
+                runOnUiThread(() -> {
+                    shared = data;
+                    pass();
+                });
+            } catch (java.io.IOException | RuntimeException e) {
+                runOnUiThread(() -> android.widget.Toast.makeText(this, R.string.no_photo, android.widget.Toast.LENGTH_LONG).show());
+            }
+        }, "photo").start();
+    }
+
+    private void pass() {
+        if (!opened || shared == null) return;
+        page.evaluateJavascript("window.sharedPhoto && sharedPhoto('" + shared + "')", null);       // only letters, digits, + / and =
+        shared = null;
     }
 
     private final class Pages extends WebViewClient {
@@ -215,6 +304,10 @@ public final class MainActivity extends Activity {
             if ("cheddar".equals(link.getScheme())) {
                 if ("dial".equals(link.getHost()) && request.hasGesture() && ours(Uri.parse(String.valueOf(view.getUrl()))))
                     call(new Intent().putExtra("to", link.getQueryParameter("to")).putExtra("name", link.getQueryParameter("name")));
+                boolean mine = ours(Uri.parse(String.valueOf(view.getUrl())));
+                if ("gps".equals(link.getHost()) && mine) places("1".equals(link.getQueryParameter("on")));
+                if ("widget".equals(link.getHost()) && mine && !Widgets.offer(MainActivity.this, link.getQueryParameter("which")))
+                    android.widget.Toast.makeText(MainActivity.this, R.string.by_hand, android.widget.Toast.LENGTH_LONG).show();
                 if ("update".equals(link.getHost()) && request.hasGesture()) {
                     String host = CallService.kept(MainActivity.this).getString("host", ""), key = CallService.kept(MainActivity.this).getString("key", "");
                     show(Uri.parse(Pairing.address(host) + "/phone?key=" + key));       // apps are installed from the browser
@@ -236,7 +329,20 @@ public final class MainActivity extends Activity {
 
         @Override
         public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+            opened = false;
             findViewById(R.id.lost).setVisibility(View.GONE);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            opened = ours(Uri.parse(url)) && "/pocket".equals(Uri.parse(url).getPath());
+            pass();
+        }
+
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse answer) {
+            // A Cheddar that is older than this app only has the page for calls.
+            if (request.isForMainFrame() && answer.getStatusCode() == 404 && "/pocket".equals(request.getUrl().getPath())) view.loadUrl(Pairing.address(at) + "/phone");
         }
 
         @Override

@@ -286,6 +286,8 @@ class Lines:
     def __init__(self, store, dial, people=lambda: []):
         self.store, self.dial, self.people = store, dial, people
         self.lock, self.open = threading.RLock(), {}
+        self.heard = {}             # event: function(line, what it said), for what isn't about calls
+        self.arrived = lambda line: None    # told when a phone has connected
         self.ringing = None         # the Ringing that a phone which connects now takes part in
         self.stopped = threading.Event()
 
@@ -395,6 +397,7 @@ class Lines:
         if old:                 # the phone went from Wi-Fi to the mobile network, and the old line hasn't noticed yet
             self._drop(old)
         line.tell("welcome", name=name, people=self.people())
+        self.arrived(line)
         call = self.ringing
         if call and not call.over:
             call.join(line)
@@ -417,6 +420,8 @@ class Lines:
             elif event == "ping":
                 if call:
                     call.ping()
+            elif event in self.heard:
+                self.heard[event](line, said)
             elif call and said.get("id") == call.id and event in ("answer", "decline", "end"):
                 call.event(line, event)
 

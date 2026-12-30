@@ -434,6 +434,17 @@
       <label class="switch" id="unlock-voice-row" hidden><input type="checkbox" id="unlock-voice"><span>Also by voice, when I see my owner's face. Somebody could show me a photo of it, so leave this off if that worries you.</span></label>
     </section>
     <!-- end of unlocking -->
+
+    <!-- pocket -->
+    <section id="pocket" class="panel" hidden>
+      <h2>Places and photos</h2>
+      <p>With Cheddar's app and GPS on, I time your trips, tell you when to leave, and the guard can follow your phones.</p>
+      <p id="pocket-state" role="status"></p>
+      <ul id="pocket-places"></ul>
+      <div class="row"><a class="button" href="/pocket#places">Open the app's page</a></div>
+      <p class="hint">A phone's position goes straight to this computer and nowhere else: not to a friend, and not to Claude. I keep the places you named and how long the way took, not the way itself.</p>
+    </section>
+    <!-- end of pocket -->
     </div>
     <div id="games" class="group" data-name="Games and projects" hidden>
     <!-- recording -->
@@ -1077,6 +1088,7 @@
 <script src="/tools-jointly.js"></script>
 <script src="/tools-ringing.js"></script>
 <script src="/tools-unlocking.js"></script>
+<script src="/tools-pocket.js"></script>
 <script src="/tools-features.js"></script>
 </body>
 </html>

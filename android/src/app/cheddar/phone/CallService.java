@@ -28,18 +28,20 @@ import org.json.JSONObject;
 
 /** Stays there all the time and holds the line to Cheddar, so that the phone rings at once. */
 public final class CallService extends Service implements Line.Ears {
-    static final String ANSWER = "answer", END = "end", CHECK = "check";
-    private static final int STAYS = 1, RINGS = 2, MISSED = 3;
+    static final String ANSWER = "answer", END = "end", CHECK = "check", GUARD = "guard";
+    private static final int STAYS = 1, RINGS = 2, MISSED = 3, SAYS = 4;
     private static final long CHECK_EVERY = 15 * 60_000;
     private static final long DARK = 2_000;          // so long the screen may take to light up
 
     static volatile CallService here;           // null while it isn't running
     static volatile String status = "Not connected yet.";
+    static volatile boolean connected;
     static volatile boolean removed;            // Cheddar's owner took this phone off the list
     private static final Set<Runnable> screens = new CopyOnWriteArraySet<>();      // told on the main thread: look again
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Line line;
+    private Where where;
     private volatile Call call;
     private volatile Sound sound;
     private Bell bell;
@@ -93,6 +95,26 @@ public final class CallService extends Service implements Line.Ears {
         }
     }
 
+    /** Guard mode, from a widget or a tile. */
+    static void toggle(Context context) {
+        CallService s = here;
+        if (s != null && connected) s.line.tell("guard", "on", Widgets.guard(context) ? "false" : "true");
+        else {
+            check(context);
+            android.widget.Toast.makeText(context, R.string.no_line, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** GPS was switched on or off, or Android allows it now. */
+    static void place(Context context) {
+        CallService s = here;
+        if (s == null) start(context, null);
+        else s.main.post(() -> {
+            s.stay();
+            s.where.look();
+        });
+    }
+
     static Call now() {
         CallService s = here;
         return s == null ? null : s.call;
@@ -114,7 +136,8 @@ public final class CallService extends Service implements Line.Ears {
         calls.setSound(null, null);         // `Bell` rings
         calls.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         NotificationChannel missed = new NotificationChannel("missed", "Missed calls", NotificationManager.IMPORTANCE_DEFAULT);
-        for (NotificationChannel one : new NotificationChannel[] {quiet, calls, missed}) notes.createNotificationChannel(one);
+        NotificationChannel says = new NotificationChannel("says", "What Cheddar tells you", NotificationManager.IMPORTANCE_HIGH);
+        for (NotificationChannel one : new NotificationChannel[] {quiet, calls, missed, says}) notes.createNotificationChannel(one);
         PowerManager power = getSystemService(PowerManager.class);
         awake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cheddar:call");
         awake.setReferenceCounted(false);
@@ -131,14 +154,17 @@ public final class CallService extends Service implements Line.Ears {
             }
         };
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks);
+        where = new Where(this, (event, more) -> line != null && line.tell(event, more));
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int number) {
         stay();
         if (line == null) connect();
+        if (Where.on(this)) where.look();
         String what = intent == null || intent.getAction() == null ? "" : intent.getAction();
         if (what.equals(END)) end();
+        if (what.equals(GUARD)) toggle(this);
         checkLater();
         return START_STICKY;
     }
@@ -151,6 +177,8 @@ public final class CallService extends Service implements Line.Ears {
     @Override
     public void onDestroy() {
         here = null;
+        connected = false;
+        where.stop();
         finish("");
         if (line != null) line.end();
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
@@ -163,8 +191,17 @@ public final class CallService extends Service implements Line.Ears {
         Notification.Builder note = new Notification.Builder(this, "line").setSmallIcon(R.drawable.phone).setOngoing(true)
                 .setContentTitle(talking ? now.name : "Cheddar").setContentText(talking ? "You're on a call" : status).setContentIntent(screen(talking));
         int microphone = talking && Build.VERSION.SDK_INT >= 30 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0;
-        if (Build.VERSION.SDK_INT < 30) startForeground(STAYS, note.build());
-        else startForeground(STAYS, note.build(), Build.VERSION.SDK_INT < 34 ? microphone : microphone | ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        if (Build.VERSION.SDK_INT < 29) {
+            startForeground(STAYS, note.build());
+            return;
+        }
+        int types = Build.VERSION.SDK_INT < 34 ? microphone : microphone | ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+        int place = Where.on(this) && Where.allowed(this) ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0;
+        try {
+            startForeground(STAYS, note.build(), types | place);
+        } catch (SecurityException e) {     // after a new start of the phone, without "all the time": then only once the app is open
+            startForeground(STAYS, note.build(), types);
+        }
     }
 
     private PendingIntent screen(boolean ofCall) {
@@ -189,8 +226,10 @@ public final class CallService extends Service implements Line.Ears {
 
     @Override
     public void connected(boolean yes, String problem) {
+        connected = yes;
         status = yes ? "Connected. This phone rings when Cheddar calls." : problem;
         main.post(() -> {
+            if (yes && here == this) where.connected();
             if (!yes) finish("The connection broke off.");
             if (here == this && call == null) stay();
             show();
@@ -229,6 +268,17 @@ public final class CallService extends Service implements Line.Ears {
                 break;
             case "stop":
                 if (now != null && (id.isEmpty() || now.id.isEmpty() || id.equals(now.id))) finish(what.optString("text"));
+                break;
+            case "where":
+                where.now();
+                break;
+            case "glance":
+                Widgets.show(this, what);
+                break;
+            case "note":
+                Notification.Builder said = new Notification.Builder(this, "says").setSmallIcon(R.drawable.phone).setAutoCancel(true).setContentTitle("Cheddar").setContentText(what.optString("text"))
+                        .setStyle(new Notification.BigTextStyle().bigText(what.optString("text"))).setContentIntent(screen(false));
+                getSystemService(NotificationManager.class).notify(what.optString("text"), SAYS, said.build());
                 break;
             case "removed":
                 kept(this).edit().remove("key").apply();
