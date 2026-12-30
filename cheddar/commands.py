@@ -228,6 +228,8 @@ class Assistant:
         said_on_call = self.calls and self.calls.handle(t, voice)
         if said_on_call:
             return Reply(said_on_call, silent=said_on_call == calls.ON_THE_LINE)
+        if self.tools.sleep and self.tools.sleep.on and self.is_owner(voice):
+            self.tools.sleep.heard(t)       # "good night" and "I'm up" count for the sleep log, whatever answers them
         rang = self.routines and self.routines.heard()
         if rang and re.fullmatch(r"(?:okay|ok|stop|enough|cancel|quiet|silence|shut up|thanks|thank you|i(?:'m| am) (?:up|awake)|yes|got it|turn (?:it|the alarm|the timer) off|turn off the (?:alarm|timer)|stop (?:it|the (?:alarm|timer)))", t):
             return Reply("Okay.")
