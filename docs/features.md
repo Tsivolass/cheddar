@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-136 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+140 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -134,6 +134,10 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **A hint** | Gives you a small nudge first, the solution only if you ask. | “give me a hint”, “another hint”, “what's the solution” | A Claude key |
 | **Two more games** | Counts along, and tells you when it was the last one. | “two more games”, “how many games left” |  |
 | **Game night** | Finds an evening when you're both free, and starts the game. | “plan a game night with Fame”, “when is the game night” | Another Cheddar that is linked with this one |
+| **Trailer** | Cuts the best moments of your clips into one video, on the beat of your music. | “make a 30 second trailer from my best clips”, “make a trailer”, “stop the trailer” | Windows |
+| **Coach** | Names up to three mistakes in your last clip, and what to do instead. | “what did I do wrong”, “coach me”, “look at my last match”, “what do I keep doing wrong” | Windows, a Claude key |
+| **Where was I** | Tells you where you were in a game, from your notes and its last pictures. | “where was I in Elden Ring”, “what was I doing in this game”, “note for this game: the key is in the tower”, “remember where I was in my games” | Windows, off at first |
+| **Save keeper** | Keeps copies of the saves of your games, and brings one back. | “back up my saves”, “bring back my save from yesterday”, “always back up my saves”, “what saves do you have” |  |
 
 ## Making games
 

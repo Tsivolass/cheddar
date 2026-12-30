@@ -137,6 +137,11 @@ TOPICS = {
         _f("A hint", "Gives you a small nudge first, the solution only if you ask.", "give me a hint / another hint / what's the solution", "claude"),
         _f("Two more games", "Counts along, and tells you when it was the last one.", "two more games / how many games left"),
         _f("Game night", "Finds an evening when you're both free, and starts the game.", "plan a game night with Fame / when is the game night", "friend"),
+        _f("Trailer", "Cuts the best moments of your clips into one video, on the beat of your music.", "make a 30 second trailer from my best clips / make a trailer / stop the trailer", "windows"),
+        _f("Coach", "Names up to three mistakes in your last clip, and what to do instead.", "what did I do wrong / coach me / look at my last match / what do I keep doing wrong", "windows claude"),
+        _f("Where was I", "Tells you where you were in a game, from your notes and its last pictures.", "where was I in Elden Ring / what was I doing in this game / note for this game: the key is in the tower / remember where I was in my games", "windows",
+           ("where was i", False, "remember where I was in my games")),
+        _f("Save keeper", "Keeps copies of the saves of your games, and brings one back.", "back up my saves / bring back my save from yesterday / always back up my saves / what saves do you have"),
     ],
     "Making games": [
         _f("Unity partner", "Explains what is wrong with a build, and opens the line.", "what's wrong with the build / open the error / ask claude about this error"),

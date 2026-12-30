@@ -530,6 +530,54 @@
     <!-- end of making -->
 
     <!-- replays -->
+    <section id="trailer" class="panel" hidden>
+      <h2>Trailer</h2>
+      <p>I pick the loudest and busiest moments of your clips and cut them into one video, on the beat of your music. Say "make a 30 second trailer".</p>
+      <form id="trailer-form">
+        <div class="row"><label for="trailer-length">Seconds</label><input id="trailer-length" type="number" min="10" max="180" required>
+          <label for="trailer-fps">Pictures a second</label><select id="trailer-fps"><option value="0">as the videos</option><option value="30">30</option><option value="60">60</option></select></div>
+        <div class="row"><label for="trailer-title">Title at the start and end</label><input id="trailer-title" class="wide" maxlength="80" autocomplete="off" placeholder="Leave empty for none"></div>
+        <div class="row"><label for="trailer-music">Music file</label><input id="trailer-music" class="wide" maxlength="500" autocomplete="off" placeholder="C:\Users\you\Music\song.mp3"></div>
+        <div class="row"><button type="button" id="trailer-find">Find the moments</button><button type="submit" id="trailer-make">Make the trailer</button><button type="button" id="trailer-stop" hidden>Stop</button><button type="button" id="trailer-show" hidden>Open the folder</button></div>
+      </form>
+      <p id="trailer-state" role="status"></p>
+      <ul id="trailer-moments" class="lines"></ul>
+      <form id="trailer-add" class="row"><label for="trailer-path">Another video</label><input id="trailer-path" class="wide" maxlength="500" required autocomplete="off" placeholder="The whole path of the file"><button type="submit">Add</button></form>
+      <ul id="trailer-files" class="lines"></ul>
+      <p class="hint">I use as many of the strongest ticked moments as fit, in the order you see. Untick one to leave it out, or move it up and down. I never write over a file, and I wait while a game runs.</p>
+    </section>
+
+    <section id="coach" class="panel" hidden>
+      <h2>Coach</h2>
+      <p>Say "what did I do wrong" after a clip. I name up to three mistakes and what to do instead.</p>
+      <form id="coach-form" class="row"><label for="coach-clip">Clip</label><select id="coach-clip"></select><button type="submit" id="coach-go">Look at it</button></form>
+      <p id="coach-state" role="status"></p>
+      <p id="coach-habit"></p>
+      <div id="coach-list"></div>
+      <div class="row"><button type="button" id="coach-forget" class="danger" hidden>Delete all advice</button></div>
+      <p class="hint">Up to 12 small pictures from the clip go to Claude, with faces hidden, only when you ask. It costs a few cents each time, at most 10 times a day. Not during a match against others.</p>
+    </section>
+
+    <section id="wherewas" class="panel" hidden>
+      <h2>Where was I?</h2>
+      <p>Back in a game after weeks? Say "where was I in Elden Ring". While you play you can say "note for this game: the key is in the tower".</p>
+      <label class="switch"><input type="checkbox" id="where-on"><span>Keep the last 3 pictures of each game</span></label>
+      <p id="where-state" role="status"></p>
+      <form id="where-form" class="row"><label for="where-game">Game</label><input id="where-game" maxlength="80" required autocomplete="off"><label for="where-words">Note</label><input id="where-words" class="wide" maxlength="300" required autocomplete="off"><button type="submit">Add the note</button></form>
+      <div id="where-list"></div>
+      <p class="hint">The pictures are taken every few minutes, with faces hidden, and stay on this computer. When you ask, Claude looks at them if you have a key.</p>
+    </section>
+
+    <section id="saves" class="panel" hidden>
+      <h2>Saves of your games</h2>
+      <p>I keep copies of your saves, so that a broken or lost one can come back. Say "back up my saves" or "bring back my save from yesterday".</p>
+      <label class="switch"><input type="checkbox" id="saves-all"><span>Copy the saves of all games by myself when they change</span></label>
+      <p id="saves-where" class="hint"></p>
+      <p id="saves-none" class="hint" hidden>I don't see the saves of any game yet. Play one with this switched on, or choose its folder below.</p>
+      <div id="saves-list"></div>
+      <form id="saves-form" class="row"><label for="saves-name">Game</label><input id="saves-name" maxlength="80" required autocomplete="off"><label for="saves-folder">Folder of its saves</label><input id="saves-folder" class="wide" maxlength="500" required autocomplete="off"><button type="submit">Use this folder</button></form>
+      <p class="hint">Close a game before you bring a save back. Steam Cloud may put its own copy back; if it does, switch Steam Cloud off for that game and try again.</p>
+    </section>
     <!-- end of replays -->
     </div>
     <div id="my-things" class="group" data-name="Things and shopping" hidden>
