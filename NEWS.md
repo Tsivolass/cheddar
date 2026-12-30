@@ -9,7 +9,7 @@ The part about the newest version is shown on the Settings page before it is ins
 - Security with GPS, each off until you want it: guard mode when every phone has left, a call about strangers, unlocking only near home, and your face only counts if your phone is home too.
 - Widgets: talk, "What's that?", guard mode, and on Android everything at a glance. Android also has guard mode in the quick settings.
 - What I tell you arrives as a notification on the phone.
-- Install the app again to get all this. On Android, press the yellow line in the app. [How](docs/phone.md)
+- Install the app again to get all this. On Android, open the app, scroll down and press Get the app. [How](docs/phone.md)
 
 ## 3.1.10
 - "Find my phone" rings until you pick it up or 45 seconds are over. It sometimes stopped early.
