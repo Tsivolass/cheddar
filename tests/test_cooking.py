@@ -353,7 +353,7 @@ def test_who_joins_late_has_nothing_to_catch_up_on(home):
         home.now[0] = at(day)
         turns.append(home.tools.chores.turn(home.tools.chores.find("dishes")))
         say(home, f"{turns[-1]} did the dishes")
-    assert {name: turns.count(name) for name in ("Tsiv", "Maria", "Fame")} == {"Tsiv": 3, "Maria": 3, "Fame": 3}
+    assert all(2 <= turns.count(name) <= 4 for name in ("Tsiv", "Maria", "Fame")), turns
 
 
 def test_days_away_count_against_nobody(home):

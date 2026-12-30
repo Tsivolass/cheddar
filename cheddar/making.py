@@ -432,7 +432,7 @@ def _which_fit(self, voice):
 # -- balance ----------------------------------------------------------------------------------------------------------------------------
 
 
-@early(r"(?:test|balance test) (?:my|the) (?:level|game's balance)(?: tonight| overnight)?", r"(?:(?:run|start|do) )?(?:a |the )?balance test(?: (?:tonight|overnight))?(?: (?:of|on) (?:my|the) (?:level|game))?",
+@early(r"(?:test|balance test) (?:my|the) (?:level|game's balance)(?: tonight| overnight| now)?", r"(?:(?:run|start|do) )?(?:a |the )?balance test(?: (?:tonight|overnight|now))?(?: (?:of|on) (?:my|the) (?:level|game))?",
        r"test the balance of (?:my|the) (?:level|game)(?: tonight)?", claude=True)
 def _balance_test(self, voice):
     making = _here(self)
