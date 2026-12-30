@@ -31,6 +31,7 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $ANDROID_AVD_HOME
           sdk=$ANDROID_HOME/cmdline-tools/latest/bin
           yes | $sdk/sdkmanager --install emulator platform-tools "system-images;android-34;google_apis;x86_64" > /dev/null
           echo no | $sdk/avdmanager create avd -n phone -k "system-images;android-34;google_apis;x86_64" -d pixel_6
@@ -41,6 +42,7 @@ jobs:
           pytest -q -s android/check.py
       - if: always()
         run: |
+          grep -v "^WARNING: Ignoring" emulator.log | tail -40; ls -R $HOME/avd | head; ls -la /dev/kvm; df -h . | tail -1
           pip install -q pillow
           python - <<'E'
           import base64, glob, io
