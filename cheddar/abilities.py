@@ -83,6 +83,11 @@ TOPICS = {
         _f("Find a game asset", "Finds textures, sounds and models on your disk by a description.", "find a stone texture", "", ("file search", False, "switch on file search")),
         _f("What you copied", "Brings back links and text you copied in the last three days.", "paste the link I copied this morning", "windows", ("copied", False, "remember what I copy")),
         _f("Screen memory", "Remembers which pages and programs were open, so you find them again.", "what was that site I had open yesterday", "windows", ("screen memory", False, "screen memory on")),
+        _f("Meeting mode", "Pauses music, keeps quiet, puts your private windows away and opens your notes.", "meeting mode / I have a meeting / meeting is over / hide Discord in meetings"),
+        _f("Before you send", "Looks over what you wrote for a missing attachment, gaps, a wrong date and secrets.", "check this before I send it / is this okay to send / fix it", "windows", better="Claude also looks at tone and mistakes."),
+        _f("Inbox in a minute", "Says who needs something from you, and drafts an answer. It never marks or sends anything.", "what needs me in my inbox / read my important mails / draft an answer to Maria",
+           better="Connect your mail on the Tools page. Claude makes it much better."),
+        _f("Leaked passwords", "Looks up whether a password has turned up in a leak, without sending the password.", "has my password leaked"),
         _f("Your honest week", "Says how much time went into what.", "how was my week", "", ("honest week", False, "Switch it on on the Records page")),
     ],
     "Your day": [

@@ -66,7 +66,8 @@ def add(assistant, announce, alerts=None, voice=lambda: None, show=lambda page: 
         workout = Workout(store, house, aloud)
         a.coach = Coach(Sitting(store, house, aloud, busy=lambda: playing() or quiet() or bool(a.calls and a.calls.call) or workout.active), workout)
         parts += [a.rewind, a.coach]
-    kit = tools.Kit(announce, lambda words, page="": alerts("done", words, page), voice, show, note, quiet, playing)
+    kit = tools.Kit(announce, lambda words, page="": alerts("done", words, page), voice, show, note, quiet,
+                    lambda: playing() or bool(a.tools.meeting and a.tools.meeting.on))
     return parts + tools.add(a, kit)
 
 

@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 import numpy as np
 
-from . import api, control, everyday, records, tools  # noqa: F401  (each adds what the pages can ask for)
+from . import api, control, everyday, leaked, records, tools  # noqa: F401  (each adds what the pages can ask for)
 from . import CheddarError
 from .camera import decode_jpeg, encode_jpeg
 from .alerts import Alerts
@@ -321,7 +321,7 @@ class App:
 
     def ask(self, words):
         with self.ask_lock:
-            self.note(f"you: {words}")
+            self.note(f"you: {leaked.hidden(words)}")
             reply = self.assistant.handle(words)
             self.note(f"cheddar: {reply.text}", reply.snapshot)
         if reply.quit:

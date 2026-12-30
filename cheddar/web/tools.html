@@ -269,6 +269,60 @@
     <!-- end of offline -->
 
     <!-- working -->
+    <section id="meeting" class="panel" hidden>
+      <h2>Meeting mode</h2>
+      <p>I pause what plays, keep quiet, put your private windows out of the way and open your notes. Say "meeting mode", and afterwards "meeting is over".</p>
+      <div class="row"><button type="button" id="meeting-switch" class="main">Start</button><span id="meeting-state" class="hint" role="status"></span></div>
+      <h3>Windows to hide</h3>
+      <form id="meeting-add" class="row"><label for="meeting-name">A program, or a word in a title</label><input id="meeting-name" minlength="3" maxlength="40" required autocomplete="off"><button type="submit">Add</button></form>
+      <div id="meeting-suggested" class="row"></div>
+      <ul id="meeting-list" class="lines"></ul>
+      <form id="meeting-notes-form" class="row"><label for="meeting-notes">Open for notes</label><input id="meeting-notes" class="wide" maxlength="300" autocomplete="off" placeholder="a new text file"><button type="submit">Save</button></form>
+      <p class="hint">Leave it empty for a new file in Documents, Cheddar, Notes. Or type a web address, the name of a program, or "none".</p>
+      <label class="switch"><input type="checkbox" id="meeting-auto"><span>Start by itself when a video meeting in my calendar begins</span></label>
+      <label class="switch"><input type="checkbox" id="meeting-written"><span>In a meeting, answer in writing only</span></label>
+      <p class="hint">Windows does not let me switch its own notifications off, so turn on "Do not disturb" yourself. Reminders and calls still reach your phone, if you have set it up.</p>
+    </section>
+
+    <section id="proofread" class="panel" hidden>
+      <h2>Before you send</h2>
+      <p>Select what you wrote and say "check this before I send it". I look for a missing attachment, gaps left to fill, a wrong date and secrets, and then ask Claude if you have a key. You can also paste a text here.</p>
+      <form id="proofread-form"><div class="fields"><label for="proofread-text">Your text</label><textarea id="proofread-text" rows="4" maxlength="6000" required></textarea></div><div class="row"><button type="submit" id="proofread-go">Check it</button></div></form>
+      <div id="proofread-found" hidden>
+        <ul id="proofread-problems" class="lines"></ul>
+        <div id="proofread-new" hidden>
+          <h3>With the changes</h3>
+          <pre id="proofread-corrected"></pre>
+          <div class="row"><button type="button" id="proofread-copy">Copy</button></div>
+        </div>
+      </div>
+      <p class="hint">I never press send, and I don't keep your text.</p>
+    </section>
+
+    <section id="inbox" class="panel" hidden>
+      <h2>Your inbox in a minute</h2>
+      <p>I read your unread mail from the last three days and tell you who needs you. Nothing is marked as read and nothing is sent. Say "what needs me in my inbox".</p>
+      <form id="mail-form">
+        <div class="row"><label for="mail-address">Mail address</label><input id="mail-address" type="email" class="wide" maxlength="200" required autocomplete="off"></div>
+        <div class="row"><label for="mail-password">App password</label><input id="mail-password" type="password" maxlength="200" required autocomplete="new-password"></div>
+        <div class="row"><label for="mail-host">Mail server</label><input id="mail-host" maxlength="200" autocomplete="off" autocapitalize="none" placeholder="only if it isn't Gmail, iCloud or Yahoo"><button type="submit" id="mail-save">Connect</button></div>
+        <p class="hint">An app password is a second password just for this. Make one for <a id="mail-gmail" target="_blank" rel="noreferrer">Gmail</a>, <a id="mail-icloud" target="_blank" rel="noreferrer">iCloud</a> or <a id="mail-yahoo" target="_blank" rel="noreferrer">Yahoo</a>. Outlook and Hotmail no longer allow this.</p>
+      </form>
+      <div id="mail-there" hidden>
+        <div class="row"><button type="button" id="mail-look" class="main">What needs me?</button><button type="button" id="mail-off">Disconnect</button><span id="mail-who" class="hint"></span></div>
+        <p id="mail-said" class="hint" role="status"></p>
+        <ul id="mail-list" class="lines"></ul>
+        <p class="hint">With a Claude key, short pieces of at most twelve mails go to Claude. Without one, everything stays on this computer and I guess.</p>
+      </div>
+    </section>
+
+    <section id="password" class="panel" hidden>
+      <h2>Has my password leaked?</h2>
+      <p>Type it below, never say it out loud. It stays in this browser: only five letters of its fingerprint are sent, which many other passwords share.</p>
+      <form id="password-form" class="row"><label for="password-words">Password</label><input id="password-words" type="password" maxlength="200" required autocomplete="off" autocapitalize="none" spellcheck="false"><button type="submit" id="password-go">Check</button></form>
+      <p id="password-answer" class="big-answer" role="status"></p>
+      <p id="password-insecure" class="note" hidden>This only works when the page is opened on the computer that runs me, or with a safe https address.</p>
+    </section>
     <!-- end of working -->
 
     <!-- undoing -->
