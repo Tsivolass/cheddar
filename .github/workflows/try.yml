@@ -16,3 +16,8 @@ jobs:
           & $csc /nologo /target:winexe /optimize /platform:x64 /out:cheddar\CheddarUnlock.exe /win32icon:windows\cheddar.ico /win32manifest:windows\app.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Security.dll windows\Unlock.cs
           if ($LASTEXITCODE) { throw "It doesn't compile" }
       - run: windows\check_unlock.ps1 cheddar\CheddarUnlock.exe
+      - if: always()
+        run: Get-Content C:\look\log.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: look, path: "C:\\look"}
