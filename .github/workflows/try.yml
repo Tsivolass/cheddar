@@ -19,5 +19,9 @@ jobs:
       - if: always()
         run: Get-Content C:\look\log.txt
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: look, path: "C:\\look"}
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem C:\look\*.png | Where-Object { $_.Name -match "^(00|01|03|06|07|08|10|14)-" } | ForEach-Object {
+            $big = [Drawing.Image]::FromFile($_.FullName); $small = New-Object Drawing.Bitmap($big, 512, 384); $m = New-Object IO.MemoryStream
+            $small.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); "PIC $($_.Name) " + [Convert]::ToBase64String($m.ToArray())
+          }
