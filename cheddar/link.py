@@ -67,7 +67,7 @@ TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TAILNET6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 
 PAIR, ASK, LEARN, DO, CALL, NEAR = "/link/pair", "/link/ask", "/link/learn", "/link/do", "/link/call", "/link/near"
-SWITCHES = ("home", "things", "training", "control", "power", "calls", "one", "receive", "keep", "together")
+SWITCHES = ("home", "things", "training", "control", "power", "calls", "one", "receive", "keep", "together", "faces")
 SHARED_BY = {"home": "home", "thing": "things", "training": "training"}  # question -> the switch that allows it
 
 NO_TAILSCALE = "Tailscale isn't running on this computer, so I can't reach your friends. I'll keep checking for it."

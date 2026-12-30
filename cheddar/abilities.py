@@ -159,6 +159,8 @@ TOPICS = {
         _f("Watch together", "The same film at the same second in both homes.", "watch Dune with Fame", "friend windows"),
         _f("Draw on one picture", "During a video call, both of you draw on what the camera sees. The button is on the Home page.", "", "friend camera"),
         _f("Share what it learned", "Your Cheddars learn from each other what things look like. The switch is in Settings, under Friends.", "", "friend"),
+        _f("Know the same faces", "What each Cheddar learned about a face counts on all of them. Off until both switch it on in Settings, under Friends. You can leave people out.",
+           "don't share Maria's face / share Maria's face", "friend"),
         _f("Safe copy", "A locked copy of its memory at a friend's or on your other computer.", "is my safe copy up to date / make a safe copy", "friend"),
     ],
     "Several Cheddars": [

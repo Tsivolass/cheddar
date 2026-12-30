@@ -7,6 +7,7 @@ const SHARES = [
   ["calls", "Call you, and speak out loud here", (name) => `${name} can call this Cheddar, with voice or video, and send you a message that I say out loud. They hear and see nothing until you answer. At night only the message is kept.`],
   ["together", "Do things together", (name) => `You both see one shared board, can watch the same film at the same time, and plan a game night. ${name} learns on which evenings you're free, never why not.`],
   ["training", "What things look like", (name) => `${name}'s Cheddar gets the names you taught yours, and for each picture only the part inside the box you drew, never the room. Faces in it are hidden, and private things are left out.`],
+  ["faces", "Know the same faces", (name) => `Your Cheddars recognise the same people: the looks at a face that ${name}'s learned count here too, and yours there. It needs this switch on both sides. Only numbers are sent, never a picture. Leave somebody out under People I know. Only do this with somebody you trust: it counts for your owner's face too.`],
   ["control", "Play and open things here", (name) => `${name} can open programs and well-known sites on this computer, play videos and music, change the volume and show a message. Never your files. I say it out loud here each time.`],
   ["power", "Turn this computer off and on", (name) => `${name} can also lock it, put it to sleep, restart it, turn it off, wake it, and close programs. Whoever sits here has 15 seconds to stop it.`],
 ];
@@ -59,14 +60,17 @@ function show() {
   $("no-faces").hidden = faces.length > 0;
   keyed($("face-list"), faces, (f) => f.name, (f) => el("li", {}, el("div", {}, el("strong"), el("span", { className: "hint" })),
     el("label", { className: "switch" }, el("input", { type: "checkbox", onchange: (e) => giveBypass(f.name, e.target) }), el("span", {}, "Counts as my owner")),
+    el("label", { className: "switch" }, el("input", { type: "checkbox", onchange: (e) => change("/api/face/share", { name: f.name, on: e.target.checked }).then(reload) }), el("span", {}, "Shared with my other Cheddars")),
     button("Forget", async () => {
       if (await confirmFirst(`Forget ${sentence(f.name)}'s face?`, "I'll call them someone I don't know again, also in what I remember of past visits.", "Forget it",
         () => call("/api/face/forget", { name: f.name }))) reload();
     }, { className: "danger", "aria-label": `Forget the face of ${f.name}` })), (node, f) => {
     setText(node.firstChild.firstChild, sentence(f.name));
-    setText(node.firstChild.lastChild, count(f.looks, "look") + (f.looks < 3 ? ". One or two more help." : "") + (f.name === settings.owner ? ". My owner" : f.until ? `. Counts as my owner until ${f.until}` : ""));
+    setText(node.firstChild.lastChild, count(f.looks, "look") + (f.from.length ? `, ${f.looks - f.own} of them from ${f.from.join(" and ")}` : "") + (f.looks < 3 ? ". One or two more help." : "") + (f.name === settings.owner ? ". My owner" : f.until ? `. Counts as my owner until ${f.until}` : ""));
     node.children[1].hidden = f.name === settings.owner;
     node.children[1].firstChild.checked = f.bypass;
+    node.children[2].hidden = !settings.friends.friends.some((other) => other.share.faces);
+    node.children[2].firstChild.checked = f.shared;
   });
   const names = rooms.map((r) => (typeof r === "string" ? r : r.name)), room = $("face-room").value;
   keyed($("face-room"), names, (r) => r, (r) => el("option", { value: r }, sentence(r)));
@@ -452,7 +456,7 @@ function makeFriend(f) {
   const toggle = ([key, title]) => el("div", {}, el("label", { className: "switch" }, el("input", { type: "checkbox",
     onchange: async (event) => {
       await change("/api/friends/share", { friend: f.id, [key]: event.target.checked });
-      if (key === "learn" || key === "own") setTimeout(reload, 4000);
+      if (key === "learn" || key === "own" || key === "faces") setTimeout(reload, 4000);
     } }), el("span", {}, title)), el("p", { className: "hint under" }));
   const node = el("li", { className: "friend" }, el("div", { className: "row" }, el("h3"), el("span", { className: "hint" }),
     button("Remove", async () => {
@@ -460,6 +464,7 @@ function makeFriend(f) {
         () => call("/api/friends/remove", { friend: f.id }))) reload();
     }, { className: "danger", "aria-label": `Remove ${f.name}` })),
   el("p", { className: "legend" }), ...SHARES.map(toggle), el("p", { className: "legend" }), ...TAKES.map(toggle),
+  el("p", { className: "hint under faces-said", role: "status", hidden: true }),
   el("div", { className: "row under", hidden: true }, el("span", { className: "lesson", role: "status" }), button("Learn now", async () => {
     await change("/api/friends/learn", { friend: f.id });
     setTimeout(reload, 4000);
@@ -482,6 +487,9 @@ function fillFriend(node, f) {
     setText(node.querySelectorAll("p.under")[i], words(f.name));
   });
   setText(node.querySelector(".computer"), `I call that computer ${/'s /.test(f.called) ? f.called : the(f.called)}.`);
+  const said = node.querySelector(".faces-said");
+  said.hidden = !f.share.faces;
+  setText(said, `Faces: ${f.faces_said || "I'll look for news every ten minutes."}`);
   const lesson = node.querySelector(".lesson");
   lesson.parentElement.hidden = !f.learn;
   setText(lesson, f.lesson || "I'll look for news every ten minutes.");

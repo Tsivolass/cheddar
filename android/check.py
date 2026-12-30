@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tests"))
 
+from conftest import store  # noqa: E402, F401
 from test_calls import two  # noqa: E402, F401
 from test_ringing import BLOCK, home, soon  # noqa: E402, F401
 

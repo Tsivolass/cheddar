@@ -131,6 +131,14 @@ CREATE TABLE IF NOT EXISTS borrowed (
     at REAL NOT NULL,
     PRIMARY KEY (friend, remote)
 );
+CREATE TABLE IF NOT EXISTS shared_faces (
+    friend TEXT NOT NULL,
+    remote TEXT NOT NULL,
+    theirs TEXT NOT NULL,
+    name TEXT NOT NULL,
+    vector BLOB NOT NULL,
+    PRIMARY KEY (friend, remote)
+);
 CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY,
     words TEXT NOT NULL,
@@ -832,16 +840,48 @@ class Store:
     def add_face(self, name, vector):
         self._write("INSERT INTO faces (name, vector, at) VALUES (?, ?, ?)", name.lower(), _blob(vector), time.time())
 
-    def faces(self):
-        """{name: matrix of example vectors}"""
+    @staticmethod
+    def _by_name(rows):
         out = {}
-        for row in self._all("SELECT * FROM faces ORDER BY id"):
+        for row in rows:
             out.setdefault(row["name"], []).append(_vector(row["vector"]))
         return {name: np.stack(vectors) for name, vectors in out.items()}
+
+    def own_faces(self):
+        """{name: matrix of example vectors}, only what was learned here."""
+        return self._by_name(self._all("SELECT name, vector FROM faces ORDER BY id"))
+
+    def faces(self, without=""):
+        """The same with what other Cheddars know. `without`: leave this one's out."""
+        with self.lock:
+            return self._by_name([*self._all("SELECT name, vector FROM faces ORDER BY id"),
+                                  *self._all("SELECT name, vector FROM shared_faces WHERE friend != ? ORDER BY rowid", without)])
+
+    def shared_faces(self, friend=None):
+        """[{"friend", "remote", "theirs", "name", "vector"}] that came from another Cheddar."""
+        return [{**dict(r), "vector": _vector(r["vector"])} for r in self._all("SELECT * FROM shared_faces WHERE friend = COALESCE(?, friend) ORDER BY rowid", friend)]
+
+    def keep_shared_faces(self, friend, rows):
+        """All that is known from this friend: [(their id, their name, the name here, vector)]."""
+        with self._together():
+            self._write("DELETE FROM shared_faces WHERE friend = ?", friend)
+            for remote, theirs, name, vector in rows:
+                self._write("INSERT OR REPLACE INTO shared_faces (friend, remote, theirs, name, vector) VALUES (?, ?, ?, ?, ?)", friend, remote, theirs, name, _blob(vector))
+        self._flush()
+
+    def drop_faces(self, friend=None, name=None):
+        with self.lock:
+            count = self.drop("DELETE FROM shared_faces WHERE friend = COALESCE(?, friend) AND name = COALESCE(?, name)", friend, name)
+            self._flush()
+            return count
 
     def remove_face(self, name):
         with self.lock:
             count = self._write("DELETE FROM faces WHERE name = ?", name.lower()).rowcount
+            elsewhere = self._write("DELETE FROM shared_faces WHERE name = ?", name.lower()).rowcount
+            if elsewhere:       # or the next look at that other Cheddar brings them back
+                self.set_state("faces kept apart", sorted({*self.get_state("faces kept apart", []), name.lower()}))
+                count += elsewhere
             self._write("UPDATE visits SET name = '' WHERE name = ?", name.lower())
             shutil.rmtree(self.folder / "tape", ignore_errors=True)      # Rewind hides only faces that nobody taught me, so theirs is in there
             self._flush()
@@ -930,7 +970,7 @@ class Store:
         with self.lock:
             with self.db:
                 for table in ("objects", "events", "presence", "visits", "stash_items", "stashes", "taught", "known",
-                              "pictures", "captures", "faces", "doubts", "borrowed", "facts", "scenes",
+                              "pictures", "captures", "faces", "shared_faces", "doubts", "borrowed", "facts", "scenes",
                               "activity", "screens", "papers", "notes", "loans", "workouts", "shelf"):
                     self.db.execute(f"DELETE FROM {table}")
             self.set_state("apart", [])

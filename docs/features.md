@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-119 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+120 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -174,6 +174,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Watch together** | The same film at the same second in both homes. | “watch Dune with Fame” | Another Cheddar that is linked with this one, Windows |
 | **Draw on one picture** | During a video call, both of you draw on what the camera sees. The button is on the Home page. |  | Another Cheddar that is linked with this one, a camera |
 | **Share what it learned** | Your Cheddars learn from each other what things look like. The switch is in Settings, under Friends. |  | Another Cheddar that is linked with this one |
+| **Know the same faces** | What each Cheddar learned about a face counts on all of them. Off until both switch it on in Settings, under Friends. You can leave people out. | “don't share Maria's face”, “share Maria's face” | Another Cheddar that is linked with this one |
 | **Safe copy** | A locked copy of its memory at a friend's or on your other computer. | “is my safe copy up to date”, “make a safe copy” | Another Cheddar that is linked with this one |
 
 ## Several Cheddars

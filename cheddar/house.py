@@ -468,10 +468,10 @@ class House:
         other = who(best.vector, known)
         if other and other != name:
             raise CheddarError(f"That looks like {text.capitalize(other)}, whom I already know.")
-        if len(known.get(name, ())) < MOST_LOOKS:
+        if len(self.store.own_faces().get(name, ())) < MOST_LOOKS:
             self.store.add_face(name, best.vector)
         self._spread_faces()
-        return len(self.store.faces().get(name, ()))  # it may have been forgotten this very moment
+        return len(self.store.own_faces().get(name, ()))  # it may have been forgotten this very moment
 
     def all_faces(self, frame):
         """The boxes of all faces in a picture, also of people who are known."""
@@ -536,6 +536,11 @@ class House:
                     self.store.set_state("faces_to_hide", False)
                 self._hidden = True
                 return
+
+    def faces_changed(self):
+        """Another Cheddar knows more people now, or fewer."""
+        with self._all_locks():
+            self._spread_faces()
 
     def _spread_faces(self):
         for w in self.watchers:
