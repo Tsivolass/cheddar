@@ -114,6 +114,8 @@ def the_app_itself(home, lines, asked):  # noqa: F811
         until(lambda: not here(23.05).place, 200, "it doesn't leave")      # it takes two looks, and an emulator has a new position every 45 seconds
     finally:
         print(places.spots, bool(lines.here()), shell("date +%s; dumpsys location | grep -iE 'cheddar|last location|last mock|enabled=|gps provider|fused provider' | head -50", check=False)[-6000:])
+    shell(f"am start -W -n {APP}/.MainActivity")        # an emulator's status bar can crash, and then the home screen is in front
+    press("Places")
     until(lambda: where("Home"), why="the place isn't on the page")
     see("2-places")
 

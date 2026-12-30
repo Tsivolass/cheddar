@@ -91,7 +91,7 @@ final class Where implements LocationListener {
         LocationManager places = context.getSystemService(LocationManager.class);
         try {
             if (Build.VERSION.SDK_INT >= 30) {
-                places.getCurrentLocation(provider(places), null, context.getMainExecutor(), found -> {
+                exactly(places, found -> {
                     if (found != null && running) onLocationChanged(found);
                 });
             } else if (last != null) {
@@ -100,6 +100,15 @@ final class Where implements LocationListener {
         } catch (SecurityException | IllegalArgumentException e) {
             android.util.Log.w("Cheddar", "no position: " + e.getClass().getSimpleName());
         }
+    }
+
+    /** One position, as good as this phone can: without saying so, Android only asks Wi-Fi and cell towers. */
+    @android.annotation.TargetApi(30)
+    private void exactly(LocationManager places, java.util.function.Consumer<Location> then) {
+        String provider = provider(places);
+        if (Build.VERSION.SDK_INT >= 31)
+            places.getCurrentLocation(provider, new LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).setDurationMillis(20_000).build(), null, context.getMainExecutor(), then);
+        else places.getCurrentLocation(provider, null, context.getMainExecutor(), then);
     }
 
     /** Tell something together with the place where this phone is at this moment. Without a network it waits like the positions do. */
@@ -115,7 +124,7 @@ final class Where implements LocationListener {
         };
         LocationManager places = context.getSystemService(LocationManager.class);
         try {
-            if (Build.VERSION.SDK_INT >= 30) places.getCurrentLocation(provider(places), null, context.getMainExecutor(), then);
+            if (Build.VERSION.SDK_INT >= 30) exactly(places, then);
             else then.accept(null);
         } catch (SecurityException | IllegalArgumentException e) {
             then.accept(null);
