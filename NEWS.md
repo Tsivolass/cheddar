@@ -17,6 +17,7 @@ The part about the newest version is shown on the Settings page before it is ins
 - "Where did I leave my jacket?" also looks at your photos and where you were since.
 - Widgets: talk, "What's that?", guard mode, and on Android everything at a glance, the shopping list, and your own buttons. Android also has guard mode in the quick settings.
 - What I tell you arrives as a notification on the phone.
+- Phones have their own part on the Tools page now, and Cheddar's page has a Phone button when you open it on a phone.
 - Install the app again to get all this. On Android, open the app, scroll down and press Get the app. [How](docs/phone.md)
 
 ## 3.1.10

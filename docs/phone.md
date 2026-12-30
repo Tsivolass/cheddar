@@ -11,7 +11,7 @@ Cheddar can ring your phone like a real call, and your phone can call Cheddar. I
 - "ring my phone", "find my phone": it rings loudly, also when it is on silent on Android
 - "call Maria's phone": one phone by its name, if you have more than one
 
-On the phone, press Talk to talk to Cheddar. Under Calls you find the room and your friends. Two switches on the Tools page, under My phone: friends' calls ring your phone too, and the guard may call you.
+On the phone, press Talk to talk to Cheddar. Under Calls you find the room and your friends. Two switches on the Tools page, under Phones: friends' calls ring your phone too, and the guard may call you.
 
 ## Photos
 
@@ -99,7 +99,7 @@ First set up phones as in [phones.md](phones.md), with Tailscale on the phone an
 
 ## Android
 
-1. Open Cheddar's page on the phone and press **Phone**.
+1. Open Cheddar's page in the phone's browser and press **Phone** at the top.
 2. Press **Get the app**. Android asks whether your browser may install apps. Allow it.
 3. Open the app once. Allow the microphone and the notifications.
 4. Go back to the page and press **Connect the app**.
@@ -134,7 +134,7 @@ Then on the iPhone:
 1. Settings, General, VPN & Device Management: trust your Apple account.
 2. Settings, Privacy & Security, Developer Mode: switch it on. The phone restarts.
 3. Open the app once.
-4. Open Cheddar's page in Safari, press **Phone**, then **Connect the app**. Allow the microphone and the notifications.
+4. Open Cheddar's page in Safari, press **Phone** at the top, then **Connect the app**. Allow the microphone and the notifications.
 
 A free Apple account gets no real push messages, so the app has to stay open in the background to ring. Don't swipe it away. If it was closed, a notification tells you.
 
@@ -147,6 +147,6 @@ Open **Phone** in the phone's browser. It rings while the page is open. When it 
 - The app keeps a line open all day, which costs some battery, more on an iPhone than on Android.
 - A call uses about 4 MB a minute.
 - The computer has to be on, with Cheddar running.
-- Whoever has your phone can call into the room. If you lose it, press Remove next to its name on the Tools page.
+- Whoever has your phone can call into the room. If you lose it, press Remove next to its name on the Tools page, under Phones.
 - GPS costs some battery: exact while you move, seldom while you stay in one place.
 - The Android app was tried on a pretend Android 14 phone, the iPhone app on a pretend iPhone. Neither has been on a real phone or with a real car yet, so tell me what doesn't work.

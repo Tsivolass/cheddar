@@ -1020,6 +1020,9 @@
     </section>
     <!-- end of jointly -->
 
+    </div>
+
+    <div id="handheld" class="group" data-name="Phones" hidden>
     <!-- ringing -->
     <section id="myphone" class="panel" hidden>
       <h2>My phone</h2>
@@ -1029,16 +1032,17 @@
       <label class="switch"><input type="checkbox" id="ring-friends"><span>When a friend calls, my phone rings too</span></label>
       <label class="switch"><input type="checkbox" id="ring-guard"><span>Call me when the guard sees somebody</span></label>
       <details id="phone-how"><summary>Connect a phone</summary>
-        <p id="phone-first" class="note" hidden>First let your phones open this page: Settings, Phones.</p>
+        <p id="phone-first" class="note" hidden>First let your phones open this page: <a href="/settings#phones">Settings, Phones</a>.</p>
         <h3>Android</h3>
         <ol>
-          <li>Open this page on the phone, and press <a href="/phone">Phone</a>.</li>
+          <li>Open Cheddar's page in the phone's browser, and press <a href="/phone">Phone</a> at the top.</li>
           <li>Press Get the app. Android asks whether this browser may install apps: allow it.</li>
           <li>Open the app once, and allow the microphone and the notifications.</li>
           <li>Go back to the page and press Connect the app.</li>
         </ol>
         <h3>iPhone</h3>
         <p>Apple only lets an app in through a computer. <a id="iphone-how" target="_blank" rel="noreferrer">The steps are here</a>. With a free Apple account it has to be put on again every 7 days.</p>
+        <p>Once the app is on the iPhone, open Cheddar's page in Safari there, press <a href="/phone">Phone</a> at the top, and then Connect the app.</p>
         <h3>Without an app</h3>
         <p>Open <a href="/phone">Phone</a> in the phone's browser. It rings while that page is open. When it is closed, you get a message instead if alerts are on for that phone, and pressing it answers.</p>
       </details>

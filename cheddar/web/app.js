@@ -82,6 +82,7 @@ function show() {
   ghost = state.ghost;
   $("ghost").setAttribute("aria-pressed", ghost);
   $("device").hidden = !state.can_join;
+  $("handset").hidden = !/Android|iPhone|iPad/.test(navigator.userAgent);
   setText($("status"), statusWords());
   const { cameras } = state, there = cameras.some((c) => c.name === camera);
   if (cameras.length < 2 && !there) showCamera(cameras.length ? cameras[0].name : null);
