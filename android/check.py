@@ -115,7 +115,12 @@ def the_app_itself(home, lines, asked):  # noqa: F811
     see("2-places")
 
     print("-- widgets")
-    for which, name in (("Talk", "talk"), ("At a glance", "overview")):
+    said, pocket_ = [], home.a.tools.pocket
+    store.set_state("shopping", ["milk", "eggs"])
+    pocket_.choose(["Movie time", "What's on today"])
+    pocket_._carry_out = lambda line, words: said.append(words)
+    pocket_.tick(now=True)
+    for which, name in (("Talk", "talk"), ("At a glance", "overview"), ("Shopping list", "shopping"), ("My buttons", "mine")):
         shell(f"am start -W -n {APP}/.MainActivity")
         press("More")
         press(which)
@@ -125,7 +130,11 @@ def the_app_itself(home, lines, asked):  # noqa: F811
         time.sleep(2)
     shell("input keyevent HOME")
     until(lambda: where("Guard off"), why="the widget isn't on the home screen")
+    until(lambda: where("Movie time") and where("milk\neggs") or where("Movie time") and where("milk&#10;eggs"), why="the widgets don't show the buttons and the list")
     see("2-home-screen")
+    press("Movie time")
+    until(lambda: said, why="the widget's button does nothing")
+    assert said == ["Movie time"]
     press("Guard off")
     until(lambda: store.get_state("guard", False), why="the widget doesn't switch the guard on")
     until(lambda: where("Guard on"), why="the widget doesn't show it")
@@ -194,6 +203,7 @@ def the_app_itself(home, lines, asked):  # noqa: F811
     until(lambda: home.tsiv.calls.call is None, why="the call to the friend doesn't end")
 
     print("-- without internet")
+    store.set_state("shopping", [])
     shell(f"am force-stop {APP}")
     shell("svc wifi disable; svc data disable")
     shell(f"am start -W -n {APP}/.MainActivity")
@@ -203,7 +213,7 @@ def the_app_itself(home, lines, asked):  # noqa: F811
     shell("input keyevent BACK")
     press("Keep it for later")
     time.sleep(1)
-    assert not store.get_state("shopping")
+    assert not store.get_state("shopping")      # it isn't there yet
     shell("svc wifi enable; svc data enable")
     until(lambda: store.get_state("shopping") == ["milk"], 120, "what was typed without internet doesn't arrive")
     until(lines.here, 60)

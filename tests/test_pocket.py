@@ -1,6 +1,7 @@
 """What the app on the phone asks for: photos, its buttons, its widgets and its places."""
 
 import base64
+import threading
 import time
 from types import SimpleNamespace
 
@@ -126,6 +127,19 @@ def test_at_a_glance(phone):
 def test_buttons(phone):
     assert ask(phone, "/api/pocket/buttons", buttons=["  Movie   time ", "", *"abcdefg"])["buttons"] == ["Movie time", *"abcde"]
     assert phone.post("/api/pocket/buttons", {"buttons": "x"})[0] == 400
+
+
+def test_what_the_widgets_get(phone):
+    part, told = phone.a.tools.pocket, []
+    line = SimpleNamespace(tell=lambda event, **more: told.append((event, more)))
+    phone.a.store.set_state("shopping", ["milk", "eggs"])
+    part.choose(["What is on the shopping list", "Movie time"])
+    assert part._short() == {"guard": False, "home": "No camera", "next": "", "list": "milk\neggs", "buttons": "What is on the shopping list\nMovie time"}
+    part._pressed(line, {"text": "forget everything"})       # only what is on a button
+    part._pressed(line, {})
+    assert not [t for t in threading.enumerate() if t.name == "button"] and not told
+    part._carry_out(line, "What is on the shopping list")
+    assert told[0][0] == "note" and "Milk" in told[0][1]["text"]
 
 
 def test_places_on_the_page(phone):

@@ -12,14 +12,15 @@ import org.json.JSONObject;
 
 /** What stands on the home screen. Cheddar tells what it shows over the line, so it never asks by itself and costs no battery. */
 public final class Widgets {
-    private static final Class<?>[] ALL = {Talk.class, Guard.class, Photo.class, Overview.class};
+    private static final Class<?>[] ALL = {Talk.class, Guard.class, Photo.class, Overview.class, Shopping.class, Mine.class};
 
     private Widgets() {
     }
 
     /** Something changed at home. */
     static void show(Context context, JSONObject what) {
-        CallService.kept(context).edit().putBoolean("guard", what.optBoolean("guard")).putString("home", what.optString("home")).putString("next", what.optString("next")).apply();
+        CallService.kept(context).edit().putBoolean("guard", what.optBoolean("guard")).putString("home", what.optString("home")).putString("next", what.optString("next"))
+                .putString("list", what.optString("list")).putString("buttons", what.optString("buttons")).apply();
         show(context);
     }
 
@@ -61,6 +62,26 @@ public final class Widgets {
             view.setOnClickPendingIntent(R.id.overview, open(context, Intent.ACTION_MAIN, 10));
             return view;
         }
+        if (which == Shopping.class) {
+            RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.shopping);
+            String list = kept.getString("list", "");
+            view.setTextViewText(R.id.list, list.isEmpty() ? context.getString(R.string.nothing_to_buy) : list);
+            view.setOnClickPendingIntent(R.id.shopping, open(context, Intent.ACTION_MAIN, 10));
+            return view;
+        }
+        if (which == Mine.class) {
+            RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.mine);
+            String[] said = kept.getString("buttons", "").split("\n");
+            int[] places = {R.id.one, R.id.two, R.id.three, R.id.four};
+            for (int i = 0; i < places.length; i++) {
+                String words = i < said.length ? said[i] : "";
+                view.setTextViewText(places[i], words);
+                view.setViewVisibility(places[i], words.isEmpty() ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+                Intent press = new Intent(context, CallService.class).setAction(CallService.SAY).putExtra("text", words);
+                view.setOnClickPendingIntent(places[i], PendingIntent.getForegroundService(context, 20 + i, press, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            }
+            return view;
+        }
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget);
         boolean dark = which == Talk.class || which == Guard.class && guard;
         view.setTextViewText(R.id.word, which == Talk.class ? context.getString(R.string.talk) : which == Photo.class ? context.getString(R.string.whats_that) : word);
@@ -74,7 +95,7 @@ public final class Widgets {
 
     /** Offer to put one on the home screen. False if this phone's home screen can't. */
     static boolean offer(Context context, String which) {
-        Class<?> one = "talk".equals(which) ? Talk.class : "guard".equals(which) ? Guard.class : "photo".equals(which) ? Photo.class : Overview.class;
+        Class<?> one = "talk".equals(which) ? Talk.class : "guard".equals(which) ? Guard.class : "photo".equals(which) ? Photo.class : "shopping".equals(which) ? Shopping.class : "mine".equals(which) ? Mine.class : Overview.class;
         AppWidgetManager all = AppWidgetManager.getInstance(context);
         return all.isRequestPinAppWidgetSupported() && all.requestPinAppWidget(new ComponentName(context, one), null, null);
     }
@@ -97,5 +118,11 @@ public final class Widgets {
     }
 
     public static final class Overview extends One {
+    }
+
+    public static final class Shopping extends One {
+    }
+
+    public static final class Mine extends One {
     }
 }

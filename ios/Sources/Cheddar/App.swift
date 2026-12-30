@@ -28,7 +28,8 @@ struct Start: View {
     @State private var asked: Pairing?
     @State private var lost = false
     @State private var tries = 0
-    @State private var later = "", kept = false
+    @State private var later = ""
+    @State private var kept = false
 
     var body: some View {
         ZStack {

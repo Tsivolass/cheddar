@@ -34,6 +34,7 @@ class Pocket:
         self.told, self.calm, self.stopping, self.thread = {}, 0.0, threading.Event(), None
         if a.tools.phones:
             a.tools.phones.lines.heard["guard"] = self._toggle
+            a.tools.phones.lines.heard["say"] = self._pressed
             a.tools.phones.lines.arrived = lambda line: line.tell("glance", **self._short())
 
     # -- the widgets ----------------------------------------------------------------------------------------------------------------------
@@ -55,7 +56,8 @@ class Pocket:
                 log.error("the widgets had a problem: %s", type(error).__name__)
 
     def _short(self):
-        return {k: v for k, v in self.glance().items() if k in ("guard", "home", "next")}
+        now = self.glance()
+        return {**{k: now[k] for k in ("guard", "home", "next")}, "list": "\n".join(now["shopping"][:12]), "buttons": "\n".join(now["buttons"][:4])}
 
     def tick(self, now=False):
         """Tell the phones what changed. People walk in and out of view all day, and each message wakes a phone, so that can wait."""
@@ -74,6 +76,16 @@ class Pocket:
         self.a._guard(None, "on" if said.get("on") in (True, "true") else "off")
         self.told = {}
         self.tick(now=True)
+
+    def _pressed(self, line, said):
+        """One of the person's own buttons, from a widget. It may take a moment, and the line has to go on."""
+        words = said.get("text")
+        if words in self.buttons():
+            threading.Thread(target=self._carry_out, args=(line, words), name="button", daemon=True).start()
+
+    def _carry_out(self, line, words):
+        reply = self.a.handle(words)
+        line.tell("note", text=reply.text[:300])
 
     # -- photos -----------------------------------------------------------------------------------------------------------------------
 

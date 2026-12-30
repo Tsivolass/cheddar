@@ -89,7 +89,7 @@ It is a second look, not a lock: a phone can be left at home, and GPS can be wro
 
 ## Widgets
 
-**Android:** in the app, under More, press the one you want. Talk, What's that?, Guard, and At a glance (who is home, what's next, and all three buttons). Guard mode is also among the quick settings: swipe down twice, press the pencil, and pull it in.
+**Android:** in the app, under More, press the one you want. Talk, What's that?, Guard, At a glance (who is home, what's next, and all three buttons), Shopping list, and My buttons: the first four from the app's first screen, where you change them. Guard mode is also among the quick settings: swipe down twice, press the pencil, and pull it in.
 
 **iPhone:** hold an empty place on the home screen, press Edit, Add Widget, and search Cheddar. There are small ones for the lock screen too. They open the app and do it there, and can't show whether guard mode is on: Apple doesn't let an app from a free account share that with its widgets.
 

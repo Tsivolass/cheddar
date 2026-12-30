@@ -186,7 +186,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Cheddar calls you** | At a time, or when something happens, and says what you want to hear. You can talk to it on the phone. | “call me at 7 and say get up”, “call me in 10 minutes”, “call me when somebody I don't know comes in” | Your phone, connected |
 | **The app** | Talk, photos, places, calls and guard mode on one screen, laid out for a phone. On Android and the iPhone, or in the browser. |  | Your phone, connected |
 | **Photos** | Take one or pick one, then press What's that, Remember this or Learn this. On Android and the iPhone also from the Share menu. | “show me the photo of the bike lock”, “what photos did I take” | Your phone, connected |
-| **Widgets** | On your home screen: talk, what's that, guard mode, and on Android everything at a glance. |  | Your phone, connected |
+| **Widgets** | On your home screen: talk, what's that, guard mode, and on Android everything at a glance, the shopping list and your own buttons. |  | Your phone, connected |
 | **Your trips** | With GPS it times how long you take to a place and learns it. Your phone tells only your own Cheddar where it is. | “I'm going to Daphne's”, “how long does it take to get to Daphne's”, “where am I”, “this is work” | Your phone, connected |
 | **Time to leave** | Tells you when to leave, from how long it really takes you. | “remind me to leave so I'm at Daphne's at 8”, “remind me to leave for work at the usual time”, “when do I have to leave for work” | Your phone, connected |
 | **Leave for your calendar** | If an entry has the name of a place I know, I tell you when to leave. |  | Your phone, connected |

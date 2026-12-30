@@ -183,7 +183,7 @@ TOPICS = {
            "call me at 7 and say get up / call me in 10 minutes / call me when somebody I don't know comes in", "phone"),
         _f("The app", "Talk, photos, places, calls and guard mode on one screen, laid out for a phone. On Android and the iPhone, or in the browser.", "", "phone"),
         _f("Photos", "Take one or pick one, then press What's that, Remember this or Learn this. On Android and the iPhone also from the Share menu.", "show me the photo of the bike lock / what photos did I take", "phone"),
-        _f("Widgets", "On your home screen: talk, what's that, guard mode, and on Android everything at a glance.", "", "phone"),
+        _f("Widgets", "On your home screen: talk, what's that, guard mode, and on Android everything at a glance, the shopping list and your own buttons.", "", "phone"),
         _f("Your trips", "With GPS it times how long you take to a place and learns it. Your phone tells only your own Cheddar where it is.",
            "I'm going to Daphne's / how long does it take to get to Daphne's / where am I / this is work", "phone"),
         _f("Time to leave", "Tells you when to leave, from how long it really takes you.", "remind me to leave so I'm at Daphne's at 8 / remind me to leave for work at the usual time / when do I have to leave for work", "phone"),

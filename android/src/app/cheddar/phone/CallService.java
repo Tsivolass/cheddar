@@ -28,7 +28,7 @@ import org.json.JSONObject;
 
 /** Stays there all the time and holds the line to Cheddar, so that the phone rings at once. */
 public final class CallService extends Service implements Line.Ears {
-    static final String ANSWER = "answer", END = "end", CHECK = "check", GUARD = "guard";
+    static final String ANSWER = "answer", END = "end", CHECK = "check", GUARD = "guard", SAY = "say";
     private static final int STAYS = 1, RINGS = 2, MISSED = 3, SAYS = 4;
     private static final long CHECK_EVERY = 15 * 60_000;
     private static final long DARK = 2_000;          // so long the screen may take to light up
@@ -168,6 +168,10 @@ public final class CallService extends Service implements Line.Ears {
         String what = intent == null || intent.getAction() == null ? "" : intent.getAction();
         if (what.equals(END)) end();
         if (what.equals(GUARD)) toggle(this);
+        if (what.equals(SAY) && (!connected || !line.tell("say", "text", intent.getStringExtra("text")))) {
+            check(this);
+            android.widget.Toast.makeText(this, R.string.no_line, android.widget.Toast.LENGTH_LONG).show();
+        }
         checkLater();
         return START_STICKY;
     }

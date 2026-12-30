@@ -13,6 +13,9 @@
     <string name="guard_off">Guard off</string>
     <string name="whats_that">What\'s that?</string>
     <string name="overview">Cheddar at a glance</string>
+    <string name="shopping">Shopping list</string>
+    <string name="nothing_to_buy">Nothing on it.</string>
+    <string name="mine">My buttons</string>
     <string name="no_line">I can\'t reach Cheddar. Is Tailscale on, here and at home?</string>
     <string name="need_place">Without the position I can\'t time your trips. You can allow it in the app\'s settings.</string>
     <string name="always_title">Also while the app is closed?</string>
