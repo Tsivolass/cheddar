@@ -111,7 +111,7 @@ def the_app_itself(home, lines, asked):  # noqa: F811
     assert abs(spot.lat - 38) < 0.01 and abs(spot.lon - 23) < 0.01
     assert places.save("home") == "Okay, this is home."
     try:
-        until(lambda: not here(23.05).place, 90, "it doesn't leave")
+        until(lambda: not here(23.05).place, 200, "it doesn't leave")      # it takes two looks, and an emulator has a new position every 45 seconds
     finally:
         print(places.spots, bool(lines.here()), shell("date +%s; dumpsys location | grep -iE 'cheddar|last location|last mock|enabled=|gps provider|fused provider' | head -50", check=False)[-6000:])
     until(lambda: where("Home"), why="the place isn't on the page")
@@ -132,12 +132,20 @@ def the_app_itself(home, lines, asked):  # noqa: F811
         press(next(w for w in ("Add automatically", "Add to home screen", "Add") if where(w)))
         time.sleep(2)
     shell("input keyevent HOME")
-    until(lambda: where("Guard off"), why="the widget isn't on the home screen")
-    until(lambda: where("Movie time") and where("milk\neggs") or where("Movie time") and where("milk&#10;eggs"), why="the widgets don't show the buttons and the list")
-    see("2-home-screen")
-    press("Movie time")
+    press("Movie time")         # the last one: the home screen shows the page that it is on
     until(lambda: said, why="the widget's button does nothing")
     assert said == ["Movie time"]
+    see("2-buttons")
+    seen = set()
+
+    def look():
+        seen.update(w for w in ("Guard off", "milk&#10;eggs") if where(w))
+        if where("Guard off"):
+            return len(seen) == 2
+        shell("input swipe 200 1100 900 1100 200")      # to the page before
+        time.sleep(1)
+    until(look, why="the widgets aren't on the home screen")
+    see("2-home-screen")
     press("Guard off")
     until(lambda: store.get_state("guard", False), why="the widget doesn't switch the guard on")
     until(lambda: where("Guard on"), why="the widget doesn't show it")

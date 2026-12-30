@@ -72,11 +72,12 @@ public final class Widgets {
         if (which == Mine.class) {
             RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.mine);
             String[] said = kept.getString("buttons", "").split("\n");
+            view.setViewVisibility(R.id.more, said.length > 2 ? android.view.View.VISIBLE : android.view.View.GONE);
             int[] places = {R.id.one, R.id.two, R.id.three, R.id.four};
             for (int i = 0; i < places.length; i++) {
                 String words = i < said.length ? said[i] : "";
                 view.setTextViewText(places[i], words);
-                view.setViewVisibility(places[i], words.isEmpty() ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+                view.setViewVisibility(places[i], words.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
                 Intent press = new Intent(context, CallService.class).setAction(CallService.SAY).putExtra("text", words);
                 view.setOnClickPendingIntent(places[i], PendingIntent.getForegroundService(context, 20 + i, press, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             }
