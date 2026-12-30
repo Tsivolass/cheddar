@@ -4,6 +4,7 @@ import CoreLocation
 /// What couldn't be told for want of a network is told later, so that a trip is timed right.
 final class Where: NSObject, CLLocationManagerDelegate {
     private static let moving: TimeInterval = 45, staying: TimeInterval = 180, settled: TimeInterval = 360, most = 400
+    private static let patience: TimeInterval = 2, silence: TimeInterval = 240
 
     /// Whether it is switched on.
     static var on: Bool {
@@ -14,6 +15,7 @@ final class Where: NSObject, CLLocationManagerDelegate {
     var tell: (String, [String: Any]) -> Bool = { _, _ in false }
     private let places = CLLocationManager()
     private var waiting: [[String: Any]] = []
+    private var last: CLLocation?, heart: Timer?
     private var anchor: CLLocation?, since = Date.distantPast, sent = Date.distantPast, running = false, moves = true, wanted = false
 
     override init() {
@@ -35,6 +37,8 @@ final class Where: NSObject, CLLocationManagerDelegate {
             places.stopUpdatingLocation()
             places.stopMonitoringSignificantLocationChanges()
             running = false
+            heart?.invalidate()
+            last = nil
             waiting = []
         } else if !running {
             if places.authorizationStatus == .authorizedWhenInUse { places.requestAlwaysAuthorization() }
@@ -43,6 +47,12 @@ final class Where: NSObject, CLLocationManagerDelegate {
             exact(true)
             places.allowsBackgroundLocationUpdates = true
             places.startUpdatingLocation()
+            heart?.invalidate()
+            heart = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                if self.moves, self.anchor != nil, -self.since.timeIntervalSinceNow > Where.settled { self.exact(false) }
+                if -self.sent.timeIntervalSinceNow > Where.silence { self.now() }
+            }
             places.startMonitoringSignificantLocationChanges()      // this wakes me even if iOS has closed me
         }
     }
@@ -60,6 +70,11 @@ final class Where: NSObject, CLLocationManagerDelegate {
         wanted = true
         places.stopUpdatingLocation()       // starting anew brings a fresh one at once
         places.startUpdatingLocation()
+        // A phone that lies still gets no new position, only the last one again. I was listening all the time, so it is still there.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Where.patience) { [weak self] in
+            guard let self, self.running, self.wanted, let last = self.last else { return }
+            self.send(last, at: Date())
+        }
     }
 
     private func exact(_ yes: Bool) {
@@ -73,6 +88,7 @@ final class Where: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations found: [CLLocation]) {
         guard let here = found.last, here.horizontalAccuracy >= 0, running else { return }
+        last = here
         if anchor.map({ here.distance(from: $0) > 100 + here.horizontalAccuracy }) ?? true {
             anchor = here
             since = here.timestamp
@@ -82,9 +98,13 @@ final class Where: NSObject, CLLocationManagerDelegate {
         let fresh = -here.timestamp.timeIntervalSinceNow < 20
         guard wanted && fresh || here.timestamp.timeIntervalSince(sent) >= (moves ? Where.moving : Where.staying) else { return }
         wanted = false
-        sent = here.timestamp
+        send(here, at: here.timestamp)
+    }
+
+    private func send(_ here: CLLocation, at time: Date) {
+        sent = time
         let what: [String: Any] = ["lat": (here.coordinate.latitude * 100_000).rounded() / 100_000, "lon": (here.coordinate.longitude * 100_000).rounded() / 100_000,
-                                   "accuracy": here.horizontalAccuracy.rounded(), "at": here.timestamp.timeIntervalSince1970.rounded()]
+                                   "accuracy": here.horizontalAccuracy.rounded(), "at": (time.timeIntervalSince1970 * 10).rounded() / 10]
         if waiting.isEmpty, tell("where", what) { return }
         waiting.append(what)
         if waiting.count > Where.most { waiting.removeFirst() }

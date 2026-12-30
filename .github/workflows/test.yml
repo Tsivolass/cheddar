@@ -35,7 +35,8 @@ jobs:
   # One after the other: GitHub often has no Mac free, and gives up after a quarter of an hour. That is
   # also why publishing doesn't wait for these. Look at them all the same: a failed one with steps in it is a real problem on Macs.
   mac:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: iphone-app       # Macs are few, and that one matters more
+    if: "!cancelled() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository)"
     strategy:
       fail-fast: false
       max-parallel: 1
