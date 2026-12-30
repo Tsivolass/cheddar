@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-113 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+116 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -13,6 +13,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Drawers and boxes** | Keeps a list of what is in each drawer. | “in the bed drawer I have three HDMI cables and a USB stick”, “where can I find an HDMI cable”, “what's in the bed drawer”, “list my stashes”, “I took two HDMI cables”, “I moved my passport to the desk drawer” |  |
 | **Scan a drawer** | Writes down what is in a drawer from a few pictures. | “scan my desk drawer” | A camera, a Claude key |
 | **Best guess** | Says where something usually turns up when it can't see it. | “where could my keys be” | A camera |
+| **Lost something** | Looks through every camera, then gives you the places to try, the likeliest first, and watches for it. With a camera it looks itself. | “help me find my keys”, “i lost my keys”, “search everywhere for my keys”, “not there”, “found them in the car”, “ask claude to look” |  |
 | **What happened here** | Tells you what is in the room, what moved and what changed. | “what's in the room”, “what happened”, “what changed since this morning” | A camera |
 | **Rewind** | Shows you the moment something left its place, from the last 24 hours. | “show me when my wallet left the desk”, “go back to 5 pm” | A camera, off at first |
 | **Forgotten things** | Shows what you haven't used for a long time. | “when did I last use my camera”, “what's gathering dust” | A camera |
@@ -100,6 +101,8 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Something's open** | Notices when a window or a door is still open. | “is the window open”, “what's open” | A camera |
 | **How tidy is it** | Compares the room with how you want it, and says what to put away. | “how tidy is my room” | A camera |
 | **Will it fit** | Measures things and gaps. | “the desk is 120 by 60 cm”, “will the desk fit next to the fridge”, “how big is this” |  |
+| **Furniture in your room** | Shows a sofa or a table at its real size in a photo of your room. Add the photos on the Tools page. | “show this sofa in my room”, “will this table look good there” |  |
+| **While you are away** | Puts lights on and off as if somebody was home, after everybody has left. | “pretend i'm home while i'm away”, “i'm away until sunday make it look like somebody is home”, “stop pretending”, “learn my lights” | Your lights |
 | **What part is this** | Names screws, cables and batteries, and says where to buy them. | “what part is this”, “do I have another one of these”, “do I already have a hammer” | A camera, a Claude key |
 | **Insurance list** | A PDF with pictures of what you own and what it cost. | “make my insurance list” |  |
 
