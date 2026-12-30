@@ -15,3 +15,8 @@ self.addEventListener("notificationclick", (event) => {
   const page = event.notification.data?.page || "/";
   event.waitUntil(self.clients.matchAll({ type: "window" }).then((pages) => (pages.length && page === "/" ? pages[0].focus() : self.clients.openWindow(page))));
 });
+// The copy of the trips (see tools-living.js) opens without a connection too.
+self.addEventListener("fetch", (event) => {
+  const path = new URL(event.request.url).pathname;
+  if (path === "/trip.html" || path === "/style.css") event.respondWith(fetch(event.request).catch(async () => (await caches.match(path)) || Response.error()));
+});

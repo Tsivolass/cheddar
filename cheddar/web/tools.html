@@ -830,6 +830,57 @@
     <!-- end of talking -->
 
     <!-- living -->
+    <section id="my-life" class="panel" hidden>
+      <h2>Ask my life</h2>
+      <p>One question over what I already keep: your calendar, papers, notes, loans, payments, parcels and more. Say "when did I last see the dentist" or "how much did I pay for the internet in March".</p>
+      <form id="life-form" class="row"><label for="life-words" class="hidden">Question</label><input id="life-words" class="wide" type="search" maxlength="300" required autocomplete="off" placeholder="When did I buy my headphones?"><button type="submit">Ask</button></form>
+      <div id="life-found" class="outcome" role="status" hidden><h3 id="life-say"></h3><ul id="life-lines" class="lines"></ul></div>
+      <p class="hint">I only answer from what I find, and say where from. If my own search isn't clear, I send Claude your question and a few short lines. Payments, medicine, who was here and your computer time never leave this computer.</p>
+    </section>
+
+    <section id="decide" class="panel" hidden>
+      <h2>Decide with me</h2>
+      <p>I ask at most three short questions and then say what I'd do and why. Say "help me decide" or "should I buy the desk or the chair".</p>
+      <form id="decide-form" class="row"><label for="decide-choice">What are you deciding?</label><input id="decide-choice" class="wide" maxlength="200" required autocomplete="off" placeholder="the desk or the chair"><button type="submit">Start</button></form>
+      <div id="decide-now" class="outcome" role="status" hidden>
+        <p id="decide-say" class="step"></p>
+        <form id="decide-answer" class="row"><label for="decide-words" class="hidden">Your answer</label><input id="decide-words" class="wide" maxlength="300" required autocomplete="off"><button type="submit">Answer</button><button type="button" id="decide-stop">Stop</button></form>
+        <div id="decide-after" class="row"><button type="button" id="decide-keep">Keep it</button><button type="button" id="decide-remind">Ask me in a month how it went</button></div>
+      </div>
+      <div id="decide-waiting"></div>
+      <details id="decide-old" hidden><summary>Kept decisions</summary><ul id="decide-kept" class="lines"></ul></details>
+      <label class="switch"><input type="checkbox" id="decide-knows"><span>Let Claude use what I told you about myself when you help me decide</span></label>
+      <p class="hint">With a Claude key, Claude writes the questions and the advice. Without one I compare the two by what matters most to you.</p>
+    </section>
+
+    <section id="trips" class="panel" hidden>
+      <h2>Trips</h2>
+      <p>Your tickets and bookings in the order of the days, and when to leave. Say "I'm leaving for Athens on Friday", "what time is my train" or "is everything ready for my trip".</p>
+      <div id="trip-list"></div>
+      <p id="trip-none" class="hint" hidden>No trip coming up.</p>
+      <p><a id="trip-copy" href="/trip.html" hidden>Open the copy that works without internet</a></p>
+      <h3>Add a ticket or a booking</h3>
+      <div id="trip-read">
+        <div class="row"><button type="button" id="trip-photo-go">Photo of it</button><input id="trip-photo" type="file" accept="image/*" hidden><button type="button" id="trip-file-go">PDF file</button><input id="trip-file" type="file" accept="application/pdf,.pdf" hidden></div>
+        <form id="trip-paste" class="fields"><label for="trip-words">Or paste the mail</label><textarea id="trip-words" rows="3" maxlength="20000" required></textarea><div class="row"><button type="submit">Read it</button></div></form>
+      </div>
+      <details><summary>Type it in</summary>
+        <form id="trip-form">
+          <div class="row"><label for="trip-kind">Kind</label><select id="trip-kind"><option value="train">train</option><option value="flight">flight</option><option value="ferry">ferry</option><option value="bus">bus</option><option value="hotel">hotel</option><option value="other">other</option></select></div>
+          <div class="row"><label for="trip-from">From</label><input id="trip-from" maxlength="80" autocomplete="off"><label for="trip-to">To</label><input id="trip-to" maxlength="80" autocomplete="off"></div>
+          <div class="row"><label for="trip-start">Leaves or check-in</label><input id="trip-start" type="datetime-local" required><label for="trip-end">Arrives or check-out</label><input id="trip-end" type="datetime-local"></div>
+          <div class="row"><label for="trip-code">Booking code</label><input id="trip-code" maxlength="40" autocomplete="off"><label for="trip-seat">Seat</label><input id="trip-seat" maxlength="20" autocomplete="off"></div>
+          <div class="row"><label for="trip-name">Name or number</label><input id="trip-name" maxlength="80" autocomplete="off"><label for="trip-address">Address</label><input id="trip-address" class="wide" maxlength="200" autocomplete="off"></div>
+          <div class="row"><button type="submit">Add</button></div>
+        </form>
+      </details>
+      <details><summary>Getting there</summary>
+        <form id="trip-way" class="row"><label for="trip-place">It takes this long to get to</label><input id="trip-place" maxlength="60" required autocomplete="off" placeholder="airport"><label for="trip-minutes">Minutes</label><input id="trip-minutes" type="number" min="0" max="1440" required><button type="submit">Save</button></form>
+        <p id="trip-ways" class="hint"></p>
+        <div id="trip-buffers" class="row"></div>
+        <p class="hint">How long before it goes you want to be there.</p>
+      </details>
+    </section>
     <!-- end of living -->
     </div>
     <div id="together" class="group" data-name="Together" hidden>

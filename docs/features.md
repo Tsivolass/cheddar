@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-143 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+146 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -86,6 +86,9 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Timers and alarms** | As many as you like, with names. | “set a timer for 10 minutes”, “wake me up at 7” |  |
 | **Reminders** | At a time, or later. | “remind me to call Fame at 6”, “turn off the TV in 30 minutes” |  |
 | **Calendar** | Reads your Google, iCloud or Outlook calendar and keeps its own entries. Paste the address of your calendar in Settings to have it read out. | “what do I have tomorrow”, “add dentist to my calendar friday at 5”, “what's next” |  |
+| **Ask my life** | Answers about your own life from everything it keeps, and says where from. Claude reads the closest lines when the answer isn't plain. | “when did I last see the dentist”, “how much did I pay for the internet in March”, “how often did I go to the gym this month”, “when did I buy my headphones”, “what did I do last Tuesday” |  |
+| **Decide with me** | Asks up to three short questions, says what it would do and why, and can ask later how it went. With Claude the questions fit what you are deciding. | “help me decide”, “should I buy the desk or the chair”, “decide with me: move or stay”, “what did I decide” |  |
+| **Travel desk** | Keeps tickets and bookings by day, says when to leave and what is missing. With Claude it reads a ticket from a photo, a PDF or a pasted mail. | “I'm leaving for Athens on Friday”, “my trip to Thessaloniki”, “what time is my train”, “what's the address of the hotel”, “when do I have to leave”, “is everything ready for my trip”, “it takes 40 minutes to the airport” |  |
 | **Weather** | Now, today and the next days. | “will it rain today”, “what's the weather tomorrow” | Your town |
 | **Morning briefing** | Weather, calendar, birthdays, letters and what waits for you. | “give me the briefing” |  |
 | **Coming and going** | Turns things off when you leave, and on when you're back. | “I'm leaving”, “I'm home”, “good night” |  |
