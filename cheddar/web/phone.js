@@ -158,10 +158,18 @@ $("mute").onclick = () => {
 // ---- the app, or this browser instead --------------------------------------------------------------------
 
 attempt(async () => {
-  const { people, pair, apk } = await call("/api/ringing");
+  const { people, pair, apk, app } = await call("/api/ringing");
   if (inApp) {      // the app rings by itself, and only has to know who to call
     $("people").hidden = false;
     setText($("status"), "");
+    const own = Number(/CheddarApp\/(\d+)/.exec(navigator.userAgent)[1]);
+    if (own < app && apk && /Android/.test(navigator.userAgent)) {
+      $("app").hidden = false;
+      setText($("app-words"), "There is a newer app. Get it in the browser, then open it once.");
+      $("app-get").hidden = false;
+      $("app-get").removeAttribute("download");
+      $("app-get").href = "cheddar://update";
+    }
     keyed($("numbers"), people, (p) => p.id, (p) => el("a", { className: "button big", href: `cheddar://dial?to=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.name)}` }, p.name));
     return;
   }

@@ -2,7 +2,7 @@
 
 from urllib.parse import quote
 
-from . import ringing
+from . import apk, ringing, tools
 from .api import Refused, _switch, _text, read, write
 
 
@@ -16,7 +16,16 @@ def _part(app):
 def state(app, query):
     phones, get = _part(app), app.store.get_state
     return {"phones": phones.lines.rows(), "people": phones.people(), "friends": get(ringing.WITH_FRIENDS, True), "guard": get(ringing.FOR_GUARD, False),
-            "pair": f"cheddar://pair?host={quote(app.also)}&key={quote(app.key)}" if app.also else "", "apk": False}
+            "pair": f"cheddar://pair?host={quote(app.also)}&key={quote(app.key)}" if app.also else "", "apk": apk.there(), "app": apk.APP}
+
+
+def _app(app, query):
+    if not apk.there():
+        raise Refused(404, "The app isn't in this Cheddar. It comes with the installed one.")
+    return apk.signed(app.store), "application/vnd.android.package-archive"
+
+
+tools.FILES["/cheddar.apk"] = _app
 
 
 @write("/api/ringing/choose")

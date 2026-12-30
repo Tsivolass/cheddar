@@ -177,7 +177,7 @@ class Ringing:
             else:
                 return
         for other in others:
-            other.tell("stop", id=self.id, text="Answered on another phone." if event == "answer" else "")
+            other.tell("stop", id=self.id, text="Answered on another phone." if event == "answer" else "Declined on another phone.")
         self._put(b"E", {"event": event})
         if event != "answer":
             self.close()

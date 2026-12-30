@@ -495,7 +495,10 @@ class _Handler(BaseHTTPRequestHandler):
                                "background_color": "#f6f4ef", "theme_color": "#f6f4ef"}, "application/manifest+json")
         first = {k: v[0] for k, v in query.items()}
         if path in tools.FILES:
-            body, kind = tools.FILES[path](self.app, first)
+            try:
+                body, kind = tools.FILES[path](self.app, first)
+            except api.Refused as error:
+                return self._error(error.status, str(error))
             return self._send(body, kind)
         if path == "/spotify":
             return self._send(control.spotify_back(self.app, first), "text/html; charset=utf-8")
