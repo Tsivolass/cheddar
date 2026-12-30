@@ -293,7 +293,8 @@ def test_a_safe_copy_from_the_page(web):
     assert web.post("/api/nearby/copy", {"do": "confirm", "third": words[2], "last": words[23]})[0] == 200
     web.a.assistant.tools.safecopy.tick()
     now = web("GET", "/api/nearby")[1]["copy"]
-    assert now["on"] and now["words"].startswith("Yes") and words[0] not in str(now).split()
+    assert now["on"] and now["words"].startswith("Yes")
+    assert not any(f"{a} {b}" in str(now) for a, b in zip(words, words[1:], strict=False))      # two in a row: a single one can be "last" or "one"
     assert len(web.post("/api/nearby/copy", {"do": "look", "friend": web.friend, "words": " ".join(words)})[1]["copies"]) == 1
     assert web.post("/api/nearby/copy", {"do": "look", "friend": web.friend, "words": "one two"})[1]["error"].startswith("That has to be 24 words")
 
