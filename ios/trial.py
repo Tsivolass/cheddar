@@ -1,7 +1,7 @@
 """Temporary: which setting keeps iOS from giving more than one position."""
 import time
 
-from check import APP, HERE, home, simctl, until  # noqa: F401
+from check import APP, HERE, home, simctl, store, two, until  # noqa: F401
 
 from cheddar import pocket
 
