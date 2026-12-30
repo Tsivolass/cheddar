@@ -362,3 +362,4 @@ form.under { margin: 0 0 14px !important; }
 .state.ready { border-color: var(--cheddar); color: var(--ink); }
 #features-which { margin: 0; }
 #features-list h3 { margin: 22px 0 6px; }
+.panel pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 6px 0; }

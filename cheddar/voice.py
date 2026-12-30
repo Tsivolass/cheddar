@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import CheddarError, greek, letters, models
+from . import CheddarError, greek, leaked, letters, models
 from .commands import Voice
 
 log = logging.getLogger("cheddar")
@@ -365,7 +365,7 @@ class Conversation:
             self._say_and_listen(self.assistant.in_my_language("Yes?"), True)
             return None
         voice = Voice(vector, name, tier, pressed=pressed, talk=self)
-        self.log(f"you{f' ({voice.name})' if voice.name else ''}: {command}")
+        self.log(f"you{f' ({voice.name})' if voice.name else ''}: {leaked.hidden(command)}")
         reply = self.assistant.handle(command, voice)
         self.log(f"cheddar: {reply.text}")
         self._say_and_listen(reply.spoken, self.assistant.pending or reply.spoken.endswith("?"))
@@ -381,6 +381,9 @@ class Conversation:
         return wanted() and play() or 0.0
 
     def _say_and_listen(self, text, expect_answer):
+        meeting = self.assistant.tools.meeting
+        if meeting and meeting.writes_only:
+            text = ""      # the reply is written down already
         left = text and self.speak(text) or 0.0
         if expect_answer:
             self.listening_until = time.time() + left + FOLLOW_UP

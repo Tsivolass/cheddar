@@ -310,6 +310,8 @@ def run(args):
         message = assistant.in_my_language(message)
         app.note(f"cheddar: {message}")
         print(f"\ncheddar: {message}")
+        if assistant.tools.meeting and assistant.tools.meeting.holds(message):
+            return
         if quiet or assistant.gaming and assistant.gaming.on and not (assistant.calls.call or assistant.routines.ringing):
             return
         for speak in speakers:
