@@ -236,8 +236,9 @@ async function places() {
   document.querySelectorAll("[data-switch]").forEach((s) => { s.checked = switches[s.dataset.switch]; s.disabled = !known; });
   keyed($("plans"), plans, (p) => `${p.id} ${p.leave}`, (p) => el("div", { className: "card plan" }, el("span", {}, `Leave ${p.leave}`, el("br"), el("span", { className: "hint" }, `${p.to} at ${p.at}${p.again ? ", every week" : ""}`)),
     button("Cancel", () => attempt(async () => { await call("/api/places/plan/remove", { id: p.id }); await places(); }))));
-  keyed($("places"), rows, (p) => `${p.id} ${p.takes}`, (p) => el("div", { className: "card place" }, el("h3", {}, p.name), el("span", { className: "hint" }, p.takes),
+  keyed($("places"), rows, (p) => `${p.id} ${p.takes} ${p.lat} ${p.lon}`, (p) => el("div", { className: "card place" }, el("h3", {}, p.name), el("span", { className: "hint" }, p.takes),
     el("div", { className: "row" }, button("Going there", () => attempt(async () => { notice((await call("/api/places/say", { id: p.id })).text); })), button("Be there at", () => beThere(p)), button("Remind me there", () => remindThere(p)),
+      el("a", { className: "button", target: "_blank", rel: "noreferrer", href: map(p.lat, p.lon) }, "Map"),
       button("Forget", () => confirmFirst(`Forget ${p.name}?`, "Its trips go too.", "Forget it", async () => { await call("/api/places/remove", { id: p.id }); await places(); }), { className: "danger" }))));
 }
 function remindThere(place) {
@@ -260,6 +261,12 @@ $("save-place").onclick = () => {
   const field = el("input", { maxLength: 40, required: true, placeholder: "home, or Daphne's" });
   openDialog({ title: "Save this place", body: [el("label", {}, "What is it called?", field)],
     run: async () => { notice((await call("/api/places/save", { name: field.value, phone })).text); await places(); } });
+};
+$("link-place").onclick = () => {
+  const from = el("input", { maxLength: 3000, required: true, autocomplete: "off", placeholder: "maps.app.goo.gl/..." });
+  const field = el("input", { maxLength: 40, required: true, placeholder: "the studio, or Fame's house" });
+  openDialog({ title: "Add from a map", submit: "Add", body: [el("p", { className: "hint" }, "In Google Maps, open the place, press Share and copy the link."), el("div", {}, el("label", {}, "The link", from)), el("div", {}, el("label", {}, "What is it called?", field))],
+    run: async () => { notice((await call("/api/places/link", { link: from.value, name: field.value })).text); await places(); } });
 };
 document.querySelectorAll("[data-switch]").forEach((s) => { s.onchange = () => attempt(async () => { try { await call("/api/places/switch", { which: s.dataset.switch, on: s.checked }); } finally { await places(); } }); });
 

@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-163 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+164 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -189,6 +189,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Photos** | Take one or pick one, then press What's that, Remember this or Learn this. On Android and the iPhone also from the Share menu. | “show me the photo of the bike lock”, “what photos did I take” | Your phone, connected |
 | **Widgets** | On your home screen: talk, what's that, guard mode, and on Android everything at a glance, the shopping list and your own buttons. |  | Your phone, connected |
 | **Your trips** | With GPS it times how long you take to a place and learns it. Your phone tells only your own Cheddar where it is. | “I'm going to Daphne's”, “how long does it take to get to Daphne's”, “where am I”, “this is work” | Your phone, connected |
+| **Places from a map** | Paste a link from Google Maps and give it a name, so I know a place before you've been there. | “the studio is at https://maps.app.goo.gl/abc” | Your phone, connected |
 | **Time to leave** | Tells you when to leave, from how long it really takes you. | “remind me to leave so I'm at Daphne's at 8”, “remind me to leave for work at the usual time”, “when do I have to leave for work” | Your phone, connected |
 | **Leave for your calendar** | If an entry has the name of a place I know, I tell you when to leave. |  | Your phone, connected |
 | **Reminders at a place** | When you get there, when you leave, or every time. | “when I'm at the supermarket, remind me of milk”, “whenever I leave work, remind me to clock out”, “what reminders do I have for places” | Your phone, connected |

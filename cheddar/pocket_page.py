@@ -97,6 +97,12 @@ def save(app, data):
     return {"text": part.save(name, number=number)}
 
 
+@write("/api/places/link")
+def save_link(app, data):
+    """A place that nobody has to be at: from a link to a map."""
+    return {"text": _part(app, "whereabouts").save_link(_text(data, "name", 40), _text(data, "link", 3000))}
+
+
 @write("/api/places/remove")
 def remove_place(app, data):
     part = _part(app, "whereabouts")

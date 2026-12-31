@@ -449,7 +449,12 @@
       <h2>Places and photos</h2>
       <p>With Cheddar's app and GPS on, I time your trips, tell you when to leave, and the guard can follow your phones.</p>
       <p id="pocket-state" role="status"></p>
-      <ul id="pocket-places"></ul>
+      <form id="place-form">
+        <div class="row"><label for="place-link">Link from Google Maps</label><input id="place-link" class="wide" maxlength="3000" required autocomplete="off" spellcheck="false" placeholder="maps.app.goo.gl/..."></div>
+        <div class="row"><label for="place-name">Name</label><input id="place-name" maxlength="40" required autocomplete="off" placeholder="the studio"><button type="submit">Add the place</button></div>
+        <p class="hint">In Google Maps, open the place, press Share and copy the link. I only ask Google where a short link leads.</p>
+      </form>
+      <ul id="pocket-places" class="lines"></ul>
       <div class="row"><a class="button" href="/pocket#places">Open the app's page</a></div>
       <p class="hint">A phone's position goes straight to this computer and nowhere else: not to a friend, and not to Claude. I keep the places you named and how long the way took, not the way itself.</p>
     </section>

@@ -150,6 +150,9 @@ def test_places_on_the_page(phone):
     ask(phone, "/api/places/save", name="home", phone=PHONE)
     part.places.add({"name": "gym", "lat": 0, "lon": 0.05})
     ask(phone, "/api/places/switch", which="near", on=True)
+    assert ask(phone, "/api/places/link", name="the studio", link="https://maps.google.com/?q=0.3000,0.4000")["text"].startswith("Okay, I know where the studio is, about ")
+    assert "no link to a map" in phone.post("/api/places/link", {"name": "x", "link": "https://example.com"})[1]["error"]
+    ask(phone, "/api/places/remove", id=next(p for p in phone("GET", "/api/places")[1]["places"] if (p["name"], p["lat"]) == ("Studio", 0.3))["id"])
     state = phone("GET", "/api/places")[1]
     gym = next(p for p in state["places"] if p["name"] == "Gym")
     assert state["home"] and state["switches"]["near"] and state["phones"][0]["where"] == "at home" and gym["takes"].startswith("About")

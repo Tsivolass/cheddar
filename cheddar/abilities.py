@@ -188,6 +188,7 @@ TOPICS = {
         _f("Widgets", "On your home screen: talk, what's that, guard mode, and on Android everything at a glance, the shopping list and your own buttons.", "", "phone"),
         _f("Your trips", "With GPS it times how long you take to a place and learns it. Your phone tells only your own Cheddar where it is.",
            "I'm going to Daphne's / how long does it take to get to Daphne's / where am I / this is work", "phone"),
+        _f("Places from a map", "Paste a link from Google Maps and give it a name, so I know a place before you've been there.", "the studio is at https://maps.app.goo.gl/abc", "phone"),
         _f("Time to leave", "Tells you when to leave, from how long it really takes you.", "remind me to leave so I'm at Daphne's at 8 / remind me to leave for work at the usual time / when do I have to leave for work", "phone"),
         _f("Leave for your calendar", "If an entry has the name of a place I know, I tell you when to leave.", "", "phone"),
         _f("Reminders at a place", "When you get there, when you leave, or every time.", "when I'm at the supermarket, remind me of milk / whenever I leave work, remind me to clock out / what reminders do I have for places", "phone"),
