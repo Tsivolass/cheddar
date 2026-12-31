@@ -144,6 +144,7 @@ class Assistant:
         self._said = ""
         self.friends = None  # set by the program: the link to other people's Cheddars
         self.pending = None  # a question we asked and are waiting on: (kind, expires, data)
+        self._asked_who = 0.0       # when I last said that I don't know their voice
         self.on_forget = []  # called when something is deleted
         self.routines = None # set by the program: timers, reminders and rules
         self.updates = None  # set by the program: new versions of me
@@ -247,6 +248,9 @@ class Assistant:
         shown = self.tools.showing and self.tools.showing.first(t, voice)      # what was shown once has the name that the user gave it
         if shown:
             return shown if isinstance(shown, Reply) else Reply(shown)
+        going = self.tools.going and self.tools.going.first(said, t, voice)     # "when I'm going to the studio" needs no camera there
+        if going:
+            return going
         at_home = self.tools.household and self.tools.household.first(t, voice)       # "the passport is in my bag" while packing isn't a drawer
         if at_home:
             return at_home
@@ -270,7 +274,7 @@ class Assistant:
         wanted = self.hands and actions.understand(t, self.hands.places())
         if wanted:
             return self._act(wanted, voice, said)
-        return self._ask_claude(said, voice)
+        return self.tools.going and self.tools.going.cut_off(said, t) or self._ask_claude(said, voice)
 
     # -- things to do later or whenever something happens ------------------------------------------------------------------
 
@@ -279,6 +283,8 @@ class Assistant:
         if any("repeat" in s or "desk" in s or "act" in s and actions.risky(s["act"]) for r in rules for s in r["steps"]):
             self._need_owner(voice, "do that")
         steps = [s for r in rules for s in r["steps"]]
+        if all(set(s) == {"say"} for s in steps):       # that is the answer
+            return Reply(" ".join(dict.fromkeys(s["say"] for s in steps)))
         threading.Thread(target=self.routines.perform, args=(steps, False, all(r.get("trusted") for r in rules)), name="routine", daemon=True).start()
         return Reply(f"{text.capitalize(t)}." if re.match(r"good (?:night|morning|evening)", t) else "On it.")
 
@@ -477,8 +483,10 @@ class Assistant:
         if voice is None or voice.tier == "bypass":
             return
         if not any(tier == "bypass" for _, tier, _ in self.store.people()):
-            raise CheddarError(f"I only {what} for a voice I know as bypass, and there isn't one yet. "
-                               "Say: this is, your name, bypass.")
+            self._asked_who = time.time()
+            who = self._my_owner()
+            raise CheddarError(f"I only {what} for a voice I know, and I don't know {f'yours yet, {text.capitalize(who)}' if who else 'any yet'}. "
+                               + ("Say: this is my voice." if who else "Say, for example: this is Ana, bypass."))
         if voice.embedding is None:
             raise CheddarError(f"I can only {what} for someone with bypass, and that was too short for me to know your voice. "
                                "Say it as a longer sentence.")
@@ -1694,7 +1702,7 @@ class Assistant:
            r"remind me (?:about|to take|to bring|of) (?P<name>.+)", r"don't let me forget (?P<name>.+)")
     def _remind(self, voice, name):
         self._may_change(voice)
-        name = text.strip_article(name)
+        name = text.strip_article(re.sub(r"(?: as well| too| also)+$", "", name))
         row, strength = self.store.find_object(name)
         if strength != STRONG:
             row, _ = self.store.add_told_object(name)
@@ -1913,11 +1921,54 @@ class Assistant:
 
     # -- people -----------------------------------------------------------------------------------------------------
 
-    @route(r"(?:this is|i am|i'm|meet) (?P<rest>.*\b(?:bypass|trusted)\b.*)")
-    def _enroll(self, voice, rest):
+    def _my_owner(self):
+        """The name of my owner, if I know it: chosen, or the only face or the name of this Cheddar."""
+        faces = list(self.store.faces())
+        return self.store.get_state("owner", "") or (faces[0] if len(faces) == 1 else "")
+
+    def _known_names(self):
+        """Names of people that somebody may be saying."""
+        return list(dict.fromkeys(n.lower() for n in (self.store.get_state("owner", ""), *self.store.faces(), *(p[0] for p in self.store.people())) if n))
+
+    @route(r"(?:hey |hi |hello )?(?:this is|here is|that is|remember|learn|save) my voice(?: please)?(?:,? (?:please )?remember me)?")
+    def _my_voice(self, voice):
+        """Without a name, which speech recognition may not get right: whose voice should it be but my owner's?"""
+        who = self._my_owner()
+        if voice is None:
+            return "I learn people by their voice, so that one has to be said out loud."
+        if voice.name and voice.tier:
+            return f"I know your voice, {text.capitalize(voice.name)}."
+        if self.store.people():
+            return "Someone I already know has to introduce you to me."
+        return self._save_voice(who, "bypass", voice) if who else "What's your name? Say, for example: this is Ana, bypass."
+
+    @route(r"(?:no,? )?(?:i said|i am|i'm|im|it is|it's|my name is|the name is|call me) (?P<name>[^\W\d]+),?(?: and)? not (?P<wrong>[^\W\d]+)")
+    def _other_name(self, voice, name, wrong):
+        """"I'm Tsiv, not Deceived": the voice stays, and gets the right name."""
+        people = self.store.people()
+        old = next((p for p in people if text.same_exact(p[0], wrong)), None)
+        if not old or voice is None:
+            return None
+        if voice.name != old[0] and voice.tier != "bypass":
+            raise CheddarError("I only change that name for the person it belongs to.")
+        name = text.heard_as(name, [n for n in self._known_names() if not text.same_exact(n, wrong)]) or name
+        if any(text.same_exact(p[0], name) for p in people):
+            return f"I know another voice called {text.capitalize(name)} already."
+        if old[1] != "bypass" and any(text.same_exact(n, name) for n in self._known_names()):
+            raise CheddarError(f"Only a bypass voice can become {text.capitalize(name)}, since I know somebody with that name.")
+        self.store.enroll(name, old[1], old[2])
+        self.store.remove_person(old[0])
+        return f"Sorry, {text.capitalize(name)}. I've changed it."
+
+    @route(r"(?:this is|i am|i'm|im|meet),? (?P<rest>.*\b(?:bypass|trusted)\b.*)", r"(?:this is|i am|i'm|im|my name is),? (?P<only>[^\W\d]+)")
+    def _enroll(self, voice, rest=None, only=None):
+        if only and time.time() - self._asked_who > 90:
+            return None
+        rest = rest or f"{only} bypass"
         name = introduced(rest)
         if not name:
-            return None
+            return None if re.search(r"\b(?:not|isn't|never)\b", rest) else self._my_voice(voice) if self._my_owner() else "What's your name? Say, for example: this is Ana, bypass."
+        name = text.heard_as(name, self._known_names()) or name
         tier = "bypass" if "bypass" in rest else "trusted"
         if re.search(r"\b(?:not|isn't|never)\b", rest):
             return None
@@ -2088,6 +2139,9 @@ class Assistant:
     def _claude_plans(self, sentence, voice):
         """Claude puts what was asked for into words that I understand."""
         try:
+            going = self.tools.going and self.tools.going.first(sentence, normalise(sentence), voice)
+            if going:
+                return going.text
             made = self.routines.understand(normalise(sentence))
             return self._later(made, voice) if made else "I don't understand that. Use one of the forms in the description, or tell the user it isn't possible."
         except CheddarError as error:

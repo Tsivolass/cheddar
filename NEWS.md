@@ -2,6 +2,13 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.2.1
+- "When I'm going to the studio, remind me to take my earphones": works for any place, without GPS or a camera. Say "I'm going to the studio" and I tell you what to take. "As well", "what do I have to take?" and "delete the last reminder" work too. They're listed on the Tools page.
+- Two things in one breath: "In the laptop bag there's a guitar tuner. Remind me to take that when I'm going to the studio."
+- If you stop in the middle of a sentence, I ask for the rest instead of "Say that again?".
+- "This is my voice" is enough if I know who my owner is. If I heard your name wrong, say "I'm Tsiv, not Steve".
+- I no longer say that something is set or not set without looking.
+
 ## 3.2.0
 - The app has its own screen now, not the website: talk, photos, places, calls and guard mode.
 - Take a photo or pick one: "What's that?", "Remember this", "Learn this". Also from the Share menu of other apps.
