@@ -202,7 +202,7 @@ def test_ghost_survives_restart(tmp_path):
 # -- who may do what --------------------------------------------------------------------------------------
 
 def test_bootstrap_then_locked(cheddar, store):
-    assert "there isn't one yet" in say(cheddar, "ghost mode", voice())
+    assert "I don't know any yet" in say(cheddar, "ghost mode", voice())
     assert "Nice to meet you, Tsiv" in say(cheddar, "this is Tsiv, Tsiv is bypass", voice(seed=2))
     stranger = voice(seed=3)
     assert "has to introduce" in say(cheddar, "this is Mallory, bypass", stranger)

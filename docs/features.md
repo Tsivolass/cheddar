@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-162 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+163 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -84,6 +84,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | Feature | What it does | Say | Needs |
 |---|---|---|---|
 | **Timers and alarms** | As many as you like, with names. | “set a timer for 10 minutes”, “wake me up at 7” |  |
+| **What to take along** | You say that you're going, and I tell you what to take. Anywhere, without GPS or a camera. | “when I'm going to the studio, remind me to take my earphones”, “remind me to take my cable as well”, “what do I have to take to the studio”, “delete the last reminder” |  |
 | **Reminders** | At a time, or later. | “remind me to call Fame at 6”, “turn off the TV in 30 minutes” |  |
 | **Calendar** | Reads your Google, iCloud or Outlook calendar and keeps its own entries. Paste the address of your calendar in Settings to have it read out. | “what do I have tomorrow”, “add dentist to my calendar friday at 5”, “what's next” |  |
 | **Ask my life** | Answers about your own life from everything it keeps, and says where from. Claude reads the closest lines when the answer isn't plain. | “when did I last see the dentist”, “how much did I pay for the internet in March”, “how often did I go to the gym this month”, “when did I buy my headphones”, “what did I do last Tuesday” |  |

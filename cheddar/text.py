@@ -278,6 +278,24 @@ def sounds_like(query, names):
     return ranked[0][1]
 
 
+def _sound(name):
+    """Roughly how a name sounds: only its consonants, and those that are easily mistaken for each other are the same."""
+    n = re.sub(r"[^a-z]", "", bare(name))
+    for heard, same in ((r"tch|ch|ts|tz|ds|dz|j", "ts"), (r"sh|z|x|c(?=[eiy])", "s"), (r"ph|v|w|b(?=v)", "f"), (r"d|th", "t"), (r"ck|c|g|q", "k"), (r"b", "p"), (r"[aeiouyh]", "")):
+        n = re.sub(heard, same, n)
+    return re.sub(r"(.)\1+", r"\1", n)
+
+
+def heard_as(name, names):
+    """The one of these names that speech recognition made this of, or None: "deceive", "deceived" and "chieve" are Tsiv."""
+    same = [n for n in names if same_exact(n, name)]
+    if same:
+        return same[0]
+    sound = _sound(name)
+    close = [n for n in names if len(_sound(n)) >= 2 and (sound == _sound(n) or len(_sound(n)) >= 3 and sound[:-1] == _sound(n))]
+    return close[0] if len({c.lower() for c in close}) == 1 else sounds_like(name, names)
+
+
 def is_plural(name):
     last = name.lower().split()[-1] if name.split() else ""
     return last.endswith("s") and not last.endswith(("ss", "us", "is"))

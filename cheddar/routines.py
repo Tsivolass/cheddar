@@ -112,6 +112,9 @@ class Routines:
     def add(self, sort, trigger, steps, said, window=None, name="", trusted=True):
         with self._lock:
             rows = self.rows()
+            same = next((r for r in rows if sort == "rule" and (r["sort"], r["when"], r["steps"], r["window"]) == (sort, trigger, steps, window or {})), None)
+            if same:        # asked for twice, and once is enough
+                return same
             if len(rows) >= MOST:
                 raise CheddarError("That's enough rules and reminders. Delete some first.")
             row = {"id": secrets.token_hex(4), "sort": sort, "when": trigger, "steps": steps, "said": said, "window": window or {}, "name": name,
