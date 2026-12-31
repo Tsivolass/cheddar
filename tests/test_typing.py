@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from cheddar import CheddarError, dictation, keys, messages, pc
-from cheddar.commands import Assistant
+from cheddar.commands import Assistant, Reply
 from cheddar.messages import Asked, Writer, jump_said, understand
 
 
@@ -70,7 +70,7 @@ def typing(store):
     computer = Computer(screen)
     writer = Writer(store, computer, screen, sleep=lambda s: None, read=lambda picture: [])
     a = Assistant(store)
-    a.writer, a.hands = writer, SimpleNamespace(computer=computer, counting=False)
+    a.writer, a.hands = writer, SimpleNamespace(computer=computer, counting=False, places=lambda: {})
     a._need_owner = lambda voice, what: None
     return SimpleNamespace(a=a, say=lambda words: a.handle(words).text, screen=screen, computer=computer, writer=writer)
 
@@ -111,7 +111,7 @@ def test_no_takes_it_out_and_other_words_replace_it(typing):
 
 def test_the_wrong_chat_is_never_typed_in(typing):
     typing.screen.after = "@Famous Fred - Discord"
-    assert typing.say("message Fame on Discord: secret") == "Discord opened Famous Fred instead of Fame, so I haven't typed anything."
+    assert typing.say("message Fame on Discord: secret") == "Discord opened Famous Fred. Is that Fame?"
     assert "secret" not in typing.screen.did
 
 
@@ -296,3 +296,65 @@ def test_typing_for_real():
 
 def test_asked_can_be_written_down():
     assert Asked("discord", "Fame", "hi").app in messages.APPS
+
+
+# -- people whose name nobody can say ------------------------------------------------------------------------------------------------------------
+
+
+MIKE = "@MikeWasOutSki - Discord"
+
+
+@pytest.mark.parametrize("said", ["message mikewasoutski09 on Discord and say hop on deadlock", "message mikewasoutski09 and say hop on deadlock on Discord", "message Mike was out ski zero nine on Discord: hop on deadlock"])
+def test_a_user_name_is_the_same_person(typing, said):
+    typing.screen.after = MIKE
+    assert typing.say(said).endswith(": hop on deadlock. Send it?") and "mikewasoutski09" in typing.screen.did
+    assert typing.say("yes") == "Sent."
+
+
+def test_the_list_of_chats_says_how_it_is_written(typing):
+    typing.screen.after = MIKE
+    typing.writer.read = lambda picture: [("Friends", (0.1, 0.1, 0.2, 0.12)), ("MikeWasOutSki", (0.1, 0.2, 0.3, 0.22)), ("Mike was out skiing", (0.4, 0.5, 0.7, 0.55))]
+    assert typing.say("message Mike was at ski on Discord: hop on").startswith("To Mike was at ski: hop on.")
+    assert "MikeWasOutSki" in typing.screen.did
+
+
+def test_another_name_is_asked_about_once(typing):
+    typing.screen.after = "@Skiman - Discord"
+    assert typing.say("message Mike on Discord: hop on") == "Discord opened Skiman. Is that Mike?" and "hop on" not in typing.screen.did
+    typing.screen.after = "@Skiman - Discord"
+    assert typing.say("yes") == "To Mike: hop on. Send it?" and typing.say("yes") == "Sent."
+    typing.screen.after = "@Skiman - Discord"
+    assert typing.say("message Mike on Discord: again") == "To Mike: again. Send it?"
+    typing.say("no")
+    typing.screen.after = "@Somebody - Discord"
+    typing.say("message Ana on Discord: hop on")
+    assert typing.say("no") == "Okay, I haven't typed anything."
+
+
+def test_a_server_is_nobody(typing):
+    typing.screen.after = "#general | My server - Discord"
+    assert "instead of Fame" in typing.say("message Fame on Discord: hello")
+
+
+def test_him_is_whoever_was_open(typing):
+    typing.screen.after = MIKE
+    assert typing.say("message mikewasoutski09 on Discord") == "Here is mikewasoutski09. What should I write?"
+    typing.screen.after = MIKE
+    assert typing.say("Hop on Deadlock") == "To mikewasoutski09: Hop on Deadlock. Send it?"
+    typing.say("send it")
+    for said, words in (("tell him you're so gay", "you're so gay"), ("say I'm waiting", "I'm waiting"), ("write him that dinner is ready", "dinner is ready"), ("message him: come on", "come on")):
+        typing.screen.after = MIKE
+        assert typing.say(said) == f"To mikewasoutski09: {words}. Send it?"
+        typing.say("yes")
+    typing.screen.after = MIKE
+    assert typing.say("message mikewasoutski09 and say one more") == "To mikewasoutski09: one more. Send it?"
+
+
+def test_no_chat_no_him(typing):
+    typing.a._ask_claude = lambda *a: Reply("CLAUDE")
+    assert typing.say("tell him I'm late") == "CLAUDE"
+
+
+@pytest.mark.parametrize("a, b, same", [("mikewasoutski09", "MikeWasOutSki", True), ("mike.was_out ski", "MikeWasOutSki", True), ("Fame", "Famous Fred", False), ("Mike", "Mika", False), ("ana1", "ana2", True), ("1234", "5678", False)])
+def test_names_and_user_names(a, b, same):
+    assert messages.alike(a, b) is same

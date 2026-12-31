@@ -504,7 +504,7 @@ def test_ordinary_commands_go_on_in_a_quiz(kit, brain):  # noqa: F811
 def test_other_words_in_a_quiz(kit, brain):  # noqa: F811
     ready(kit)
     kit.claude(brain(verdict("not an answer")))
-    kit._ask_claude = lambda said, who: SimpleNamespace(text="Not for the quiz.")
+    kit._ask_claude = lambda said, who: SimpleNamespace(text="Not for the quiz.", private=False)
     say(kit, "start the quiz")
     assert say(kit, "Maria the dinner smells lovely") == "Not for the quiz." and kit.pending
     kit.pending = None

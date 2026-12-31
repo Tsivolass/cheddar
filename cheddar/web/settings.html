@@ -50,6 +50,10 @@
       <div class="row"><label for="mics" class="hidden">Microphone</label><select id="mics"><option value="">Looking for microphones</option></select><button type="button" id="mics-go">Use this one</button></div>
       <div id="level-row" class="row" hidden><span id="level" aria-hidden="true"><i></i></span><span id="heard" class="hint">Say something. The bar should move.</span></div>
       <p id="hearing-result" class="hint" role="status"></p>
+      <label class="switch"><input type="checkbox" id="conversation"><span>Keep talking without "hey Cheddar"</span></label>
+      <p class="hint">For 15 seconds after each answer, and only for the voice that began. "That's all" ends it.</p>
+      <label class="switch"><input type="checkbox" id="window-pictures"><span>Claude may see the window in front</span></label>
+      <p class="hint">Only when you ask about something there. Never a password manager, a bank or a private window.</p>
     </section>
 
     <section id="faces" class="panel">

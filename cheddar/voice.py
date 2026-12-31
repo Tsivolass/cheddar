@@ -27,6 +27,11 @@ log = logging.getLogger("cheddar")
 
 RATE = 16000
 FOLLOW_UP = 8.0         # after "Yes?", how long the next sentence counts as a command
+TALKING = 15.0          # after an answer, how long the same person can go on without "hey Cheddar"
+# How alike two sentences of one conversation are, compared with the average of what I heard of that voice so far. Of real people in meetings and with accents
+# (37 people, 275 sentences) SAME_PERSON lets in 8 in 10 sentences of the same person at first and 9 in 10 later on, and 1 to 3 in 100 of somebody else.
+SAME_PERSON, ALMOST, SURELY = 0.35, 0.25, 0.45      # ALMOST is enough for something only I would be told. SURELY: who they are holds for this sentence too
+STRAYS = 2              # so many sentences that weren't for me end it
 PATIENCE = 10.0         # how long I wait for a pause. With a television on there may never be one
 OWN_VOICE = 0.5         # the same for the voices that Cheddars speak with; the most of 64 real people was 0.46
 SAME_VOICE = 0.55       # cosine similarity; see README for how this was chosen
@@ -237,6 +242,11 @@ def identify(vector, people):
     return (name, tier) if score >= SAME_VOICE else ("", "")
 
 
+ENOUGH = re.compile(r"\W*(?:(?:okay|ok|no|nope|great|cool|perfect|alright|all right|right)\W+)*(?:that(?:'s| is| will be|'ll be) (?:all|it|everything|enough)|(?:thanks|thank you)(?: (?:so|very) much| a lot)?|no thanks|nothing(?: else)?|"
+                    r"(?:good ?)?bye|(?:we're|we are|i'm|i am) (?:done|finished|good)|stop listening|never ?mind|αυτό ήταν|αυτά|ευχαριστώ|τίποτα)(?:\W+(?:for now|cheddar|thanks|thank you|bye))*\W*", re.I)
+FILLER = re.compile(r"\W*(?:okay|ok|yes|yeah|yep|no|nope|cool|nice|great|good|perfect|awesome|right|alright|all right|wow|haha|lol|hm+|mm+|um|uh|oh|ah|i see|got it|sure)(?:\W+(?:okay|ok|yes|yeah|cool|nice|great|good|right))*\W*", re.I)
+
+
 def is_a_cheddar(vector):
     """Is this one of the ten voices that Cheddars speak with? Two in one room would answer each other. `voices.npy` has them."""
     global _cheddars
@@ -291,10 +301,82 @@ class Conversation:
         self.listening_until, self.pressed, self.question = 0.0, False, None
         self.last_heard = ""    # the last sentence ignored for not having my name in it; never written down
         self.quit = False
+        self.talking_until, self.partner, self.strays = 0.0, None, 0        # a conversation: until when, with whose voice, and what wasn't for me
         assistant.on_forget.append(self._forget)
 
     def _forget(self):
         self.last_heard = ""
+
+    # -- a conversation: the one who called me can go on without my name ------------------------------------------------------------------
+
+    def _goes_on(self, sentence, samples, started):
+        """Is this the next sentence of the one I'm talking with? Then their voice, else None."""
+        if started > self.talking_until or not self.assistant.store.get_state("conversation", True):
+            return None
+        calls, meeting = self.assistant.calls, getattr(self.assistant.tools, "meeting", None)
+        room = self.assistant.tools.room
+        if calls and calls.call or meeting and meeting.writes_only or room and room.busy:
+            return None         # what is said now is for somebody else
+        vector = self.ears.voiceprint(samples)
+        name, tier = identify(vector, self.assistant.store.people())
+        mine, known, trusted = self.partner or ([], "", "")
+        if vector is None:      # too short to tell whose voice it is, so it has to be something that only I would be told
+            fits = bool(ENOUGH.fullmatch(sentence)) or self.assistant.means_something(sentence)
+            name, tier = "", ""
+        elif is_a_cheddar(vector):
+            return None
+        elif name and known:
+            fits = name == known
+        elif not mine:
+            fits = True
+        else:
+            average = np.mean(mine, axis=0)
+            alike = float(np.dot(vector, average) / (np.linalg.norm(average) or 1))
+            fits = alike >= SAME_PERSON or alike >= ALMOST and (bool(ENOUGH.fullmatch(sentence)) or self.assistant.means_something(sentence))
+            if known:           # less sure means that they can go on, but not with what only the owner may do
+                name, tier = known, trusted if alike >= SURELY or trusted != "bypass" else "trusted"
+            if alike >= SURELY:
+                self.partner = [*mine[-6:], vector], known or name, trusted or tier
+        return Voice(vector, name, tier, talk=self, follows=True) if fits else None
+
+    def _end(self):
+        self.talking_until, self.partner, self.strays = 0.0, None, 0
+
+    def _continue(self, voice, left):
+        """I answered them, so they may go on."""
+        if voice.embedding is not None:
+            mine, known, trusted = self.partner or ([], "", "")
+            if not voice.follows:       # it begins with who called me
+                known, trusted = voice.name, voice.tier
+                mine = [voice.embedding, *(v for name, _, v in self.assistant.store.people() if name == known)]
+            self.partner = mine or [voice.embedding], known, trusted
+        self.strays, self.talking_until = 0, time.time() + left + TALKING
+
+    def _next(self, sentence, voice):
+        """A sentence without my name, in a conversation."""
+        if not self.assistant.pending:
+            if ENOUGH.fullmatch(sentence):
+                self._end()
+                self.log(f"you: {leaked.hidden(sentence)}")
+                self._say_and_listen(self.assistant.in_my_language("Okay."), False)
+                return None
+            if FILLER.fullmatch(sentence):
+                return None
+        reply = self.assistant.handle(sentence, voice)
+        if not reply.text:      # it was for somebody else
+            self.strays += 1
+            if self.strays >= STRAYS:
+                self._end()
+            return None
+        self.log(f"you{f' ({voice.name})' if voice.name else ''}: {leaked.hidden(sentence)}")
+        return self._answer(reply, voice)
+
+    def _answer(self, reply, voice):
+        self.log(f"cheddar: {reply.text}")
+        left = self._say_and_listen(reply.spoken, self.assistant.pending or reply.spoken.endswith("?"))
+        self._continue(voice, left)
+        self.quit = self.quit or reply.quit
+        return reply
 
     def listen_now(self, seconds=FOLLOW_UP):
         """Take the next sentence as a command, as if it began with "hey Cheddar". Somebody pressed the button."""
@@ -337,6 +419,9 @@ class Conversation:
         if calls and calls.call and re.search(r"\bhey ched+[ae]r\b", sentence, re.I):     # on a call it can come right after what was said to the friend
             command = re.split(r"\bhey ched+[ae]r\b\W*", sentence, flags=re.I)[-1]
         if command is None:
+            going_on = self._goes_on(sentence, samples, started) if started > self.listening_until else None
+            if going_on:
+                return self._next(sentence, going_on)
             if started > self.listening_until:
                 room, together = self.assistant.tools.room, self.assistant.tools.together
                 taken = room and room.hears(self, sentence, samples)     # it interprets or takes notes just now
@@ -366,11 +451,7 @@ class Conversation:
             return None
         voice = Voice(vector, name, tier, pressed=pressed, talk=self)
         self.log(f"you{f' ({voice.name})' if voice.name else ''}: {leaked.hidden(command)}")
-        reply = self.assistant.handle(command, voice)
-        self.log(f"cheddar: {reply.text}")
-        self._say_and_listen(reply.spoken, self.assistant.pending or reply.spoken.endswith("?"))
-        self.quit = self.quit or reply.quit
-        return reply
+        return self._answer(self.assistant.handle(command, voice), voice)
 
     def interject(self, text, wanted=lambda: True):
         """Say something that isn't an answer, in the next pause: while I talk I don't hear, so I'd miss what somebody is saying just now.
@@ -387,6 +468,7 @@ class Conversation:
         left = text and self.speak(text) or 0.0
         if expect_answer:
             self.listening_until = time.time() + left + FOLLOW_UP
+        return left
 
 
 # -- this computer's own microphone and speaker ---------------------------------------------

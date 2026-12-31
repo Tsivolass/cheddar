@@ -334,7 +334,16 @@ $("phones-copy").onclick = async () => {
 
 // ---- this computer's microphone ----------------------------------------------------------------
 
+async function showConversation() {
+  const { on, window: seen } = await call("/api/conversation");
+  $("conversation").checked = on;
+  $("window-pictures").checked = seen;
+}
+$("conversation").onchange = () => attempt(() => call("/api/conversation", { on: $("conversation").checked })).then(showConversation);
+$("window-pictures").onchange = () => attempt(() => call("/api/conversation", { window: $("window-pictures").checked })).then(showConversation);
+
 async function showMicrophones() {
+  attempt(showConversation);
   let found;
   try {
     found = await call("/api/devices");

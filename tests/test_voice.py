@@ -70,7 +70,8 @@ def test_one_shot(talk):
     assert talk.say("Hey Cheddar, add my passport.") and "passport" in talk.said[0]
 
 
-def test_two_step(talk):
+def test_two_step(talk, store):
+    store.set_state("conversation", False)
     assert talk.say("Hey Cheddar.") is None and talk.said == ["Yes?"]
     assert "passport" in talk.say("Add my passport.", 0.1).text
     assert talk.say("Add my wallet.", 0.1) is None, "only one sentence follows Yes?"
@@ -120,7 +121,8 @@ def test_blocks_are_resampled_without_seams(rate):
     assert np.allclose(blocks[100:], np.sin(2 * np.pi * 440 * np.arange(len(blocks)) / RATE)[100:], atol=0.01)
 
 
-def test_listen_now_needs_no_wake_phrase(talk):
+def test_listen_now_needs_no_wake_phrase(talk, store):
+    store.set_state("conversation", False)
     talk.listen_now()
     assert "passport" in talk.say("Add my passport.", 0.1).text
     assert talk.say("Add my wallet.", 0.1) is None, "only one sentence"

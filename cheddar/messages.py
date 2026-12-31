@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
-from . import CheddarError, keys, pc, reading
+from . import CheddarError, keys, pc, reading, text
 
 START_WITHIN = 25       # seconds that a program may take to show its window
 MOST = 4000             # letters
@@ -72,6 +72,8 @@ def _patterns(chats, asks):
     message = (
         # "send I'm late to Fame on Viber"
         rf"(?:send|write|type) (?P<words>(?!(?:a |the )?(?:message|text|dm)\b).+) to (?P<to>.{{1,40}}?) {_ON} {chat}{_GREEK}\.?",
+        # "message Fame and say dinner is ready on Discord"
+        rf"(?:message|text|dm|write to|send a (?:message|text|dm) to) (?P<to>(?:(?! (?:on|in|via) ).){{1,40}}?)(?:[,:]|,? (?:saying|that says|and say|and tell (?:him|her|them)(?: that)?))[,:]? (?P<words>.+) {_ON} {chat}{_GREEK}\.?",
         # "message Fame on Discord: dinner is ready", "tell Fame on Viber that I'm late"
         rf"(?:(?:send|write)(?: a| the)?(?: message| text| dm)? to|(?:send|write|message|text|dm|tell)) (?P<to>(?!a message\b|to\b).{{1,40}}?)(?: a (?:message|text|dm))? {_ON} {chat}{_GREEK}\.?"
         rf"(?:{_SAYING}? (?:that )?(?P<words>.+))?",
@@ -143,6 +145,22 @@ def understand(said, windows=(), apps=None):
     return None
 
 
+_MORE = re.compile(r"\W*(?:and |then |now |please )*(?:(?:say|write|type|send|reply|answer)(?: to)?(?: (?:him|her|them))?|(?:tell|message|text|dm|ask) (?:him|her|them))(?: a (?:message|text|dm))?(?: back)?(?: saying| that says| and say| that)?[,:]? (?P<words>.+)", _I)
+_BARE = re.compile(r"\W*(?:(?:hey|okay|ok|please|and|cheddar|can you)\b[, ]*)*(?:message|dm|text|(?:send|write) (?:a )?(?:message|dm|text)? ?to) (?P<to>.{1,40}?)(?:[,:]| saying| that says| and say| and tell (?:him|her|them)(?: that)?)[,:]? (?P<words>.+)", _I)
+
+
+def goes_on(said):
+    """The words for the chat that is open, of "tell him I'm late", or None."""
+    found = _MORE.fullmatch(said.strip())
+    return None if not found or re.match(r"(?:it|that|this|the message|it now|a joke|about|if|whether|to)\b[.!]?", found["words"], _I) and len(found["words"].split()) < 4 else _clean(found["words"])[:MOST]
+
+
+def without_app(said):
+    """(to, words) of "message Mike and say hop on", in which no program is named, or None."""
+    found = _BARE.fullmatch(said.strip())
+    return found and (_clean(found["to"]).strip(" ,.:"), _clean(found["words"])[:MOST])
+
+
 # "in Slack use Ctrl K to jump to somebody", "the jump key for Slack is Ctrl+K"
 _JUMP = [re.compile(p, _I) for p in (
     r"(?:in|on|for) (?P<app>[\w .+-]{2,30}?),? (?:use|press|hit|it is|it's) (?P<keys>.+?) (?:to|for) (?:jump|search|find|open|go|switch|look)\w*.*",
@@ -161,17 +179,51 @@ def jump_said(said):
     return None
 
 
+_DIGITS = {w: str(n) for n, w in enumerate("zero one two three four five six seven eight nine".split())} | {"oh": "0"}
+
+
+def handle(name):
+    """Only the letters: "MikeWasOutSki", "mike.wasoutski09" and "mike was out ski zero nine" are the same."""
+    words = re.split(r"[^\w]+|_", reading.plain(name))
+    while len(words) > 1 and (words[-1] in _DIGITS or words[-1].isdigit() or not words[-1]):
+        words.pop()
+    return re.sub(r"\d+$|\W", "", "".join(words)) or re.sub(r"\W", "", reading.plain(name))
+
+
+def as_typed(name):
+    """A user name that was spoken: "mike was out ski zero nine" is mikewasoutski09. Other names stay as they are."""
+    words = name.lower().split()
+    n = len(words)
+    while n and (words[n - 1] in _DIGITS or words[n - 1].isdigit()):
+        n -= 1
+    return "".join(words[:n]) + "".join(_DIGITS.get(w, w) for w in words[n:]) if 0 < n < len(words) else name
+
+
+def alike(a, b):
+    a, b = handle(a), handle(b)
+    return a == b or min(len(a), len(b)) >= 5 and pc.likeness(a, b) >= 0.8
+
+
+class SomebodyElse(CheddarError):
+    """The program opened the chat of `shown`, who may have another name there."""
+
+    def __init__(self, words, shown):
+        super().__init__(words)
+        self.shown = shown
+
+
 def told_apart(shown, to):
     """Is `to` the person that `shown` names? "@Fame" is Fame, "@Famous Amos" is not."""
     a, b = reading.plain(shown).strip("@# "), reading.plain(to)
     first = re.split(r"[\s._|(-]+", a)[0]
-    return bool(a) and (a == b or first == b or b in re.split(r"[^\w]+", a) or pc.likeness(b, a) >= 0.8 or pc.likeness(b, first) >= 0.8)
+    return bool(a) and (a == b or first == b or alike(a, b) or b in re.split(r"[^\w]+", a) or pc.likeness(b, a) >= 0.8 or pc.likeness(b, first) >= 0.8)
 
 
 class Writer:
     def __init__(self, store, computer, keyboard=keys, sleep=time.sleep, read=None):
         self.store, self.computer, self.keys, self.sleep = store, computer, keyboard, sleep
         self.read = read or (lambda picture: reading.reader().lines(picture, 1600))
+        self.chat = None                # (app, who, until): the chat that was opened last, for "tell him ..."
         self.typed = None               # (window, title, count, app, who) of what is waiting to be sent
         self.lock = threading.Lock()
 
@@ -217,6 +269,23 @@ class Writer:
     def called(self, app, to):
         row = max((r for r in self.names if r["app"] == app), key=lambda r: pc.likeness(to, r["who"]), default=None)
         return row["name"] if row and (row["who"].lower() == to.lower() or pc.likeness(to, row["who"]) >= 0.85) else to
+
+    def last_app(self, to):
+        """Where somebody is written to if nobody says: where they were before, or the program that was used last."""
+        return next((r["app"] for r in reversed(self.names) if r["who"].lower() == to.lower()), None) or self.store.get_state("message app", "")
+
+    def _on_the_list(self, window, wanted):
+        """How somebody is written in the list of chats at the left, if one there sounds like that. Nobody says "mikewasoutski09" so that it is heard right."""
+        picture = self.keys.grab(window)
+        try:
+            lines = self.read(picture) if picture is not None else []
+        except CheddarError:
+            return ""
+        rows = {re.sub(r"^[@#]\s*", "", words).strip() for words, box in lines if box[2] < 0.35 and 2 <= len(words.strip()) <= 34 and not words.startswith("#")}
+        score = lambda a, b: max(pc.likeness(a, b), 0.9 if len(text.sound(b)) >= 4 and text.sound(a) == text.sound(b) else 0)
+        ranked = sorted(((score(handle(wanted), handle(r)), r) for r in rows if len(handle(r)) >= 3), reverse=True)
+        sure = ranked and ranked[0][0] >= 0.75 and (len(ranked) < 2 or ranked[0][0] - ranked[1][0] >= 0.08 or ranked[0][0] == 1 > ranked[1][0])
+        return ranked[0][1] if sure else ""
 
     def name(self, who, app, name):
         """An empty name takes it off the list."""
@@ -299,6 +368,9 @@ class Writer:
 
     def _chat(self, key, app, to, words):
         wanted = self.called(key, to)
+        guess = wanted == to
+        if guess:
+            wanted = as_typed(to)
         if app.link and (wanted != to or not app.jump):
             if not re.fullmatch(r"[\w.@+-]+", wanted):
                 raise CheddarError(f"I need {to}'s user name on {app.name} for that. You can add it on my Settings page, under Typing.")
@@ -315,6 +387,8 @@ class Writer:
             self._still(window)
             if SHELLS.match(self.keys.front()[2]):
                 raise CheddarError("That's a terminal, so I don't type names in it.")
+            if guess and key == "discord":
+                wanted = self._on_the_list(window, wanted) or wanted
             self.keys.press(*app.jump)
             self.sleep(0.5)
             self.keys.press("ctrl", "a")    # words from an earlier search
@@ -331,8 +405,12 @@ class Writer:
             self.sleep(0.8)
         self._still(window)
         shown, sure = self._whose(window, key, wanted)
+        if shown and not sure and not shown.startswith("#"):
+            raise SomebodyElse(f"{app.name} opened {shown}. Is that {to}?", shown)
         if shown and not sure:
             raise CheddarError(f"{app.name} opened {shown} instead of {to}, so I haven't typed anything.")
+        self.chat = key, to, time.monotonic() + 300
+        self.store.set_state("message app", key)
         if not words:
             return f"Here is {to}.", False
         self.keys.write(words)

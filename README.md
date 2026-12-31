@@ -139,6 +139,8 @@ Out of the box it knows 365 *sorts* of things, and sometimes the wrong one: a li
   lighter") or any of its sort ("lighter"), and which category it belongs to. Cheddar learns from that picture. **Not a thing** makes it
   ignore whatever looks like that; you can undo it on the Memory page.
 * **Draw a box** around something on the live picture and name it.
+* **Go on talking**: for 15 seconds after an answer you don't need "hey Cheddar". Only the voice that began counts, and "that's all" ends it. In recordings
+  of 37 real people 8 in 10 sentences of the same person were let in at first and 9 in 10 later on, and 1 to 3 in 100 of somebody else.
 * **"Hey Cheddar, remember this item"**: hold the thing up in any room. It takes three pictures, a second apart, so turn the thing slowly.
   Later, at the computer, open **Memory**, then **To name later**, draw a box around it on each picture and give it a name.
 * Teach the same thing **several times**, from different sides. Each picture helps (87% found with one, 97% with three, in a test), and

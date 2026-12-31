@@ -230,6 +230,14 @@ def test_the_end(two):
     assert "stopped" not in str(a.said + b.said)
 
 
+def test_the_end_comes_a_moment_earlier_over_there(two):
+    a, b = two
+    begin(two, tsiv=3595, fame=3595)
+    a.film.over(a.film.evening)         # and b only hears it by asking
+    soon(lambda: not b.film.evening)
+    assert "stopped" not in str(b.said)
+
+
 def test_closing_it(two):
     a, b = two
     begin(two)

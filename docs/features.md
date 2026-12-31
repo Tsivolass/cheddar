@@ -1,6 +1,6 @@
 # Everything Cheddar can do
 
-164 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
+166 features. Ask "which features are currently available" and Cheddar shows this list, with what works on your computer right now.
 
 This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities.py` and not this file.
 
@@ -60,7 +60,7 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | **Programs and websites** | Opens, closes and switches to them. | “open unity”, “close discord”, “switch to chrome”, “open github.com” |  |
 | **Turn off and lock** | This computer, and your other ones too. Asks before it turns anything off. | “turn off the main pc”, “turn on the laptop”, “lock my computer”, “take a screenshot” |  |
 | **Unlock** | Opens the lock screen from your phone, once you have typed your password into its own window on that computer. | “unlock my computer” | Windows |
-| **Type in any app** | Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so. | “message Fame on Discord: dinner is ready”, “ask my Claude how magnets work”, “type hello”, “send it” |  |
+| **Type in any app** | Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so. | “message Fame on Discord: dinner is ready”, “message Mike on Discord and say hop on”, “ask my Claude how magnets work”, “type hello”, “send it” |  |
 | **Dictation** | Hold a key and talk, and it types what you say into any program. You choose the key on the Settings page. | “dictation on”, “dictation off” |  |
 | **Tidy a folder** | Shows you a plan first, and can put everything back. | “clean up my downloads folder”, “put everything back” |  |
 | **Undo for your files** | Keeps earlier versions of your files, so a change or a delete can be taken back. | “bring back essay.docx as it was this morning”, “undo my changes to notes.txt”, “what did I change today”, “keep old versions of my files” | Off at first |
@@ -243,6 +243,8 @@ This page is made by `python -m cheddar.abilities`, so change `cheddar/abilities
 | Feature | What it does | Say | Needs |
 |---|---|---|---|
 | **Any question** | What it doesn't know itself, it asks Claude. |  | A Claude key |
+| **Talk without its name** | After an answer you can go on for 15 seconds without hey Cheddar. It only listens to the voice that began, and that's all ends it. | “conversation mode off”, “conversation mode on” |  |
+| **Sees your window** | If you ask about something on your computer, Claude can look at the window in front. It asks you first, once. | “you can look at my screen”, “don't look at my screen” | A Claude key, Windows |
 | **Offline brain** | Answers simple questions on your own computer when there is no internet. | “install the offline brain”, “which brain are you using”, “what's 17 percent of 240” |  |
 | **How it talks** | Another voice, another manner. | “be more cheeky”, “use another voice” |  |
 | **Hand signs** | A palm pauses, a thumb up means yes. |  | A camera |

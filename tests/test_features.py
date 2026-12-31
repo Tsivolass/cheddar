@@ -172,3 +172,14 @@ def test_the_page_and_the_file_there(web):  # noqa: F811
 def test_other_sentences_stay_what_they_were(able):
     for said in ("what can I cook", "which brain are you using", "what is on the shopping list", "what are my notes", "what can I eat", "what are my rules", "what needs to be done", "show me the desk"):
         assert able.route_of(said) not in ("_features", "_not_ready", "_about", "_file") or said == "x", said
+
+
+def test_every_jump_lands_somewhere():
+    """A button of the list leads to a section that is really on that page."""
+    from cheddar.abilities import AT
+    names, folder = {f.name for f in FEATURES}, ROOT / "cheddar/web"
+    for name, address in AT.items():
+        page, _, part = address.partition("#")
+        html = (folder / f"{page}.html").read_text(encoding="utf-8")
+        ids = {part, f"{part}-view", f"tab-{part}"}
+        assert name in names and (not part or ids & set(re.findall(r'id="([^"]+)"', html))), f"{name}: {address}"

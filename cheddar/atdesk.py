@@ -74,10 +74,10 @@ def typing(self, said, voice):
             return reply if isinstance(reply, Reply) else Reply(reply)
     if self.writer is None:
         return None
-    if not re.search(r"\b(?:type|write|send|message|text|dm|tell|ask|put|paste|enter|στείλε|στειλε|γράψε|γραψε|πες|μήνυμα|μηνυμα)\b", said, re.I):
+    if not re.search(r"\b(?:type|write|send|message|text|dm|tell|say|reply|answer|ask|put|paste|enter|στείλε|στειλε|γράψε|γραψε|πες|μήνυμα|μηνυμα)\b", said, re.I):
         return None
     windows = [program for _, _, program in _windows()] if re.search(r"\b(?:type|write)\b", said, re.I) else []
-    asked = messages.understand(said, windows, self.writer.apps)
+    asked = messages.understand(said, windows, self.writer.apps) or _in_that_chat(self, said)
     if not asked:
         return None
     self._need_owner(voice, "type")
@@ -86,13 +86,40 @@ def typing(self, said, voice):
     return write(self, asked)
 
 
+def _in_that_chat(self, said):
+    """"Tell him I'm late", for the chat that was just open, and "message Mike and say hop on", without a program."""
+    chat = getattr(self.writer, "chat", None)
+    more = chat and time.monotonic() < chat[2] and chat[0] in self.writer.apps and messages.goes_on(said)
+    if more:
+        return messages.Asked(chat[0], chat[1], more)
+    bare = messages.without_app(said)
+    if bare and not (self.friends and self.friends.named(bare[0])) and not re.match(r"(?:me|you|him|her|them|it|everyone|everybody)$", bare[0], re.I):
+        app = self.writer.last_app(bare[0])
+        return messages.Asked(app, *bare) if app in self.writer.apps else None
+    return None
+
+
 def _windows():
     from . import pc
     return pc._windows() if pc.WINDOWS else []
 
 
 def write(self, asked):
-    words, waits = self.writer.put(asked)
+    try:
+        words, waits = self.writer.put(asked)
+    except messages.SomebodyElse as other:
+        shown = other.shown
+
+        def yes():
+            self.writer.name(asked.to, asked.app, shown)      # from now on I know what they're called there
+            return write(self, asked)
+        return ask(self, str(other), yes, "Okay, I haven't typed anything.")
+    if not waits and asked.to and not asked.words:
+        def message(said):
+            if re.match(rf"\W*(?:{NO}|nothing|never ?mind|hey|stop|cancel)\b", said, re.I) or self.means_something(said):
+                return None
+            return write(self, replace(asked, words=messages.goes_on(said) or said.strip()[:messages.MOST]))
+        return ask(self, f"{words} What should I write?", lambda: "Tell me what to write.", "Okay.", 45, message)
     if not waits:
         return Reply(words)
 

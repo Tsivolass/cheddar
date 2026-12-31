@@ -267,7 +267,7 @@ _EXERCISE = r"(?P<name>[a-z -]+?)"
 
 @early(rf"(?:count|start|let's do|do|track|coach)(?: me)?(?: (?:my|some|a few|with|doing))? {_EXERCISE}(?: (?:with|for) me)?", rf"i(?:'m| am) (?:going to do|doing|about to do)(?: some)? {_EXERCISE}")
 def _count(self, voice, name):
-    if self.coach is None:
+    if self.coach is None or re.search(r"\b(?:update|upgrade|version)s?\b", name):
         return None
     exercise = body.exercise(name)
     return exercise and self.coach.workout.begin(exercise)
