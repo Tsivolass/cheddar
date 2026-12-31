@@ -596,6 +596,20 @@ def separate(app, data):
     return {"text": "Okay, those are two different things."}
 
 
+@read("/api/conversation")
+def conversation(app, query):
+    return {"on": app.store.get_state("conversation", True), "window": app.store.get_state("claude window", False)}
+
+
+@write("/api/conversation")
+def set_conversation(app, data):
+    """Going on without "hey Cheddar" after an answer, and pictures of the window in front for Claude."""
+    for key, state in (("on", "conversation"), ("window", "claude window")):
+        if key in data:
+            app.store.set_state(state, _switch(data, key))
+    return conversation(app, {})
+
+
 @write("/api/microphone")
 def microphone(app, data):
     """`name` as in /api/devices, "" for the computer's usual one, or `off`."""

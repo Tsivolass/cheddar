@@ -12,6 +12,8 @@
       el("li", {}, el("div", {}, el("strong", {}, r.name), " ", el("span", { className: `state ${r.state}` }, STATES[r.state]),
         el("p", {}, [r.does, r.better].filter(Boolean).join(" ")),
         r.say.length ? el("p", { className: "hint" }, r.say.map((s) => `"${s}"`).join(", ")) : "",
+        el("p", {}, r.at ? el("a", { className: "button", href: `/${r.at}`, "aria-label": `Jump to ${r.name}` }, "Jump to it")
+          : r.say.length ? el("a", { className: "button", href: `/?try=${encodeURIComponent(r.say[0])}`, "aria-label": `Try ${r.name}` }, "Try it") : ""),
         r.how ? el("p", { className: "hint" }, r.how, " ", r.page ? el("a", { href: "/" + r.page }, "Open") : "") : ""))))]));
     $("features-none").hidden = found.length > 0;
     for (const b of $("features-which").children) b.setAttribute("aria-pressed", String(b.value === shown));

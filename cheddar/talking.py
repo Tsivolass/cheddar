@@ -28,6 +28,12 @@ class Room:
         self.oncall = OnCall(a, kit.voice, kit.announce, self.minutes)
         self.stopping, self.thread = threading.Event(), None
 
+    @property
+    def busy(self):
+        """Is everything that is said here written down or interpreted just now?"""
+        recording = self.a.tools.recording
+        return bool(self.interpreter.now or self.minutes.room or recording and recording.tests.test)
+
     def hears(self, talk, sentence, samples):
         """True if somebody took it."""
         if self.a.store.ghost:

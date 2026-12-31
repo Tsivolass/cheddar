@@ -2,6 +2,14 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.2.3
+- Whole conversations: after I answer, go on for 15 seconds without "hey Cheddar". I only listen to the voice that began, and "that's all" ends it. To switch it off, say "conversation mode off" or use Settings.
+- "And tomorrow?" makes sense to me now, also after something I answered without Claude.
+- Messages on Discord and the like: I look at how people are written in your list, so mikewasoutski09 and MikeWasOutSki are the same person. If another chat opens I ask "Is that Mike?" once and remember it. Then "tell him I'm late" is enough. I pass your words on as you say them.
+- If you ask about something on your computer, Claude can look at the window in front, so it no longer has to guess. I ask you first, once, and never show a password manager, a bank or a private window.
+- "Update yourself" works, in many ways of saying it.
+- The list of features has a "Jump to it" button.
+
 ## 3.2.2
 - Places from a map: paste a link from Google Maps or Apple Maps and give it a name, in the app under Places or on the Tools page. Cheddar then knows the place before you've been there, and tells you when you've arrived. You can also type "the studio is at" and the link, or the two numbers of a position.
 

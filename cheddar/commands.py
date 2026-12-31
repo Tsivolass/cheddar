@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import CheddarError, __version__, actions, calls, greek, inventory, pc, text, tools, when
+from . import CheddarError, __version__, actions, calls, greek, inventory, leaked, pc, text, tools, when
 from .abilities import listing
 from .detect import FURNITURE, NAMES, iou
 from .store import GhostModeError, in_view
@@ -55,6 +55,9 @@ class Reply:
         return "" if self.silent else self.text.split("\n", 1)[0]
 
 
+NOT_FOR_ME = "(not for me)"      # what Claude answers if a sentence in a conversation was meant for somebody else
+
+
 @dataclass
 class Voice:
     """Who seems to be speaking. None instead of a Voice means the words were typed."""
@@ -63,6 +66,7 @@ class Voice:
     tier: str = ""  # "", trusted or bypass
     pressed: bool = False  # said after pressing the button on the page, so at one of the owner's devices
     talk: object = None  # the Conversation it was said in
+    follows: bool = False  # said without my name, right after I answered
 
 
 ROUTES = []
@@ -165,6 +169,7 @@ class Assistant:
         said = re.sub(r"[\x00-\x1f\ud800-\udfff]", " ", said or "")
         self._talking.voice = voice
         self._talking.stranger = voice is not None and not voice.tier and bool(self.store.people())
+        before = getattr(self.brain, "turns", None)
         try:
             self._said = said
             typed = self.atdesk.typing(self, said, voice)       # before translating, since a message stays in its language
@@ -176,6 +181,7 @@ class Assistant:
             if meant and not greek.is_greek(reply.text):
                 first, *rest = reply.text.split("\n", 1) if len(reply.text) > LONG else [reply.text]     # the list of all features stays as it is on the page
                 reply.text = "\n".join([greek.to_greek(first, None if reply.private else self.brain, self._all_names()), *rest])
+            self._keep_in_mind(said, reply, before)
             if self._stranger:  # who is or was here is nobody else's business
                 reply.text = self._without_names(reply.text)
             return reply
@@ -187,6 +193,13 @@ class Assistant:
             import logging
             logging.getLogger("cheddar").exception("command failed: %r", said)
             return Reply(f"Something went wrong inside me while doing that ({type(error).__name__}).")
+
+    def _keep_in_mind(self, said, reply, before):
+        """What I answered without Claude, so that "and tomorrow?" or "no, the other one" makes sense to Claude too."""
+        turns = getattr(self.brain, "turns", None)
+        if turns is None or self.store.ghost or self._stranger or reply.private or not reply.text or leaked.hidden(said) != said or turns is not before:
+            return          # `before` is another list if Claude answered, or if everything was just forgotten
+        self.brain.turns = [*turns[-7:], (time.time(), said[:300], reply.text[:300])]
 
     def _in_english(self, said):
         """What a Greek sentence means, or None if it isn't one."""
@@ -553,14 +566,32 @@ class Assistant:
             parts.append(f"Claude has cost about {self.store.spend():.2f} dollars this month.")
         return " ".join(parts)
 
-    @route(r"(?:(?:please|can you) )?(?:up ?dat(?:e|es|ed)|upgrade)(?: your ?self| cheddar)?(?: now)?|(?:install|get) (?:the |your )?(?:new(?:est)? |latest )?(?:update|version)")
+    @route(r"(?:(?:please|can you|go(?: and)?|restart and|you should) )*(?:up ?dat(?:e|es|ed|ing)|upgrade)(?: (?:your ?self|it ?self|cheddar|your (?:software|program|app)))?(?: (?:to|with) (?:the )?(?:(?:new|latest|last|next)\w*(?: (?:version|update|one|release))?|(?:version )?[\d. ]+(?:point [\d. ]+)*))?(?: now)?",
+           r"(?:go (?:and )?)?(?:install|get|download|do|run|start|load|fetch|apply)(?: and install)? (?:the |your |that |a )?(?:new(?:est)? |latest |last )?(?:update|version|release)s?(?: (?:of (?:yourself|cheddar)|now|for yourself))?",
+           r"(?:check|look) for (?:new |an )?updates? and (?:install|get|download|do) (?:it|them)")
     def _update(self, voice):
         if self.updates is None:
             return "I can't update myself in this mode."
         self._need_owner(voice, "update myself")
         return self.updates.go()
 
-    @route(r"(?:are you up to date|is there (?:an update|a new version)|check for updates?|(?:what|which) version are you(?: on)?|what(?:'s| is) your version)")
+    @route(r"(?:(?:turn |switch )?(?P<state>on|off) (?:the )?(?:conversations?(?: mode)?|follow[ -]?ups?)|(?:turn |switch )?(?:the )?(?:conversations?(?: mode)?|follow[ -]?ups?) (?P<state2>on|off))",
+           r"(?P<no>(?:only (?:listen|answer)|don't (?:listen|answer)|stop listening)(?: to me)? (?:when|unless|until|after|without) (?:i (?:say|call|said|tell)|you (?:answer|talk)|hey|your name|my).*)")
+    def _conversing(self, voice, state=None, state2=None, no=None):
+        self._may_change(voice)
+        on = not no and (state or state2) == "on"
+        self.store.set_state("conversation", on)
+        return "Okay. After I answer, you can go on without saying hey Cheddar." if on else "Okay. From now on, say hey Cheddar every time."
+
+    @route(r"(?:(?:you may|you can|don't|do not|stop) (?:let claude )?(?:look|looking) at my (?:windows?|screen)|(?P<on>on|off) (?:claude )?(?:window|screen) pictures)")
+    def _may_look(self, voice, on=None):
+        """Whether Claude gets a picture of the window in front."""
+        self._need_owner(voice, "change that")
+        allowed = on == "on" if on else normalise(self._said).startswith("you ")
+        self.store.set_state("claude window", allowed)
+        return "Okay. When you ask about it, Claude gets a picture of the window in front, and never of a private one." if allowed else "Okay, Claude gets no pictures of your windows."
+
+    @route(r"(?:are you up to date|(?:is there|are there|do you have) (?:an?y? )?(?:new )?(?:updates?|versions?)(?: (?:for you|of you|available|out))?|(?:check|look) for (?:new )?(?:updates?|versions?)|(?:what|which) version are you(?: on)?|what(?:'s| is) your version)")
     def _version(self, voice):
         if self.updates is None:
             return f"I'm version {__version__}."
@@ -2094,20 +2125,62 @@ class Assistant:
     # -- everything else ---------------------------------------------------------------------------------------------------
 
     def _ask_claude(self, said, voice=None, extra=""):
+        follows = bool(voice and voice.follows)
         if self.brain is None:
-            return Reply("I didn't understand that. Say help to hear what I can do.")
+            return Reply("" if follows else "I didn't understand that. Say help to hear what I can do.")
+        if follows:
+            extra += (f" This was said right after your last answer, without calling you by name. If it belongs to that conversation or asks you for something, just answer. If it's clearly meant "
+                      f"for somebody else in the room or on a call, or makes no sense, answer exactly: {NOT_FOR_ME}")
         try:
+            sees = self._sees_the_window(voice)
+            if sees:
+                extra += sees
             hands = {"places": self.hands.places(), "do": lambda action: self._claude_does(action, voice, said),
                      "later": (lambda sentence: self._claude_plans(sentence, voice)) if self.routines else None,
                      "note": lambda fact: self._claude_notes(fact, voice),
                      "write": (lambda app, to, words: self._claude_writes(app, to, words, voice)) if self.writer else None,
-                     "say": (lambda sentence: self._claude_says(sentence, voice)) if self.desk else None} if self.hands else None
+                     "say": (lambda sentence: self._claude_says(sentence, voice)) if self.desk else None,
+                     "window": (lambda: self._claude_looks(said, voice)) if self.tools.infront and self.tools.infront.ready and self.is_owner(voice) else None} if self.hands else None
             if self.store.get_state("language", "en") == "el":
                 extra += " They speak Greek or English. Speech recognition may have written Greek in other letters. Answer in the language they used."
             about = " ".join(filter(None, ["" if self._stranger else self.daily.about(self.store), extra]))
-            return Reply(self.brain.ask(self._said if greek.is_greek(self._said) else said, self.memory_text, self._best_view, hands, about, self.daily.STYLES.get(self.style, "")))
+            answer = self.brain.ask(self._said if greek.is_greek(self._said) else said, self.memory_text, self._best_view, hands, about, self.daily.STYLES.get(self.style, ""))
+            if follows and re.search(r"\bnot for me\b", answer) and len(answer) < 30:
+                self.brain.turns = self.brain.turns[:-1]
+                return Reply("")
+            return Reply(answer)
         except CheddarError as error:
-            return Reply(f"I don't know that one myself. {error}")
+            return Reply("" if follows else f"I don't know that one myself. {error}")
+
+    def _sees_the_window(self, voice):
+        """What is open on this computer, in words, once my owner has agreed that Claude may know. A private window stays private."""
+        front = self.tools.infront
+        if not front or not front.ready or self.store.ghost or not self.store.get_state("claude window", False) or not self.is_owner(voice):
+            return ""
+        window = front.window()
+        return "" if not window or front.private(window.program, window.title) else f" In front on the computer: {window.program}, \"{window.title[:120]}\"."
+
+    def _claude_looks(self, said, voice):
+        """The window in front, for Claude: a picture and what it is called. The first time I ask whether that's okay."""
+        front = self.tools.infront
+        try:
+            self._need_owner(voice, "look at the screen")
+            if self.store.ghost:
+                return "Ghost mode is on, so there is no picture."
+            if not self.store.get_state("claude window", False):
+                def yes():
+                    self.store.set_state("claude window", True)
+                    return self._ask_claude(said, voice)
+                question = self.atdesk.ask(self, "For that I send Claude a picture of the window in front, now and whenever you ask about it. Is that okay?", yes).text
+                return f"I have to ask first. Answer with exactly this: {question}"
+            window = front.window()
+            if window is None:
+                return "There is no window open."
+            picture, _ = front.picture(window)
+            others = [w.title[:80] for w in front.windows.windows() if w.handle != window.handle and w.title and not front.private(w.program, w.title)][:8]
+            return picture, f"The window in front is {window.program}, \"{window.title[:120]}\". Also open: {'; '.join(others) or 'nothing'}."
+        except CheddarError as error:
+            return str(error)
 
     def _claude_does(self, action, voice, said):
         """Claude wants to do something from the list. Returns what to tell it."""

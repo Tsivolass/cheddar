@@ -27,6 +27,13 @@ async function say(text) {
   await refresh();
 }
 
+const example = new URLSearchParams(location.search).get("try");       // from the list of features: to look at, change and send
+if (example) {
+  $("words").value = example.slice(0, 1000);
+  $("words").select();
+  history.replaceState(null, "", "/");
+}
+
 $("ask").onsubmit = (event) => {
   event.preventDefault();
   const words = $("words").value.trim();

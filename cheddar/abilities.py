@@ -72,7 +72,7 @@ TOPICS = {
         _f("Programs and websites", "Opens, closes and switches to them.", "open unity / close discord / switch to chrome / open github.com"),
         _f("Turn off and lock", "This computer, and your other ones too. Asks before it turns anything off.", "turn off the main pc / turn on the laptop / lock my computer / take a screenshot"),
         _f("Unlock", "Opens the lock screen from your phone, once you have typed your password into its own window on that computer.", "unlock my computer", "windows"),
-        _f("Type in any app", "Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so.", "message Fame on Discord: dinner is ready / ask my Claude how magnets work / type hello / send it"),
+        _f("Type in any app", "Writes messages in Discord, Viber, Claude and other programs, and sends them when you say so.", "message Fame on Discord: dinner is ready / message Mike on Discord and say hop on / ask my Claude how magnets work / type hello / send it"),
         _f("Dictation", "Hold a key and talk, and it types what you say into any program. You choose the key on the Settings page.", "dictation on / dictation off"),
         _f("Tidy a folder", "Shows you a plan first, and can put everything back.", "clean up my downloads folder / put everything back"),
         _f("Undo for your files", "Keeps earlier versions of your files, so a change or a delete can be taken back.", "bring back essay.docx as it was this morning / undo my changes to notes.txt / what did I change today / keep old versions of my files", "", ("undo on", False, "keep old versions of my files")),
@@ -233,6 +233,8 @@ TOPICS = {
     ],
     "Cheddar itself": [
         _f("Any question", "What it doesn't know itself, it asks Claude.", "", "claude"),
+        _f("Talk without its name", "After an answer you can go on for 15 seconds without hey Cheddar. It only listens to the voice that began, and that's all ends it.", "conversation mode off / conversation mode on"),
+        _f("Sees your window", "If you ask about something on your computer, Claude can look at the window in front. It asks you first, once.", "you can look at my screen / don't look at my screen", "claude windows"),
         _f("Offline brain", "Answers simple questions on your own computer when there is no internet.", "install the offline brain / which brain are you using / what's 17 percent of 240"),
         _f("How it talks", "Another voice, another manner.", "be more cheeky / use another voice"),
         _f("Hand signs", "A palm pauses, a thumb up means yes.", "", "camera", ("gestures", True, "Switch it on on the Settings page")),
@@ -286,3 +288,27 @@ def page():
 
 if __name__ == "__main__":
     print(page(), end="")
+
+
+# Where a feature has its place on a page. The others are only said, so the list has a button that fills in an example.
+AT = {
+    "Where is it": "memory#things", "Drawers and boxes": "memory#drawers", "Teach it a thing": "memory#taught", "Name it later": "memory#later", "Ask Claude when unsure": "settings#asking", "Put it right": "memory#unsure",
+    "Rewind": "rewind", "What happened here": "rewind", "Know a face": "settings#faces", "Bypass": "settings#faces", "About you": "memory#you", "Lending": "records#lending",
+    "Spotify": "control#connections", "LG TV": "control#connections", "Lights": "control#connections", "Unlock": "tools#unlocking", "Type in any app": "settings#typing", "Dictation": "settings#typing",
+    "Undo for your files": "tools#file-history", "Sort your photos": "tools#photo-sort", "Show it once": "tools#showing", "Point at it": "tools#pointing", "Set up my desk": "tools#desks", "Find a file": "tools#finding",
+    "Find a game asset": "tools#finding", "What you copied": "tools#copied", "Screen memory": "settings#keeping", "Meeting mode": "tools#meeting", "Before you send": "tools#proofread", "Inbox in a minute": "tools#inbox",
+    "Leaked passwords": "tools#password", "Your honest week": "records#week", "What to take along": "tools#going", "Calendar": "settings#calendar",
+    "Ask my life": "tools#my-life", "Decide with me": "tools#decide", "Travel desk": "tools#trips", "Your own rules": "control#rules", "Coming and going": "control#rules", "Our board": "tools#our-board",
+    "Watch this for me": "tools#watches", "Step by step": "tools#guide", "What can I cook": "tools#cooking", "Cook with me": "tools#cooking", "Eat this first": "tools#fresh", "Whose turn is it": "tools#chores",
+    "Spare parts": "tools#spares", "Packing": "tools#packing", "Laundry": "tools#laundry", "Something's open": "tools#openings", "How tidy is it": "tools#tidy", "Will it fit": "tools#fit", "Furniture in your room": "tools#furnish",
+    "While you are away": "tools#pretend", "Insurance list": "tools#insurance", "Papers": "records#papers", "Explain a letter": "tools#letters", "Is this a scam": "tools#scam", "Read or watch it for me": "tools#gist",
+    "Quiz me": "tools#quiz", "Fill in forms": "tools#forms", "Clip that": "tools#clips", "A hint": "tools#hints", "Two more games": "tools#more-games", "Game night": "tools#game-night", "Trailer": "tools#trailer",
+    "Coach": "tools#coach", "Where was I": "tools#wherewas", "Save keeper": "tools#saves", "Bugs": "tools#bugs", "Play tests": "tools#playtests", "Build at night": "tools#night-build", "What did I break": "tools#broke",
+    "Missing pieces": "tools#missing", "Translate my game": "tools#translate", "Balance tester": "tools#balance", "Devlog": "tools#devlogs", "Notes for a project": "records#notes", "Medicine": "tools#medicine",
+    "When you fall asleep": "tools#asleep", "Sleep log": "tools#sleeplog", "Workouts": "records#exercise", "What you pay for": "tools#paying", "Price watch": "tools#prices", "Parcels": "tools#parcels", "Call my phone": "tools#myphone",
+    "Cheddar calls you": "tools#myphone", "The app": "pocket", "Photos": "pocket#photos", "Widgets": "pocket#more", "Your trips": "pocket#places", "Places from a map": "tools#pocket", "Reminders at a place": "pocket#places",
+    "Where did I park": "pocket#places", "Phone as remote": "pocket#remote", "Security with GPS": "pocket#places", "Find my phone": "tools#myphone", "Calls": "phone", "Watch together": "tools#film", "Show your screen": "tools#show-screen",
+    "Listen together": "tools#our-music", "Draw on one picture": "tools#screen", "Share what it learned": "settings#friends", "Know the same faces": "settings#friends", "Safe copy": "tools#safe-copy",
+    "Only the nearest answers": "tools#one-answers", "Continue over there": "tools#hand-over", "Follow me": "tools#follow-me", "Interpret": "tools#interpreter", "Notes of a talk": "tools#call-notes",
+    "Offline brain": "tools#offline", "How it talks": "settings#manner", "On your phone": "settings#phones", "Updates": "settings#update", "How it is doing": "settings#computer", "Talk without its name": "settings#hearing",
+}

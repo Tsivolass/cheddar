@@ -1,6 +1,6 @@
 """Cheddar: a home assistant that watches one room and remembers where things are."""
 
-__version__ = "3.2.2"
+__version__ = "3.2.3"
 
 
 class CheddarError(Exception):

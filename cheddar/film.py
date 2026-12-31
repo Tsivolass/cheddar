@@ -257,6 +257,11 @@ class Film:
             self.tell(words)
         return "answered", answer
 
+    def _at_the_end(self, e):
+        """Is this film as good as over? Then the other side had its end a moment before mine."""
+        length = e.mine["length"]
+        return bool(length and e.agreed and (e.agreed.place(self.clock()) or 0) > length - 60)
+
     def _talk(self, e):
         """Tell the other side what's new, and hear from it now and then."""
         while self.evening is e:
@@ -277,7 +282,7 @@ class Film:
                     if self.evening is not e:
                         return
                     if status == "answered" and answer.get("over") is True or status == "not_shared":
-                        self.over(e, f"{e.name} stopped watching together.")
+                        self.over(e, None if self._at_the_end(e) else f"{e.name} stopped watching together.")
                     elif status == "answered":
                         e.heard = self.clock()
                         words = self._hear(e, answer)
