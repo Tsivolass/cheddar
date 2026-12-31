@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import CheddarError, text, tools, when
+from . import CheddarError, maplinks, text, tools, when
 from .commands import ROUTES
 from .store import GhostModeError
 from .tools import sentences
@@ -281,11 +281,7 @@ class Whereabouts:
 
     def save(self, name, who="", number=None):
         """This place is called that. Returns what to say."""
-        if re.search(r"['\u2019]s\b", name):
-            self.person(plain(name))
-        name = plain(name)
-        if not name or not re.search(r"\w", name):
-            raise CheddarError("That needs a name.")
+        name = self._as_name(name)
         if number is None:
             number, spot = self.spot(who, NEAR_FRESH)
         else:
@@ -320,6 +316,30 @@ class Whereabouts:
         """'at the gym', 'about 300 metres from the gym', or "" if I know no place around there."""
         found = min(((metres(where, (r["lat"], r["lon"])), r["name"]) for r in self.places.rows()), default=(1e9, ""))
         return at(found[1]) if found[0] <= RADIUS else f"{distance(found[0])} from {to(found[1])}" if found[0] < 50_000 else ""
+
+    def _as_name(self, name):
+        if re.search(r"['\u2019]s\b", name):
+            self.person(plain(name))
+        name = plain(name)
+        if not name or not re.search(r"\w", name):
+            raise CheddarError("That needs a name.")
+        return name
+
+    def save_link(self, name, link):
+        """A place where nobody has to be: from a link to a map, or its two numbers. Returns what to say."""
+        name, there = self._as_name(name), maplinks.where(link)
+        with self.lock:
+            here, row = self._at(there), self._place(name)
+            if here and (row is None or here != row["name"]):
+                raise CheddarError(f"This is where {to(here)} is already.")
+            called = row["name"] if row else self._called(name)
+            if row:
+                self.places.change(row["id"], lat=there[0], lon=there[1])
+            else:
+                self.places.add({"name": called, "lat": there[0], "lon": there[1]})
+            home = self._place(HOME)
+        far = f", {distance(metres(there, (home['lat'], home['lon'])))} from home" if home and called != HOME else ""
+        return f"Okay, I know where {to(called)} is{far}." + ("" if self.sharing() else " Switch on GPS in my app, so that I notice when you get there.")
 
     def _called(self, name):
         """How a place that is new is kept: with 's if it is somebody's."""
@@ -574,7 +594,7 @@ class Whereabouts:
         places = []
         for r in sorted(self.places.rows(), key=lambda r: (r["name"] != HOME, r["name"].lower())):
             found = self.takes(r["name"]) if r["name"] != HOME else None
-            places.append({"id": r["id"], "name": text.capitalize(r["name"]), "takes": f"{'About' if found[2] == 'guess' else 'Usually'} {spoken(found[0])} from home" if found else "",
+            places.append({"id": r["id"], "name": text.capitalize(r["name"]), "lat": r["lat"], "lon": r["lon"], "takes": f"{'About' if found[2] == 'guess' else 'Usually'} {spoken(found[0])} from home" if found else "",
                            "times": sum(r["name"] in (w["from"], w["to"]) for w in self.ways.rows())})
         plans = [{"id": p["id"], "to": text.capitalize(to(p["to"])), "leave": self._when(self.leave_at(p)), "at": text.clock(datetime.fromtimestamp(self.there_at(p))), "again": bool(p["days"])}
                  for p in sorted(self.plans.rows(), key=self.there_at)]
@@ -662,6 +682,19 @@ def _here(self, voice, name=None, known=None, there=None):
         name = known or spot.heading
     self._known_voice(voice, "remember places")
     return part.save(name, _whose(voice))
+
+
+_LINK = rf"(?:\S*(?:https?://|maps\.app\.goo\.gl|goo\.gl/maps|maps\.apple)\S*|{maplinks.PAIR})"
+
+
+@early(rf"(?:save|remember|add|keep|mark) {_LINK} as (?P<name>.+)", rf"(?:(?:save|remember|add|keep|mark) )?(?P<name>.+?)(?: is| lives)?(?: at| in| here| there| as)?:? {_LINK}")
+def _by_link(self, voice, name):
+    """"The studio is at https://maps.app.goo.gl/...", typed or pasted."""
+    part, link = self.tools.whereabouts, maplinks.link_in(self._said)
+    if part is None or link and not maplinks.is_map(link) or len(name.split()) > 5 or re.match(r"(?:what|where|who|how|why|when|open|show|read|sum|go|play|is|it|this|that|send|tell|type|write)\b", name):
+        return None
+    self._may_change(voice)
+    return part.save_link(name, link or re.search(maplinks.PAIR, self._said, re.I)[0])
 
 
 @early(rf"remind me (?:when )?to (?:leave|set off|go|head out)(?: (?:for|to) (?P<going>.+?))?,? (?:so (?:that )?(?:i(?:'m| am)|i can {_THERE}|i {_THERE}|we(?:'re| are))|to {_THERE})(?: at| to)? (?P<place>.+?) {_WHEN}",

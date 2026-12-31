@@ -2,6 +2,9 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.2.2
+- Places from a map: paste a link from Google Maps or Apple Maps and give it a name, in the app under Places or on the Tools page. Cheddar then knows the place before you've been there, and tells you when you've arrived. You can also type "the studio is at" and the link, or the two numbers of a position.
+
 ## 3.2.1
 - "When I'm going to the studio, remind me to take my earphones": works for any place, without GPS or a camera. Say "I'm going to the studio" and I tell you what to take. "As well", "what do I have to take?" and "delete the last reminder" work too. They're listed on the Tools page.
 - Two things in one breath: "In the laptop bag there's a guitar tuner. Remind me to take that when I'm going to the studio."
