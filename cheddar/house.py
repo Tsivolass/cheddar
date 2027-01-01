@@ -470,8 +470,19 @@ class House:
             raise CheddarError(f"That looks like {text.capitalize(other)}, whom I already know.")
         if len(self.store.own_faces().get(name, ())) < MOST_LOOKS:
             self.store.add_face(name, best.vector)
+        else:
+            self.store.swap_face(name, best.vector)
         self._spread_faces()
         return len(self.store.own_faces().get(name, ()))  # it may have been forgotten this very moment
+
+    def name_person(self, name):
+        """The user says who the one person in view is. That holds while they stay there, also with their face turned away. True if there is just one."""
+        seen = [w for w in self.working if not w.dark and w.people]
+        if not seen or max(len(w.people) for w in seen) > 1 or len({w.shared for w in seen}) > 1:
+            return False
+        for w in seen:
+            w.sightings.told(name)
+        return True
 
     def all_faces(self, frame):
         """The boxes of all faces in a picture, also of people who are known."""

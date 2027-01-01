@@ -1,6 +1,7 @@
 """Whole conversations: going on without "hey Cheddar", what Claude knows of what was said before, and the window in front."""
 
 import json
+import time
 from collections import namedtuple
 from types import SimpleNamespace
 
@@ -207,3 +208,22 @@ def test_the_two_switches(web, store):  # noqa: F811
     assert ok(web("GET", "/api/conversation")) == {"on": True, "window": False}
     assert ok(web.post("/api/conversation", {"on": False})) == {"on": False, "window": False} and store.get_state("conversation") is False
     assert ok(web.post("/api/conversation", {"window": True})) == {"on": False, "window": True}
+
+
+@pytest.mark.parametrize("said", ["English please", "keep to English", "speak English", "only English", "stop speaking Greek", "no Greek please", "answer in English", "talk to me in English only"])
+def test_english_means_english(cheddar, brain, store, said):  # noqa: F811
+    store.set_state("language", "el")
+    assert cheddar.handle(said).text == "Okay, English it is." and store.get_state("language") == "en"
+    cheddar.brain = b = brain(message(words("Yes.")), message(words("Yes.")))
+    b.turns = [(time.time(), "τι είναι αυτό", "Μια γάτα.")]
+    cheddar.handle("what does the cat do there")
+    assert "Answer in English" in json.dumps(b.server.requests[0]["messages"])
+    cheddar.handle("γιατί το έχει κάνει αυτό")
+    assert "Answer in English" in json.dumps(b.server.requests[1]["messages"])
+    store.set_state("only english", False)
+
+
+def test_overheard_greek_is_not_for_me(me, store):
+    store.set_state("only english", True)
+    me.me("Hey Cheddar, add my passport.")
+    assert me.me("Γιατί έχει κάνει το Sanditect. Τι είναι όλα αυτά,") == "-" and "wallet" in me.me("Add my wallet.")

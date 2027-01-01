@@ -58,6 +58,10 @@ class Reply:
 NOT_FOR_ME = "(not for me)"      # what Claude answers if a sentence in a conversation was meant for somebody else
 
 
+ABOUT_WHO = 180     # seconds in which "that's Tsiv" is about the person in the picture
+PERHAPS = 0.3       # a voice that is so much like one I know may be theirs: it gets no rights, but I don't treat it as a stranger's
+
+
 @dataclass
 class Voice:
     """Who seems to be speaking. None instead of a Voice means the words were typed."""
@@ -67,6 +71,7 @@ class Voice:
     pressed: bool = False  # said after pressing the button on the page, so at one of the owner's devices
     talk: object = None  # the Conversation it was said in
     follows: bool = False  # said without my name, right after I answered
+    near: float = 0.0  # how alike the closest voice I know is, also if it isn't enough to say who it is
 
 
 ROUTES = []
@@ -148,6 +153,7 @@ class Assistant:
         self._said = ""
         self.friends = None  # set by the program: the link to other people's Cheddars
         self.pending = None  # a question we asked and are waiting on: (kind, expires, data)
+        self._who_is_there = 0.0    # when it was last about who is in the picture
         self._asked_who = 0.0       # when I last said that I don't know their voice
         self.on_forget = []  # called when something is deleted
         self.routines = None # set by the program: timers, reminders and rules
@@ -168,7 +174,7 @@ class Assistant:
         """Answer one sentence. Never raises."""
         said = re.sub(r"[\x00-\x1f\ud800-\udfff]", " ", said or "")
         self._talking.voice = voice
-        self._talking.stranger = voice is not None and not voice.tier and bool(self.store.people())
+        self._talking.stranger = voice is not None and not voice.tier and getattr(voice, "near", 0) < PERHAPS and bool(self.store.people())
         before = getattr(self.brain, "turns", None)
         try:
             self._said = said
@@ -318,6 +324,8 @@ class Assistant:
         t, route = normalise(words), self.route_of(words)
         if route in ("_hello", "_good_night"):
             return False  # a greeting, which a rule may well have more to say to
+        if route == "_that_is_them" and time.time() - self._who_is_there > ABOUT_WHO:
+            return False  # "that's great"
         return bool(route or inventory.parse(t, words) or actions.understand(t, self.hands.places() if self.hands else {}))
 
     # -- doing things: programs, music, the TV, lights, power ----------------------------------------------------
@@ -1416,6 +1424,72 @@ class Assistant:
             return f"I can't see anyone. The {last['room'] if self._several_rooms else 'room'} emptied {text.humanize(last['at'])}."
         return "I can't see anyone right now."
 
+    @route(r"(?:who|which (?:person|one)|what person)\b(?=.*\b(?:see|picture|pictures|frame|camera|video|view|shot)\b)(?! (?:took|made|sent|drew)\b)[^.?!]{3,60}(?:[.?!] .{0,40})?",
+           r"(?:who|which person|what person) is (?:it|that|this|he|she|there|in there)(?: (?:person|man|woman|guy|one))?", r"who do you see(?: (?:here|there))?",
+           r"who (?:just )?(?:came in|is that person|is the person)(?: .{0,30})?")
+    def _who_is_it(self, voice):
+        """Who a camera sees: their face tells me that on this computer. Claude can't know, and doesn't get to know."""
+        people = max((r.people for r in self.house.rooms), default=0) if self.house and not self.store.ghost else 0
+        if not people and re.match(r"(?:who|which person|what person) is (?:it|that|this|he|she)\b", normalise(self._said)):
+            return None         # it may be about a song
+        self._who_is_there = time.time()
+        answer = self._anyone(voice)
+        if people == 1 and "someone" in answer and "probably" not in answer and self.house.faces and not self._stranger:
+            answer += " If you know who it is, say: that's, and the name."
+        return answer
+
+    @route(r"(?:could|can|might|may|is) (?:that|this|it|he|she|they|the person(?: .{2,30})?) (?:be )?(?P<name>(?!(?:a|an|the|my|your|me|you)\b)[^\W\d]+(?: [^\W\d]+)?)")
+    def _could_it_be(self, voice, name):
+        known = self._one_i_know(name, voice)
+        people = sum(r.people for r in self.house.rooms) if self.house and not self.store.ghost else 0
+        if not known or not people or self._stranger or time.time() - self._who_is_there > ABOUT_WHO:
+            return None
+        here = {n for r in self.house.rooms for n in r.names}
+        if known in here:
+            return f"Yes, that's {text.capitalize(known)}."
+        return f"No, I see {text.join(text.capitalize(n) for n in here)}." if len(here) == people else f"Maybe, I can't see the face well enough. If it is, say: that's {text.capitalize(known)}."
+
+    def _one_i_know(self, name, voice):
+        """Whom a name means that was said, and maybe misheard: "chief" and "Ds IV" are Tsiv. What is typed is spelled right."""
+        known = self._known_names()
+        return next((n for n in known if text.same_exact(n, name)), None) or (text.heard_as(name, known) if voice and not voice.pressed else None)
+
+    @route(r"(?:(?:no|nope)[, ]+)?(?:(?:it is |that is |he is |she is )?not (?P<wrong>[\w ]{1,20}?)[,.]? (?:but )?)?(?P<explicit>(?:the|that|this) (?:person|man|woman|guy|one|girl|boy)(?: (?:that is |who is )?(?:in|on|at) [\w ]{3,30}?)? is|(?:that|this|it|he|she)(?: is|s)?)"
+           r" (?P<name>(?!(?:a|an|the|my|your|his|her|is|not|all|it|me|i|what|who|why|how|so|too|very)\b)[^\W\d]+(?: [^\W\d]+)?)(?:,? not [\w ]{1,20})?",
+           r"(?P<me>(?:that|this|it)(?: is|s)? me|i am (?:the )?(?:one|person|man|woman|guy) (?:that is |who is )?(?:in|on|at) .{3,30}|i am in the (?:picture|frame|video|shot)|i'm (?:the )?(?:one|person|man|woman|guy) (?:that is |who is )?(?:in|on|at) .{3,30}|i'm in the (?:picture|frame|video|shot))")
+    def _that_is_them(self, voice, name=None, wrong=None, explicit="", me=None):
+        """"That's Tsiv": who the person in view is. I learn how they look from there, if it's a face I know already. A new one is asked first."""
+        plain = len(explicit.split()) < 3        # not "the person in the picture is"
+        asked = max([self._who_is_there, *(r.arrived_at for r in (self.house.rooms if self.house else ()))])
+        if (plain and not (me and "in" in me.split()) and time.time() - asked > ABOUT_WHO) or self.store.ghost or not self.house or not self.house.faces:
+            return None
+        known = (voice.name or "").lower() if me and voice else self._one_i_know(name, voice) if name else ""
+        if not me and not known and plain and not wrong and not re.search(rf" {re.escape(text.capitalize(name))}\b", self._said):
+            return None         # "that's great", and not "that's Maria"
+        people = max((r.people for r in self.house.rooms), default=0)
+        if not people:
+            return "I can't see anyone right now." if known or me else None
+        if people > 1:
+            return "I can see more than one person, so I don't know whom you mean. Say it again when they're alone in the picture."
+        if not known:
+            return "And you are? Say: that's, and your name." if me else self._learn_their_face(voice, name)
+        who = text.capitalize(known)
+        if known not in self.store.faces():
+            return self.learn_face(known) if voice and text.same_exact(voice.name, known) else self._learn_their_face(voice, known)
+        try:
+            self._may_change(voice)
+            self._may_look_like(voice, known)
+        except CheddarError:
+            return f"I can't tell by your voice who you are, and {who}'s face may turn things off here. Type it to me, and I'll learn it."
+        try:
+            self.house.learn_face(known)
+        except CheddarError as error:
+            if "looks like" in str(error):
+                return str(error)
+            return f"Okay, {who}, while they stay there. I can't see the face well enough to learn it, so tell me again when they look at the camera." if self.house.name_person(known) else str(error)
+        self.house.name_person(known)
+        return f"Okay, {who}. I've learned how they look from here."
+
     def _people_in(self, room):
         """'Tsiv and someone I don't know'"""
         names = [text.capitalize(n) if n in room.recognised else f"someone who is probably {text.capitalize(n)}" for n in room.names]
@@ -1459,9 +1533,12 @@ class Assistant:
         row = self._wrongly(text.strip_article(wrong))
         return row and f"What is it, then? Say, for example: that's not my {row['name']}, it's Maria's {row['name']}."
 
-    @route(r"(?:that|this|it)(?: is not| isn't) (?:a|an) (?P<wrong>[^,]+)", r"ignore (?:the|that|this) (?P<wrong>.+)")
-    def _not_a_thing(self, voice, wrong):
+    @route(r"(?:that|this|it)(?: is not| isn't) (?:a|an) (?P<wrong>[^,]+)", r"ignore (?:the|that|this) (?P<wrong>.+)",
+           r"(?:no,? )?(?:there is|i have|i am wearing|i'm wearing) no (?P<wrong>[^,]+?) (?P<here>(?:on|around|in) (?:my|his|her|their|our) (?:head|neck|face|ears?|eyes|hands?|arms?|wrists?|chest|body|hair|fingers?|shoulders?|laps?|back))")
+    def _not_a_thing(self, voice, wrong, here=""):
         row = self._wrongly(text.strip_article(wrong))
+        if here and row is not None and not in_view(row):
+            return None         # it may well be gone from there
         if row is None:
             return None
         self._may_change(voice)
@@ -1969,6 +2046,8 @@ class Assistant:
             return "I learn people by their voice, so that one has to be said out loud."
         if voice.name and voice.tier:
             return f"I know your voice, {text.capitalize(voice.name)}."
+        if self.store.people() and who and self.is_the_owner(voice):        # I see their face, so it's the voice that I know too little of
+            return self._save_voice(who, "bypass", voice)
         if self.store.people():
             return "Someone I already know has to introduce you to me."
         return self._save_voice(who, "bypass", voice) if who else "What's your name? Say, for example: this is Ana, bypass."
@@ -2110,6 +2189,7 @@ class Assistant:
         if voice.embedding is None:
             return Reply("That was too short for me to learn a voice. Say it again as a full sentence.")
         self.store.enroll(name, tier, voice.embedding)
+        self._talking.stranger = False      # they may hear their own name
         can = "change ghost mode and delete things" if tier == "bypass" else "ask me anything and change my notes"
         return Reply(f"Nice to meet you, {name.title()}. You can {can}.")
 
@@ -2141,7 +2221,9 @@ class Assistant:
                      "write": (lambda app, to, words: self._claude_writes(app, to, words, voice)) if self.writer else None,
                      "say": (lambda sentence: self._claude_says(sentence, voice)) if self.desk else None,
                      "window": (lambda: self._claude_looks(said, voice)) if self.tools.infront and self.tools.infront.ready and self.is_owner(voice) else None} if self.hands else None
-            if self.store.get_state("language", "en") == "el":
+            if self.store.get_state("language", "en") != "el":      # an answer in Greek before this one doesn't make the next one Greek
+                extra += f" Answer in {'Greek' if greek.is_greek(self._said) and not self.store.get_state('only english', False) else 'English'}, whatever language was used before."
+            else:
                 extra += " They speak Greek or English. Speech recognition may have written Greek in other letters. Answer in the language they used."
             about = " ".join(filter(None, ["" if self._stranger else self.daily.about(self.store), extra]))
             answer = self.brain.ask(self._said if greek.is_greek(self._said) else said, self.memory_text, self._best_view, hands, about, self.daily.STYLES.get(self.style, ""))
@@ -2266,6 +2348,7 @@ class Assistant:
 
     def _best_view(self):
         """The current picture of the room somebody is in."""
+        self._who_is_there = time.time()
         watcher = self.house.in_front_of() if self._can_look() else None
         return watcher.current() if watcher else None
 

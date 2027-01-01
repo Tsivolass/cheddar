@@ -350,6 +350,7 @@ Measured on a 4-core cloud machine without a graphics card. These are photos and
 | The usual 80-class kind of detector, same 213 photos | 0.36 (RF-DETR Medium). It has no word for keys, wallet or glasses |
 | Finding 20 taught objects in 76 new scenes | 87% found after one example picture, 94% after two, 97% after three. With three, nothing was given a wrong taught name; with fewer, 0.4% of scenes had one. The limit is a little stricter now, because in a second test (21 other things, 80 scenes) lookalikes got a taught name in 4 scenes; now that is 1, and it finds 76 instead of 78 |
 | Hearing "hey Cheddar" (23 commands in synthetic, mostly accented voices) | 22 at a normal distance, 20 from far away with echo and noise. No false alarms in 21 similar sentences |
+| Knowing a voice again, 37 real people in meetings and with accents | 6 to 7 in 10 sentences after one sentence, 8 in 10 once it has heard more. 1 to 5 in 1000 sentences of somebody else are taken for them |
 | Words wrong, 11 real Greek speakers of English | 3 in 100; 26 in 100 with added echo and noise. The model used before got 11 and 64 |
 | Naming a face from one look, 10 people known | 97% at 100 pixels wide, 91% at 60, 77% at 40, 41% at 30. No wrong names, and none for 220 strangers. It takes three looks that agree before it says a name |
 | Speed | 0.4 s for a glance, 2 s for a close look, about half a core while the room is still |

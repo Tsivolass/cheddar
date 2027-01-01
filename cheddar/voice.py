@@ -34,7 +34,8 @@ SAME_PERSON, ALMOST, SURELY = 0.35, 0.25, 0.45      # ALMOST is enough for somet
 STRAYS = 2              # so many sentences that weren't for me end it
 PATIENCE = 10.0         # how long I wait for a pause. With a television on there may never be one
 OWN_VOICE = 0.5         # the same for the voices that Cheddars speak with; the most of 64 real people was 0.46
-SAME_VOICE = 0.55       # cosine similarity; see README for how this was chosen
+SAME_VOICE = 0.45       # cosine similarity; see README for how this was chosen
+LEARNS = 0.5            # so sure that I keep the sentence, to know the voice better next time
 HINT = 2.5              # how strongly to expect "Hey Cheddar" in unclear speech; from 3 on, "hey Chad" can become it
 QUIETEST = 0.01         # peak level; anything below is turned up only as much as this would be
 FAINTEST = -70          # decibels: what is below that is a microphone that closes itself, not a quieter room
@@ -234,11 +235,14 @@ class Ears:
         return vector / np.linalg.norm(vector)
 
 
+def closest(vector, people):
+    """(how alike, name, tier) of the enrolled voice that is most like this one."""
+    return max(((float(np.dot(vector, known)), name, tier) for name, tier, known in people), default=(0.0, "", "")) if vector is not None else (0.0, "", "")
+
+
 def identify(vector, people):
     """(name, tier) of the enrolled voice this is, or ("", "")."""
-    if vector is None or not people:
-        return "", ""
-    score, name, tier = max((float(np.dot(vector, known)), name, tier) for name, tier, known in people)
+    score, name, tier = closest(vector, people)
     return (name, tier) if score >= SAME_VOICE else ("", "")
 
 
@@ -309,6 +313,13 @@ class Conversation:
 
     # -- a conversation: the one who called me can go on without my name ------------------------------------------------------------------
 
+    def _who(self, vector):
+        """(name, tier, how alike) of who is talking to me. Each sure sentence makes me know the voice better."""
+        alike, name, tier = closest(vector, self.assistant.store.people())
+        if alike >= LEARNS and not self.assistant.store.ghost:
+            self.assistant.store.hear_voice(name, vector)
+        return (name, tier, alike) if alike >= SAME_VOICE else ("", "", alike)
+
     def _goes_on(self, sentence, samples, started):
         """Is this the next sentence of the one I'm talking with? Then their voice, else None."""
         if started > self.talking_until or not self.assistant.store.get_state("conversation", True):
@@ -317,12 +328,14 @@ class Conversation:
         room = self.assistant.tools.room
         if calls and calls.call or meeting and meeting.writes_only or room and room.busy:
             return None         # what is said now is for somebody else
+        if greek.is_greek(sentence) and self.assistant.store.get_state("only english", False):
+            return None         # they asked for English only, so this was overheard
         vector = self.ears.voiceprint(samples)
         name, tier = identify(vector, self.assistant.store.people())
         mine, known, trusted = self.partner or ([], "", "")
         if vector is None:      # too short to tell whose voice it is, so it has to be something that only I would be told
             fits = bool(ENOUGH.fullmatch(sentence)) or self.assistant.means_something(sentence)
-            name, tier = "", ""
+            name, tier = known, "trusted" if trusted == "bypass" else trusted
         elif is_a_cheddar(vector):
             return None
         elif name and known:
@@ -337,7 +350,7 @@ class Conversation:
                 name, tier = known, trusted if alike >= SURELY or trusted != "bypass" else "trusted"
             if alike >= SURELY:
                 self.partner = [*mine[-6:], vector], known or name, trusted or tier
-        return Voice(vector, name, tier, talk=self, follows=True) if fits else None
+        return Voice(vector, name, tier, talk=self, follows=True, near=closest(vector, self.assistant.store.people())[0]) if fits else None
 
     def _end(self):
         self.talking_until, self.partner, self.strays = 0.0, None, 0
@@ -433,7 +446,7 @@ class Conversation:
                 return None
             command = sentence
         vector = self.ears.voiceprint(samples)
-        name, tier = identify(vector, self.assistant.store.people())
+        name, tier, alike = self._who(vector)
         if not name and is_a_cheddar(vector):
             self.listening_until += len(samples) / RATE if started <= self.listening_until else 0
             if self.assistant.tools.together:
@@ -449,7 +462,7 @@ class Conversation:
             self.log("(heard: hey Cheddar)")
             self._say_and_listen(self.assistant.in_my_language("Yes?"), True)
             return None
-        voice = Voice(vector, name, tier, pressed=pressed, talk=self)
+        voice = Voice(vector, name, tier, pressed=pressed, talk=self, near=alike)
         self.log(f"you{f' ({voice.name})' if voice.name else ''}: {leaked.hidden(command)}")
         return self._answer(self.assistant.handle(command, voice), voice)
 

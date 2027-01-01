@@ -3,6 +3,8 @@
 import time
 
 import numpy as np
+from types import SimpleNamespace
+
 import pytest
 from test_household import a  # noqa: F401  (a fixture)
 from test_records import web  # noqa: F401  (a fixture)
@@ -146,3 +148,30 @@ def test_nobody_becomes_the_owner_by_a_name(say):
     assert "Only a bypass voice" in say("I'm Tsiv, not Bob", bob) and [p[0] for p in a.store.people()] == ["bob"]
     assert "I only change that name" in say("I'm Tsiv, not Bob", Voice(embedding=np.ones(8, np.float32)))
     assert say("I'm Rob, not Bob", bob) == "Sorry, Rob. I've changed it."
+
+
+# -- what was said on the first evening of 2027 ------------------------------------------------------------------------------------------------------
+
+
+def test_deleting_what_we_just_spoke_about(say, a):  # noqa: F811
+    say("when I'm going to the studio, remind me to take my earphones")
+    say("when I'm going to the studio, remind me to take the guitar tuner")
+    a.brain = SimpleNamespace(turns=[(time.time(), "which", "The only other reminder is about your earphones.")], available=False)
+    assert say("Okay, delete that reminder too, I'm going to the studio now.") == "Okay, that reminder is gone. Take the guitar tuner."
+    a.brain = None
+    assert say("delete that reminder too") == "Okay, that reminder is gone." and say("delete that reminder") == "There are no reminders."
+
+
+def test_a_reminder_that_hangs_on_a_thing(say, a):  # noqa: F811
+    say("add my guitar tuner")
+    say("remind me about my guitar tuner")
+    assert any(r["important"] for r in a.store.objects())
+    assert say("Okay, delete that reminder too, I'm going to the studio now.").startswith("Okay, that reminder is gone.")
+    assert not any(r["important"] for r in a.store.objects()) and a.store.objects()
+
+
+def test_misheard_questions(say):
+    say("when I'm going to the studio, remind me to take the guitar tuner")
+    assert say("Why do I have to take with me to the studio?") == "Take the guitar tuner."
+    assert say("Um the little reminder about Hercules' earphones.") == "There's no reminder about Hercules' earphones. I only have: the guitar tuner."
+    assert say("um, the little reminder about the guitar tuner") == "Okay, that reminder is gone."

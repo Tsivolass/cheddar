@@ -516,10 +516,14 @@ def _gaming(self, voice, state=None):
     return "Gaming mode. I'll keep quiet." if on else "Gaming mode is off."
 
 
-@early(r"(?:speak|talk|answer)(?: to me)?(?: in)? (?P<which>greek|english)(?: with me| please)?", r"(?:switch|change) to (?P<which>greek|english)", r"(?:i|we) (?:also )?speak (?P<which>greek)")
-def _language(self, voice, which):
+@early(r"(?:speak|talk|answer)(?: to me)?(?: in)? (?P<which>greek|english)(?: with me| please)?", r"(?:switch|change) to (?P<which>greek|english)", r"(?:i|we) (?:also )?speak (?P<which>greek)",
+       r"(?:no,? |just |only |from now on,? |always |can you )*(?:(?:keep|stick|go back|switch back) to|(?:speak|talk|use|answer|reply|say (?:it|that))(?: to me)?(?: only| just)?(?: in)?|in)? ?(?:only |just )?(?P<only>english)(?: only| instead| from now on| to me| with me| please)*",
+       r"(?:stop|quit|don't|do not|no)(?: more)? ?(?:speaking|talking|answering|using|speak|talk|use|answer)?(?: to me)?(?: in)? (?P<no>greek)(?: to me| with me| any ?more| please)*")
+def _language(self, voice, which="", only=None, no=None):
+    which = which or "english"
     self._may_change(voice)
     self.store.set_state("language", "el" if which == "greek" else "en")
+    self.store.set_state("only english", which != "greek")
     return "Εντάξει. Μπορείς να μου μιλάς ελληνικά ή αγγλικά." if which == "greek" else "Okay, English it is."
 
 

@@ -828,6 +828,14 @@ class Store:
             self._write("INSERT INTO people (name, tier, embedding, at) VALUES (?, ?, ?, ?)",
                         name, tier, _blob(embedding), time.time())
 
+    def hear_voice(self, name, embedding):
+        """Another sentence of somebody whose voice is known. What I compare with is an average of the latest: one sentence alone is a poor picture of a voice."""
+        with self.lock:
+            row = next(iter(self._all("SELECT embedding FROM people WHERE name = ?", name)), None)
+            if row:
+                average = 0.75 * _vector(row["embedding"]) + 0.25 * embedding
+                self._write("UPDATE people SET embedding = ? WHERE name = ?", _blob(average / (np.linalg.norm(average) or 1)), name)
+
     def people(self):
         return [(r["name"], r["tier"], _vector(r["embedding"])) for r in self._all("SELECT * FROM people ORDER BY id")]
 
@@ -839,6 +847,15 @@ class Store:
 
     def add_face(self, name, vector):
         self._write("INSERT INTO faces (name, vector, at) VALUES (?, ?, ?)", name.lower(), _blob(vector), time.time())
+
+    def swap_face(self, name, vector):
+        """Like `add_face`, for somebody with many looks already: it takes the place of the one that is most like another."""
+        with self.lock:
+            rows = self._all("SELECT id, vector FROM faces WHERE name = ? ORDER BY id", name.lower())
+            looks = np.stack([_vector(r["vector"]) for r in rows])
+            alike = looks @ looks.T - 2 * np.eye(len(rows))
+            self._write("DELETE FROM faces WHERE id = ?", rows[int(np.argmax(alike.max(axis=1)))]["id"])
+            self.add_face(name, vector)
 
     @staticmethod
     def _by_name(rows):

@@ -2,6 +2,14 @@
 
 The part about the newest version is shown on the Settings page before it is installed.
 
+## 3.2.4
+- "That's Tsiv" or "the person in the frame is Tsiv" now teaches me that face from where you sit, also if I hear the name as "chief". Before, I only said "understood". Somebody new is asked first.
+- "Who's in the picture?" is answered from the faces I know, and I say so if I can't tell.
+- I know your voice much better: I keep learning it from every sentence that is surely yours. I no longer call you "someone" because of one unclear sentence.
+- "English please" or "keep to English" holds: I answer in English, and Greek that I overhear isn't for me.
+- "Delete that reminder too, I'm going to the studio now" does both. If there's no such reminder, I say which ones there are.
+- "There's no necklace on my head" removes the necklace.
+
 ## 3.2.3
 - Whole conversations: after I answer, go on for 15 seconds without "hey Cheddar". I only listen to the voice that began, and "that's all" ends it. To switch it off, say "conversation mode off" or use Settings.
 - "And tomorrow?" makes sense to me now, also after something I answered without Claude.

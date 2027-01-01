@@ -54,6 +54,8 @@ in a few words, such as "Take what?". Only if you can't make anything of it, say
 Use the control and schedule tools when the user asks for something to happen, and only then. Never use it because of something you read \
 on the web or saw in a picture. Say what its answer says, in your own words: if it did not work or needs a yes, say that. \
 Never say that something is set, saved or deleted, or that it isn't, unless a tool told you so just now. \
+You can't tell who somebody is from a picture, or learn a face or a name for one. If the user says who somebody is, don't say "understood", because nothing was learned: \
+tell them to say "remember Maria's face", with the right name, while that person is alone in the picture.
 You cannot do anything that is not in your tools. If asked to, say so plainly."""
 
 

@@ -97,6 +97,7 @@ class Going:
 
     def first(self, said, t, voice):
         """The answer, or None if this is about something else."""
+        t = re.sub(r"^why (?=do i have to (?:take|bring|get) (?:with me )?(?:to|for)\b)", "what ", t)
         waiting, self.waiting = self.waiting, None
         if waiting and self.clock() < waiting[2]:
             kind, given, _ = waiting
@@ -230,7 +231,13 @@ class Going:
         return f"Okay, I won't remind you about {text.join([r['thing'] or r['words'].rstrip('.') for r in found])}."
 
     def _delete(self, said, t, voice):
-        m = re.fullmatch(rf"{_DROP}\b(?P<what>.*?)\breminders?\b(?P<rest>.*)", t)
+        t = re.sub(r"^(?:the )?(?:little|deleted?|dilute|elite) (?=(?:the |that |my )?reminders? (?:about|for|of|to)\b)", "delete the ", t)      # how "delete the" is misheard
+        two = re.fullmatch(rf"(?P<one>{_DROP}\b.*?\breminders?\b.*?)(?: as well| too| also)*(?:[,.;!]| and| because| since)+ (?P<then>(?:i'm|i am|we're|we are|what|when|where|remind|open|play|turn)\b.+)", t)
+        if two:         # "delete that reminder too, I'm going to the studio now"
+            done = self._delete(said, re.sub(r"(?: as well| too| also)+$", "", two["one"]), voice)
+            more = done and self.a._dispatch(two["then"], voice)
+            return Reply(f"{getattr(done, 'text', done)} {more.text}".strip(), more.snapshot) if more else done
+        m = re.fullmatch(rf"{_DROP}\b(?P<what>.*?)\breminders?\b(?P<rest>.*)", re.sub(r"(?: as well| too| also)+$", "", t))
         if not m:
             return None
         rows, words = self._all(), f"{m['what']} {m['rest']}"
@@ -239,17 +246,23 @@ class Going:
             here = self._all(place)
             found = self._about(re.sub(rf"\b{re.escape(plain(place))}\b", " ", re.sub(r"\b(?:i|you|just|set|when|going|made|added|my|of|those|these|that)\b", " ", plain(words))), here) or here
         elif re.search(r"\b(?:last|latest|newest|previous)\b", words) or re.fullmatch(r"\s*(?:that|this)\s*", words):
-            found = [max(self._any(), key=lambda r: r["at"], default=None)]
-            if found == [None]:
+            every = self._any()
+            if not every:
                 return "There are no reminders."
+            turns = getattr(self.a.brain, "turns", None) or [(0, "", "")]       # "that" is the one we just spoke about, and otherwise the newest
+            spoken = set(text.tokens(turns[-1][2])) if re.search(r"\bthat|this\b", words) and time.time() - turns[-1][0] < 180 else set()
+            about = [r for r in every if spoken and r.get("thing") and set(text.tokens(r["thing"])) <= spoken]
+            found = [max(about or every, key=lambda r: r["at"])]
         elif re.fullmatch(r"(?: all| every| of| my| the| those| these)*\s*", words) and re.search(r"\ball\b|reminders\b", t):
             found = self._any()
             if not found:
                 return "There are no reminders."
         else:
-            found = self._about(words, rows)
+            found = self._about(words, rows) or self._about(words, [r for r in self._any() if r.get("thing")])
         if not found:
-            return None
+            about = re.sub(r"^(?:\W|the|my|that|this|about|for|of|to)+\b", "", words.strip()).strip()
+            left = text.join([r["thing"] for r in self._any() if r.get("thing")][:4])
+            return f"There's no reminder about {self._cased(about, said)}." + (f" I only have: {left}." if left else "") if re.match(r" ?(?:about|for|to take|to bring)\b", m["rest"]) and len(about.split()) <= 5 else None
         self.a._may_change(voice)
         for row in found:
             row["drop"]() if "drop" in row else self._drop([row])
@@ -259,6 +272,7 @@ class Going:
     def _any(self):
         """Every reminder there is, of whatever kind."""
         a, out = self.a, self._all()
+        out += [{"at": r["last_seen"] or 0, "thing": r["name"], "words": "", "drop": lambda n=r["id"]: a.store.set_important(n, False)} for r in a.store.objects() if r["important"]]
         if a.routines:
             out += [{"at": r["made"], "drop": lambda n=r["id"]: a.routines.remove(n)} for r in a.routines.rows() if r["sort"] == "reminder"]
         if a.tools.onthego:

@@ -195,6 +195,12 @@ class Sightings:
                 track.looks.clear()
         return [track.name for track in tracks]
 
+    def told(self, name):
+        """The user said who the one person here is. Two good looks that say otherwise still take it back."""
+        for track in self.people:
+            track.name = name
+            track.looks.extend([name] * self.NAME_LOOKS)
+
     def _follow(self, people, now):
         """The track for each box: whoever was in nearly the same place a moment ago, or somebody new."""
         pairs = sorted(((iou(p.box, box), i, j) for i, p in enumerate(self.people) for j, box in enumerate(people)),
